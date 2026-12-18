@@ -1,0 +1,9 @@
+services:
+  api-sentinel:
+    build: .
+    image: api-sentinel
+    network_mode: host
+    volumes:
+      - sentinel:/home/sentinel/.local/share/api-sentinel
+volumes:
+  sentinel:

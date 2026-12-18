@@ -1,0 +1,9 @@
+*
+!pyproject.toml
+!uv.lock
+!alembic.ini
+!scripts/install_oasdiff.sh
+!src/**
+!tests/__init__.py
+!tests/fixtures/**
+**/__pycache__
