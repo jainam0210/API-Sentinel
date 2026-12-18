@@ -1,0 +1,223 @@
+from typing import Literal
+
+from pydantic import AwareDatetime, Field, JsonValue
+
+from .config import Contract, RunConfig
+
+Data = dict[str, JsonValue]
+
+
+class RequestRecord(Contract):
+    method: str
+    path_template: str
+    path: Data = Field(default_factory=dict)
+    query: Data = Field(default_factory=dict)
+    headers: dict[str, str] = Field(default_factory=dict)
+    cookies: dict[str, str] = Field(default_factory=dict)
+    body: JsonValue = None
+    body_truncated: bool = False
+    content_type: str | None = None
+
+
+class ResponseRecord(Contract):
+    status: int
+    headers: dict[str, str] = Field(default_factory=dict)
+    body: JsonValue = None
+    body_truncated: bool = False
+    size: int
+    content_type: str | None = None
+
+
+class CheckResult(Contract):
+    name: str
+    result: Literal["pass", "fail", "skip"]
+    message: str = ""
+
+
+class CaseRecord(Contract):
+    id: str
+    run_id: str
+    operation_id: str
+    phase: Literal[
+        "examples", "positive", "negative", "boundary", "stateful", "performance", "user", "replay"
+    ]
+    kind: Literal["positive", "negative", "boundary", "stateful", "user", "performance", "replay"]
+    request: RequestRecord
+    response: ResponseRecord | None
+    elapsed_ms: float = Field(ge=0)
+    checks: list[CheckResult]
+    sequence_id: str | None = None
+    step_index: int | None = None
+
+
+class Failure(Contract):
+    id: str
+    run_id: str
+    group_id: str
+    category: Literal[
+        "unexpected_server_error",
+        "response_schema_violation",
+        "undocumented_status",
+        "undocumented_content_type",
+        "invalid_input_accepted",
+        "valid_input_rejected",
+        "auth_enforcement",
+        "stateful_inconsistency",
+        "invariant_violation",
+        "timeout",
+        "connection_error",
+        "performance_regression",
+        "spec_error",
+        "environment_error",
+    ]
+    classification: Literal[
+        "confirmed_contract_violation",
+        "potential_implementation_defect",
+        "spec_ambiguity",
+        "unsupported_validation",
+        "environment",
+    ]
+    explanation: str
+    check_name: str
+    operation_id: str
+    original_case_id: str
+    minimized_case_id: str | None
+    minimization: Literal["succeeded", "not_applicable", "failed", "not_attempted"]
+    reproducibility: Literal["deterministic", "flaky", "not_reproduced"]
+    seed: int
+    fingerprint: str
+
+
+class FailureGroup(Contract):
+    id: str
+    project_id: str
+    fingerprint: str
+    first_seen_run: str
+    last_seen_run: str
+    occurrences: int
+    representative_failure_id: str
+    status: Literal["open", "resolved"]
+
+
+class Event(Contract):
+    run_id: str
+    seq: int
+    ts: AwareDatetime
+    type: Literal[
+        "run_started",
+        "phase_started",
+        "case_done",
+        "failure",
+        "progress",
+        "phase_done",
+        "run_done",
+        "run_cancelled",
+        "run_error",
+    ]
+    payload: Data
+
+
+class RunSummary(Contract):
+    id: str
+    config: RunConfig
+    spec_sha256: str
+    environment: dict[str, str]
+    status: Literal["queued", "running", "completed", "cancelled", "interrupted", "error"]
+    started_at: AwareDatetime | None = None
+    finished_at: AwareDatetime | None = None
+    cases: int
+    failures: int
+    unique_groups: int
+
+
+class OperationCoverage(Contract):
+    operation_id: str
+    positive: int
+    negative: int
+    parameters_exercised: list[str]
+    documented_statuses: list[str]
+    observed_statuses: list[int]
+    links_exercised: list[str]
+
+
+class CoverageReport(Contract):
+    run_id: str
+    label: Literal["API specification coverage — not source code coverage"] = (
+        "API specification coverage — not source code coverage"
+    )
+    operations_tested: int
+    operations_total: int
+    operations: list[OperationCoverage]
+
+
+class OperationPerf(Contract):
+    operation_id: str
+    n: int
+    min_ms: float
+    max_ms: float
+    mean_ms: float
+    median_ms: float
+    p95_ms: float
+    p99_ms: float | None
+    error_rate: float
+    timeout_rate: float
+    requests_per_second: float
+
+
+class PerfSummary(Contract):
+    run_id: str
+    operations: list[OperationPerf]
+
+
+class Comparison(Contract):
+    project_id: str
+    run_a: str
+    run_b: str
+    kind: Literal["compare", "replay"] = "compare"
+
+
+class Change(Contract):
+    operation_id: str
+    case_id: str
+    fields: Data = Field(default_factory=dict)
+
+
+class RegressionReport(Comparison):
+    id: str
+    newly_failing: list[Change]
+    resolved: list[Change]
+    persistent: list[Change]
+    behaviour_changed: list[Change]
+    status_changed: list[Change]
+    latency_changed: list[Change]
+    insufficient_samples: list[str]
+
+
+class DiffRequest(Contract):
+    project_id: str
+    old_version_id: str
+    new_version_id: str
+
+
+class SpecChange(Contract):
+    operation_id: str
+    severity: Literal["breaking", "potentially_breaking", "non_breaking"]
+    direction: Literal["request", "response", "both"]
+    explanation: str
+    old: JsonValue
+    new: JsonValue
+
+
+class SpecDiffReport(DiffRequest):
+    id: str
+    oasdiff_version: str
+    changes: list[SpecChange]
+
+
+class Report(Contract):
+    run: RunSummary
+    failures: list[Failure]
+    groups: list[FailureGroup]
+    coverage: CoverageReport
+    performance: PerfSummary
+    limitations: list[str]
