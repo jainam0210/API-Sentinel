@@ -57,8 +57,12 @@ Every later decision goes in `docs/DESIGN_DECISIONS.md` as `D-log-NN` with alter
 
 ## 2. Repository layout
 
+GitHub repository and root directory: **`API-Sentinel`**. The Python package is `api_sentinel`
+(importable name), the distribution and CLI are `api-sentinel`, and the Docker image is `api-sentinel`.
+Those names stay lowercase because the tooling requires it.
+
 ```
-api-sentinel/
+API-Sentinel/
   SPEC.md  CLAUDE.md  AGENTS.md  README.md  Makefile  pyproject.toml  uv.lock  .gitignore
   Dockerfile  docker-compose.yml  .env.example
   src/api_sentinel/
