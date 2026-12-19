@@ -2,6 +2,7 @@ import { cloneElement, useEffect, useId, useRef } from 'react'
 import type { FormEvent, ReactElement, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, CircleAlert, Inbox } from 'lucide-react'
+import { isNotFound } from '../api/client'
 import { Button } from './ui/button'
 
 export const coverageLabel = 'API specification coverage — not source code coverage'
@@ -48,11 +49,15 @@ export function ErrorText({ error }: { error: unknown }) {
   </p>
 }
 
-export function QueryState({ query, loading, children }: {
+export function QueryState({ query, loading, missing, children }: {
   query: { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown }
-  loading: string; children: ReactNode
+  loading: string; missing?: { message: string; to: string; label: string }; children: ReactNode
 }) {
   if (query.isPending) return <p className="empty" role="status">Loading {loading}…</p>
+  if (query.isError && isNotFound(query.error)) return <div role="status">
+    <Empty>{missing?.message ?? 'Requested resource not found.'}</Empty>
+    <Link to={missing?.to ?? '/projects'}>{missing?.label ?? 'Back to projects'}</Link>
+  </div>
   if (query.isError) return <div><ErrorText error={query.error} />
     <Button onClick={() => query.refetch()}>Retry</Button></div>
   return children

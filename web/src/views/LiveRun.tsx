@@ -135,7 +135,9 @@ function LiveActivity({ run }: { run: Data['RunSummary'] }) {
 export function LiveRun() {
   const { runId = '' } = useParams()
   const run = useRun(runId)
-  if (run.data) return <LiveActivity key={runId} run={run.data} />
+  if (run.data && !run.isError) return <LiveActivity key={runId} run={run.data} />
   return <><Page title="Live run" back={{ to: '/runs', text: 'Test Runs' }} />
-    <QueryState query={run} loading="run"><Empty>Run unavailable.</Empty></QueryState></>
+    <QueryState query={run} loading="run" missing={{ message: 'Run not found.', to: '/runs', label: 'Back to test runs' }}>
+      <Empty>Run unavailable.</Empty>
+    </QueryState></>
 }

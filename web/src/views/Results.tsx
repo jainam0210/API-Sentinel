@@ -107,14 +107,14 @@ export function Results() {
     queryKey: ['report', runId],
     queryFn: async ({ signal }) => value(await api.GET('/api/v1/reports/{run_id}', { params: runPath(runId), signal })),
   })
-  const run = query.data?.run
+  const run = query.isError ? undefined : query.data?.run
   return <>
     <Page title="Run results" description={`Run ${runId}`} back={{ to: '/runs', text: 'Test Runs' }} actions={run && <>
       <Button asChild><Link to={`/runs/${encodeURIComponent(runId)}/live`}>Live view</Link></Button>
       <Button asChild><Link to={'/regressions?' + new URLSearchParams({ project: run.config.project_id, current: runId })}>Compare run</Link></Button>
       <Button asChild skin="primary"><Link to={'/reports?' + new URLSearchParams({ run: runId })}>Export report</Link></Button>
     </>} />
-    <QueryState query={query} loading="run results">
+    <QueryState query={query} loading="run results" missing={{ message: 'Run not found.', to: '/runs', label: 'Back to test runs' }}>
       {query.data ? <ResultDetails report={query.data} /> : <Empty>No results available.</Empty>}
     </QueryState>
   </>

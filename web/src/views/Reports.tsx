@@ -18,7 +18,8 @@ function ReportExports({ id }: { id: string }) {
       params: { ...runPath(id), query: { format } },
     }))),
   })
-  return <QueryState query={run} loading="report details">{run.data && <>
+  return <QueryState query={run} loading="report details"
+    missing={{ message: 'Report run not found.', to: '/reports', label: 'Back to reports' }}>{run.data ? <>
     <Metrics items={[[ 'Target', run.data.config.target.name ], [ 'Run status', <Badge value={run.data.status} /> ],
       [ 'Cases', run.data.cases ], [ 'Failure observations', run.data.failures ]]} />
     <Panel title="Export formats" action={<Link to={`/runs/${encodeURIComponent(id)}`}>View results</Link>}>
@@ -28,7 +29,7 @@ function ReportExports({ id }: { id: string }) {
       {exportRun.isSuccess && <p role="status">Report downloaded.</p>}
       <ErrorText error={exportRun.error} />
     </Panel>
-  </>}</QueryState>
+  </> : <Empty>No details are available for this run. Choose a run to export.</Empty>}</QueryState>
 }
 
 export function Reports() {

@@ -106,9 +106,10 @@ function History({ groupId, exclude }: { groupId: string; exclude?: string }) {
     queryKey: ['group', groupId],
     queryFn: async ({ signal }) => value(await api.GET('/api/v1/groups/{group_id}', { params: { path: { group_id: groupId } }, signal })),
   })
-  const failures = useFailures(group.data?.project_id ?? '', !!group.data)
-  return <QueryState query={group} loading="failure group">
-    {group.data && <>
+  const failures = useFailures(group.data?.project_id ?? '', !!group.data && !group.isError)
+  return <QueryState query={group} loading="failure group"
+    missing={{ message: 'Failure group not found.', to: '/failures', label: 'Back to failures' }}>
+    {group.data ? <>
       <dl className="details">
         <dt>Status</dt><dd><Badge value={group.data.status} /></dd><dt>Occurrences</dt><dd>{group.data.occurrences}</dd>
         <dt>First seen</dt><dd><Link to={`/runs/${encodeURIComponent(group.data.first_seen_run)}`}>Run {group.data.first_seen_run}</Link></dd>
@@ -117,7 +118,7 @@ function History({ groupId, exclude }: { groupId: string; exclude?: string }) {
       <QueryState query={failures} loading="group history">
         <FailureTable failures={failures.data?.filter(item => item.group_id === groupId && item.id !== exclude) ?? []} />
       </QueryState>
-    </>}
+    </> : <Empty>No group details available.</Empty>}
   </QueryState>
 }
 
@@ -153,7 +154,7 @@ function FailureDetail({ failure }: { failure: Data['Failure'] }) {
         <dt>Reproducibility</dt><dd><Badge value={failure.reproducibility} /></dd>
         <dt>Seed</dt><dd>{failure.seed}</dd>
       </dl>
-      <QueryState query={run} loading="operation link">
+      <QueryState query={run} loading="operation link" missing={{ message: 'Run not found.', to: '/runs', label: 'Back to test runs' }}>
         {run.data && <Link to={explorerLink(run.data.config.project_id, run.data.config.spec_version_id, failure.operation_id)}>
           View operation in API Explorer</Link>}
       </QueryState>
@@ -176,7 +177,9 @@ export function FailureInspector() {
     queryKey: ['failure', failureId],
     queryFn: async ({ signal }) => value(await api.GET('/api/v1/failures/{failure_id}', { params: failurePath(failureId), signal })),
   })
-  if (query.data) return <FailureDetail key={failureId} failure={query.data} />
+  if (query.data && !query.isError) return <FailureDetail key={failureId} failure={query.data} />
   return <><Page title="Failure inspector" back={{ to: '/failures', text: 'Failures' }} />
-    <QueryState query={query} loading="failure"><Empty>No failure available.</Empty></QueryState></>
+    <QueryState query={query} loading="failure" missing={{ message: 'Failure not found.', to: '/failures', label: 'Back to failures' }}>
+      <Empty>No failure available.</Empty>
+    </QueryState></>
 }

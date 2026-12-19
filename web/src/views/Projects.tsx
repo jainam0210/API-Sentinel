@@ -229,7 +229,8 @@ export function Projects() {
   return <>
     <Page title="Projects" description="Manage OpenAPI specifications and authorized test targets."
       actions={<Button skin="primary" onClick={() => setCreating(true)}><Plus size={18} /> New project</Button>} />
-    <QueryState query={projects} loading="projects">
+    <QueryState query={projects} loading="projects"
+      missing={{ message: 'Projects not found.', to: '/settings', label: 'Go to server settings' }}>
       {project ? <div className="layout-projects">
         <Panel title="Workspace projects"><nav className="item-list" aria-label="Projects">
           {projects.data?.map(item => <Link key={item.id} to={'?project=' + encodeURIComponent(item.id)}

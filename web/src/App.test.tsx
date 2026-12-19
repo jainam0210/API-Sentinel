@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { MemoryRouter } from 'react-router-dom'
@@ -8,8 +8,8 @@ import { App } from './App'
 import type { Data } from './api/client'
 import { endpoint, server } from './test/setup'
 import {
-  comparison, diff, event, exportResponse, frame, hostile, live, minimized,
-  operation, original, project, settings, target, version,
+  comparison, diff, event, exportResponse, failure, frame, group, hostile, live, minimized,
+  operation, original, project, report, run, settings, target, version,
 } from './test/fixtures'
 
 function open(path: string) {
@@ -20,16 +20,126 @@ function open(path: string) {
   return { ...view, user: userEvent.setup(), client }
 }
 
-test('Projects shows loading, an API error with retry, and the empty state', async () => {
+function mockDownload() {
+  const revoke = vi.fn()
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = vi.fn(() => 'blob:test')
+    static revokeObjectURL = revoke
+  })
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  return { click, revoke }
+}
+
+const routeStates: {
+  name: string; url: string; apiPath: string; loading: string; empty: string
+  emptyBody?: object | null; emptyRelatedPath?: string
+  missing?: { message: string; label: string; to: string }
+}[] = [
+  {
+    name: 'Projects', url: '/projects', apiPath: '/projects', loading: 'projects',
+    empty: 'No projects yet. Create a project to import a specification.',
+    missing: { message: 'Projects not found.', label: 'Go to server settings', to: '/settings' },
+  },
+  {
+    name: 'Explorer', url: '/explorer?project=p&spec=s&version=v', apiPath: '/specs/s/versions/v/operations',
+    loading: 'operations', empty: 'No operations were indexed for this version.',
+  },
+  {
+    name: 'Test Runs', url: '/runs', apiPath: '/runs', loading: 'runs', empty: 'No test runs yet.',
+  },
+  {
+    name: 'Run configuration', url: '/runs/new?project=p&spec=s&version=v', apiPath: '/targets',
+    loading: 'targets', empty: 'Add an authorized target in Projects first.',
+  },
+  {
+    name: 'Live run', url: '/runs/r/live', apiPath: '/runs/r', loading: 'run',
+    emptyBody: run, empty: 'No live events are available for this run.',
+    missing: { message: 'Run not found.', label: 'Back to test runs', to: '/runs' },
+  },
+  {
+    name: 'Run results', url: '/runs/r', apiPath: '/reports/r', loading: 'run results',
+    emptyBody: { ...report, failures: [], groups: [], coverage: { ...report.coverage, operations: [] },
+      performance: { ...report.performance, operations: [] } },
+    empty: 'No endpoint results recorded.',
+    missing: { message: 'Run not found.', label: 'Back to test runs', to: '/runs' },
+  },
+  {
+    name: 'Failures', url: '/failures', apiPath: '/failures', loading: 'failures', empty: 'No failures recorded.',
+  },
+  {
+    name: 'Failure group', url: '/failures/groups/g', apiPath: '/groups/g', loading: 'failure group',
+    emptyBody: group, emptyRelatedPath: '/failures', empty: 'No failures recorded.',
+    missing: { message: 'Failure group not found.', label: 'Back to failures', to: '/failures' },
+  },
+  {
+    name: 'Failure inspector', url: '/failures/f', apiPath: '/failures/f', loading: 'failure',
+    emptyBody: failure, emptyRelatedPath: '/runs/r/cases', empty: 'Size reduction requires both captured cases.',
+    missing: { message: 'Failure not found.', label: 'Back to failures', to: '/failures' },
+  },
+  {
+    name: 'Regressions', url: '/regressions?project=p', apiPath: '/runs',
+    loading: 'comparable runs', empty: 'Complete two runs in this project to compare them.',
+  },
+  {
+    name: 'Spec Diff', url: '/diffs?project=p&spec=s', apiPath: '/specs/s/versions',
+    loading: 'specification versions', empty: 'Import two versions of this specification to compare them.',
+  },
+  {
+    name: 'Reports', url: '/reports?run=r', apiPath: '/runs/r', loading: 'report details', emptyBody: null,
+    empty: 'No details are available for this run. Choose a run to export.',
+    missing: { message: 'Report run not found.', label: 'Back to reports', to: '/reports' },
+  },
+  {
+    name: 'Settings', url: '/settings', apiPath: '/settings', loading: 'settings', emptyBody: {},
+    empty: 'This server returned no settings. You can still manage the session token below.',
+    missing: { message: 'Server settings not found.', label: 'Back to projects', to: '/projects' },
+  },
+]
+
+test.each(routeStates)('$name shows pending, allows retry after a 503, and shows empty content', async ({
+  url, apiPath, loading, empty, emptyBody = [], emptyRelatedPath,
+}) => {
+  let releaseError!: () => void
+  const responseReady = new Promise<void>(resolve => { releaseError = resolve })
   server.use(
-    http.get(endpoint('/projects'), () => HttpResponse.json({}, { status: 503 }), { once: true }),
-    http.get(endpoint('/projects'), () => HttpResponse.json([])),
+    http.get(endpoint(apiPath), async () => {
+      await responseReady
+      return HttpResponse.json({}, { status: 503 })
+    }, { once: true }),
+    http.get(endpoint(apiPath), () => HttpResponse.json(emptyBody)),
   )
-  const { user } = open('/projects')
-  expect(screen.getByRole('status')).toHaveTextContent('Loading projects')
+  if (emptyRelatedPath) server.use(http.get(endpoint(emptyRelatedPath), () => HttpResponse.json([])))
+  const { user } = open(url)
+  try {
+    expect(await screen.findByText(`Loading ${loading}…`)).toHaveAttribute('role', 'status')
+  } finally {
+    releaseError()
+  }
   expect(await screen.findByRole('alert')).toHaveTextContent('HTTP 503')
   await user.click(screen.getByRole('button', { name: 'Retry' }))
-  expect(await screen.findByText(/No projects yet/)).toBeVisible()
+  expect(await screen.findByText(empty)).toBeVisible()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+test.each(routeStates)('$name shows a distinct not-found state with a back link for a 404', async ({
+  url, apiPath, missing = { message: 'Requested resource not found.', label: 'Back to projects', to: '/projects' },
+}) => {
+  server.use(http.get(endpoint(apiPath), () => new HttpResponse('Not Found', { status: 404 })))
+  open(url)
+  const message = await screen.findByText(missing.message)
+  expect(within(message.closest('[role="status"]') as HTMLElement).getByRole('link', { name: missing.label }))
+    .toHaveAttribute('href', missing.to)
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+})
+
+test('Failure inspector shows not found when a previously loaded observation is removed', async () => {
+  const { client } = open('/failures/f')
+  expect(await screen.findByRole('heading', { name: 'Original case' })).toBeVisible()
+  server.use(http.get(endpoint('/failures/f'), () => HttpResponse.json({}, { status: 404 })))
+  await act(() => client.invalidateQueries({ queryKey: ['failure', 'f'] }))
+  expect(await screen.findByText('Failure not found.')).toBeVisible()
+  expect(screen.queryByRole('heading', { name: 'Original case' })).not.toBeInTheDocument()
 })
 
 test('Projects creates and deletes a project only after confirmation', async () => {
@@ -142,6 +252,22 @@ test.each([
   expect(await screen.findByRole('heading', { name: 'Run configuration' })).toBeVisible()
 })
 
+test('Explorer shows the selected POST request schema and configures that operation', async () => {
+  const { user } = open('/explorer?project=p&spec=s&version=v')
+  expect(await screen.findByRole('heading', { name: 'List books' })).toBeVisible()
+  await user.selectOptions(screen.getByLabelText('Select by'), 'operation')
+  await user.click(screen.getAllByRole('button', { name: 'POST /books' })[0])
+  expect(screen.getByRole('heading', { name: 'Create a book' })).toBeVisible()
+  const schema = screen.getByText('Request schema').closest('details')!
+  const displayed = within(schema).getByText('"application/json"').closest('code')!
+  expect(JSON.parse(displayed.textContent ?? '')).toEqual({
+    content: { 'application/json': { schema: { type: 'object' } } },
+  })
+  expect(screen.getByLabelText('Selection')).toHaveValue('createBook')
+  await user.click(screen.getByRole('link', { name: 'Configure run' }))
+  expect(await screen.findByLabelText(/Include operation IDs/)).toHaveValue('createBook')
+})
+
 test('Run config sends reference-only auth and the selected scope, and gates production overrides', async () => {
   const start = vi.fn()
   server.use(
@@ -178,11 +304,64 @@ test('Run config sends reference-only auth and the selected scope, and gates pro
   expect(start.mock.calls[0][0].target).not.toHaveProperty('project_id')
 })
 
-test('Run history links to results and saves configuration links under the project', async () => {
+test('Run history links to results and saved configurations under the project', async () => {
   const { user } = open('/runs')
   expect(await screen.findByRole('link', { name: 'Run r' })).toHaveAttribute('href', '/runs/r')
   await user.selectOptions(await screen.findByLabelText('Project'), 'p')
   expect(await screen.findByRole('link', { name: 'Catalog smoke check' })).toHaveAttribute('href', '/runs/new?project=p&config=cfg')
+})
+
+test('Run config saves and reopens edited settings from run history', async () => {
+  const saved: Data['SavedConfig'][] = []
+  const start = vi.fn()
+  server.use(
+    http.get(endpoint('/configs'), () => HttpResponse.json(saved)),
+    http.post(endpoint('/configs'), async ({ request }) => {
+      const input = await request.json() as Omit<Data['SavedConfig'], 'id'>
+      const entry = { id: 'edited', ...input }
+      saved.push(entry)
+      return HttpResponse.json(entry)
+    }),
+    http.post(endpoint('/runs'), () => {
+      start()
+      return HttpResponse.json(run)
+    }),
+  )
+  const { user } = open('/runs/new?project=p&spec=s&version=v&tag=Writing')
+  await user.selectOptions(await screen.findByLabelText('Target'), 't')
+  await user.selectOptions(screen.getByLabelText('Authentication type'), 'bearer')
+  await user.type(screen.getByLabelText(/Token reference/), 'env:CATALOG_TOKEN')
+  await user.click(screen.getByRole('checkbox', { name: 'Negative' }))
+  const textFields = [
+    [/Include operation IDs/, 'createBook'], [/Exclude operation IDs/, 'deleteBook'], ['Include path pattern', '/books*'],
+  ] as const
+  const numbers = [['Examples per operation', 23], ['Rate limit (requests/s)', 3], ['Seed', 127]] as const
+  for (const [label, value] of [...textFields, ...numbers]) {
+    const field = screen.getByLabelText(label)
+    await user.clear(field)
+    await user.type(field, String(value))
+  }
+  await user.type(screen.getByLabelText('Saved configuration name'), 'Write-side checks')
+  await user.click(screen.getByRole('button', { name: 'Save configuration' }))
+  expect(await screen.findByText('Saved configuration “Write-side checks”.')).toBeVisible()
+  expect(start).not.toHaveBeenCalled()
+  expect(saved).toEqual([expect.objectContaining({
+    name: 'Write-side checks',
+    config: expect.objectContaining({
+      project_id: 'p', spec_version_id: 'v', target: expect.objectContaining({ base_url: target.base_url }),
+    }),
+  })])
+  await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Test Runs' }))
+  await user.selectOptions(await screen.findByLabelText('Project'), 'p')
+  await user.click(await screen.findByRole('link', { name: 'Write-side checks' }))
+  expect(await screen.findByText('Selected tags · Writing')).toBeVisible()
+  expect(screen.getByText('Saved specification version')).toHaveTextContent('v')
+  for (const [label, value] of [...textFields, ...numbers]) {
+    expect(screen.getByLabelText(label)).toHaveValue(value)
+  }
+  expect(screen.getByRole('checkbox', { name: 'Negative' })).toBeChecked()
+  expect(screen.getByLabelText('Authentication type')).toHaveValue('bearer')
+  expect(screen.getByLabelText(/Token reference/)).toHaveValue('env:CATALOG_TOKEN')
 })
 
 test('Live run resumes with Last-Event-ID, deduplicates, and applies completion', async () => {
@@ -243,6 +422,25 @@ test('Results shows endpoint, failure, latency, coverage, and comparison data', 
   expect(screen.getByRole('link', { name: 'Compare run' })).toHaveAttribute('href', '/regressions?project=p&current=r')
 })
 
+test('Results charts p95 alongside the median for an operation', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(720)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(180)
+  const computedStyle = window.getComputedStyle.bind(window)
+  vi.spyOn(window, 'getComputedStyle').mockImplementation(element => {
+    const style = computedStyle(element)
+    if (element.classList.contains('recharts-responsive-container')) style.padding = '0px'
+    return style
+  })
+  open('/runs/r')
+  const chart = within(await screen.findByRole('group', { name: /Latency chart/ }))
+  const plot = await chart.findByRole('application')
+  act(() => plot.focus())
+  const tooltip = within(await chart.findByRole('status'))
+  expect(tooltip.getByText('listBooks')).toBeVisible()
+  expect(tooltip.getByText('68 ms').closest('li')).toHaveTextContent(/P95\s*:\s*68 ms/)
+  expect(tooltip.getByText('24 ms').closest('li')).toHaveTextContent(/Median\s*:\s*24 ms/)
+})
+
 test('Failure inspector compares captures and supports replay, export, and history', async () => {
   const exportCalled = vi.fn()
   server.use(
@@ -252,9 +450,7 @@ test('Failure inspector compares captures and supports replay, export, and histo
       return HttpResponse.json(exportResponse)
     }),
   )
-  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-  Object.defineProperty(URL, 'createObjectURL', { value: () => 'blob:test', configurable: true })
-  Object.defineProperty(URL, 'revokeObjectURL', { value: () => {}, configurable: true })
+  const { click, revoke } = mockDownload()
   const { user } = open('/failures')
   await user.click((await screen.findAllByRole('link', { name: 'listBooks' }))[0])
   expect(await screen.findByRole('heading', { name: 'Original case' })).toBeVisible()
@@ -267,9 +463,35 @@ test('Failure inspector compares captures and supports replay, export, and histo
   await user.click(screen.getByRole('button', { name: 'Replay case' }))
   expect(await screen.findByRole('heading', { name: 'Replay result' })).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Export JSON' }))
-  expect(await screen.findByText('Export downloaded.')).toBeVisible()
+  await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:test'), { timeout: 2000 })
+  expect(screen.getByText('Export downloaded.')).toBeVisible()
   expect(exportCalled).toHaveBeenCalledWith('json')
   expect(click).toHaveBeenCalledOnce()
+})
+
+test('Failure group history follows the inspector link and includes only that group', async () => {
+  server.use(http.get(endpoint('/failures'), () => HttpResponse.json([
+    failure,
+    { ...failure, id: 'other-group', group_id: 'g2', operation_id: 'createBook' },
+    { ...failure, id: 'previous', run_id: 'base' },
+  ])))
+  const { user } = open('/failures/f')
+  await user.click(await screen.findByRole('link', { name: 'Group history' }))
+  expect(await screen.findByRole('heading', { name: 'Failure group' })).toBeVisible()
+  const history = within(await screen.findByRole('table'))
+  expect(history.getAllByRole('link', { name: 'listBooks' }).map(link => link.getAttribute('href')))
+    .toEqual(['/failures/f', '/failures/previous'])
+  expect(history.getAllByRole('row')).toHaveLength(3)
+  expect(history.getByRole('link', { name: 'Run base' })).toBeVisible()
+  expect(history.queryByRole('link', { name: 'createBook' })).not.toBeInTheDocument()
+})
+
+test('Failure inspector highlights JSON keys and string values in the captured body', async () => {
+  open('/failures/f')
+  const capture = (await screen.findByRole('heading', { name: 'Original case' })).closest('section')!
+  const request = within(capture)
+  expect(request.getByText('"filter"')).toHaveClass('code-key')
+  expect(request.getByText('"science fiction"')).toHaveClass('code-string')
 })
 
 test('Regressions defaults to the previous run and renders comparison categories', async () => {
@@ -314,32 +536,32 @@ test('Reports offers formats and downloads the selected artifact', async () => {
     requested(new URL(request.url).searchParams.get('format'))
     return HttpResponse.json({ ...exportResponse, format: 'sarif' })
   }))
-  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  const { click, revoke } = mockDownload()
   const { user } = open('/reports?run=r')
   expect(await screen.findByRole('button', { name: 'SARIF 2.1.0' })).toBeEnabled()
   expect(screen.getAllByRole('button')).toHaveLength(8)
   await user.click(screen.getByRole('button', { name: 'SARIF 2.1.0' }))
-  expect(await screen.findByText('Report downloaded.')).toBeVisible()
+  await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:test'), { timeout: 2000 })
+  expect(screen.getByText('Report downloaded.')).toBeVisible()
   expect(requested).toHaveBeenCalledWith('sarif')
   expect(click).toHaveBeenCalledOnce()
 })
 
-test('Settings saves retention and invokes GC after confirmation, using a memory-only server token', async () => {
-  const gc = vi.fn()
+test('Settings saves retention and applies a memory-only server token', async () => {
+  const load = vi.fn()
   let stored = settings
   server.use(
-    http.get(endpoint('/settings'), () => HttpResponse.json(stored)),
+    http.get(endpoint('/settings'), ({ request }) => {
+      load(request.headers.get('authorization'))
+      return HttpResponse.json(stored)
+    }),
     http.put(endpoint('/settings'), async ({ request }) => {
       stored = { ...stored, ...await request.json() as Data['Settings'] }
       return HttpResponse.json(stored)
     }),
-    http.post(endpoint('/settings/gc'), ({ request }) => {
-      gc(request.headers.get('authorization'))
-      return new HttpResponse(null, { status: 204 })
-    }),
   )
   const { user } = open('/settings')
-  expect(await screen.findByText(settings.data_dir)).toBeVisible()
+  expect(await screen.findByRole('heading', { name: 'Run retention' })).toBeVisible()
   const retention = screen.getByLabelText(/Runs with full case history/)
   await user.clear(retention)
   await user.type(retention, '40')
@@ -347,11 +569,7 @@ test('Settings saves retention and invokes GC after confirmation, using a memory
   expect(await screen.findByText(/Server reported retention of 40/)).toBeVisible()
   await user.type(screen.getByLabelText(/Server bearer token/), 'transient-token')
   await user.click(screen.getByRole('button', { name: 'Apply token' }))
-  await user.click(await screen.findByRole('button', { name: 'Run garbage collection' }))
-  expect(gc).not.toHaveBeenCalled()
-  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Run garbage collection' }))
-  expect(await screen.findByText('Garbage collection complete.')).toBeVisible()
-  expect(gc).toHaveBeenCalledWith('Bearer transient-token')
+  await waitFor(() => expect(load).toHaveBeenLastCalledWith('Bearer transient-token'))
   expect(JSON.stringify(window.localStorage)).not.toContain('transient-token')
 })
 
@@ -372,14 +590,21 @@ test('XSS is inert in spec Markdown and captured bodies', async () => {
   expect(inspector.container.querySelector('script')).toBeNull()
 })
 
-test('stock-shaped runs can load an unavailable data directory and missing GC route', async () => {
+test('Settings disables cleanup when the generated API has no cleanup endpoint', async () => {
   server.use(
     http.get(endpoint('/settings'), () => HttpResponse.json({ retention_runs: 20, max_concurrent_runs: 1 })),
-    http.post(endpoint('/settings/gc'), () => HttpResponse.json({ detail: 'Not Found' }, { status: 404 })),
   )
-  const { user } = open('/settings')
+  open('/settings')
   expect(await screen.findByText('Unavailable from this server')).toBeVisible()
-  await user.click(screen.getByRole('button', { name: 'Run garbage collection' }))
-  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Run garbage collection' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('Garbage collection is unavailable')
+  const cleanup = screen.getByRole('button', { name: 'Run garbage collection' })
+  expect(cleanup).toBeDisabled()
+  expect(cleanup).toHaveAccessibleDescription('Available after backend integration.')
+})
+
+test('Settings keeps server access available when the settings response has no content', async () => {
+  server.use(http.get(endpoint('/settings'), () => new HttpResponse(null, { status: 204 })))
+  open('/settings')
+  expect(await screen.findByText(/This server returned no settings/)).toBeVisible()
+  expect(screen.getByLabelText(/Server bearer token/)).toBeEnabled()
+  expect(screen.queryByRole('button', { name: 'Save settings' })).not.toBeInTheDocument()
 })

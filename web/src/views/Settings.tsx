@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, apiFetch, setSessionToken, value } from '../api/client'
+import { api, setSessionToken, value } from '../api/client'
 import type { Data } from '../api/client'
-import { Confirm, ErrorText, Field, formData, Page, Panel, QueryState } from '../components/dashboard'
+import { Empty, ErrorText, Field, formData, Page, Panel, QueryState } from '../components/dashboard'
 import { Button } from '../components/ui/button'
 
 type StorageSettings = Data['Settings'] & { data_dir?: string }
@@ -34,22 +34,10 @@ function Retention({ settings }: { settings: StorageSettings }) {
 }
 
 function Storage({ directory }: { directory?: string }) {
-  const [confirm, setConfirm] = useState(false)
-  const gc = useMutation({
-    mutationFn: async () => {
-      // Provisional integration until the backend publishes a GC route in OpenAPI.
-      const response = await apiFetch(new Request(new URL('/api/v1/settings/gc', window.location.origin), { method: 'POST' }))
-      if ([404, 405, 501].includes(response.status)) throw new Error('Garbage collection is unavailable on this server.')
-      if (!response.ok) throw new Error(`Cleanup failed (HTTP ${response.status}).`)
-    },
-    onSuccess: () => setConfirm(false),
-  })
   return <Panel title="Data storage">
     <dl className="details"><dt>Data directory</dt><dd>{directory ? <code>{directory}</code> : 'Unavailable from this server'}</dd></dl>
-    <Button onClick={() => { gc.reset(); setConfirm(true) }}>Run garbage collection</Button>
-    {gc.isSuccess && <p role="status">Garbage collection complete.</p>}
-    {confirm && <Confirm title="Clean up retained case data?" label="Run garbage collection" close={() => setConfirm(false)}
-      pending={gc.isPending} error={gc.error} submit={() => gc.mutate()}>The server applies its configured run retention policy.</Confirm>}
+    <Button disabled aria-describedby="cleanup-availability">Run garbage collection</Button>
+    <p id="cleanup-availability">Available after backend integration.</p>
   </Panel>
 }
 
@@ -58,13 +46,20 @@ export function Settings() {
   const [tokenStatus, setTokenStatus] = useState('')
   const query = useQuery({
     queryKey: ['settings'],
-    queryFn: async ({ signal }): Promise<StorageSettings> => value(await api.GET('/api/v1/settings', { signal })),
+    queryFn: async ({ signal }): Promise<StorageSettings | null> => {
+      const result = await api.GET('/api/v1/settings', { signal })
+      return result.response.ok && result.data === undefined ? null : value(result)
+    },
   })
+  const settings = query.data
   return <>
     <Page title="Settings" description="Manage server access, run retention, and local data storage." />
-    <QueryState query={query} loading="settings">{query.data && <>
-      <Retention settings={query.data} /><Storage directory={query.data.data_dir} />
-    </>}</QueryState>
+    <QueryState query={query} loading="settings"
+      missing={{ message: 'Server settings not found.', to: '/projects', label: 'Back to projects' }}>
+      {settings?.retention_runs != null && settings.max_concurrent_runs != null
+        ? <><Retention settings={settings} /><Storage directory={settings.data_dir} /></>
+        : <Empty>This server returned no settings. You can still manage the session token below.</Empty>}
+    </QueryState>
     <Panel title="Server access"><form onSubmit={event => {
       const form = event.currentTarget
       const data = formData(event)

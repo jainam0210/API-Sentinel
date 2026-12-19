@@ -17,6 +17,15 @@ export function apiFetch(request: Request) {
 
 export const api = createClient<paths>({ baseUrl: window.location.origin, fetch: apiFetch })
 
+export class HttpError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message)
+    this.name = 'HttpError'
+  }
+}
+
+export const isNotFound = (error: unknown) => error instanceof HttpError && error.status === 404
+
 export function value<T>(result: { data?: T; error?: unknown; response: Response }): T {
   if (result.data !== undefined && result.response.ok) return result.data
   const detail = (result.error as { detail?: unknown } | undefined)?.detail
@@ -25,7 +34,8 @@ export function value<T>(result: { data?: T; error?: unknown; response: Response
       ? [`${Array.isArray(item.loc) ? item.loc.join('.') + ' · ' : ''}${item.msg}`]
       : [])
     : []
-  throw new Error(messages.join('\n') || `API request failed (HTTP ${result.response.status}).`)
+  const { status } = result.response
+  throw new HttpError(status, messages.join('\n') || `API request failed (HTTP ${status}).`)
 }
 
 export const runPath = (run: string) => ({ path: { run_id: run } })
