@@ -1,0 +1,5 @@
+breaking: true
+direction: response
+rationale: The server may now return integers an existing client cannot accept.
+direction_sensitive: true
+ambiguous: false

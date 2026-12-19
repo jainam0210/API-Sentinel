@@ -1,0 +1,5 @@
+breaking: false
+direction: neither
+rationale: The same operation remains callable. Deprecation communicates a possible future removal.
+direction_sensitive: false
+ambiguous: false

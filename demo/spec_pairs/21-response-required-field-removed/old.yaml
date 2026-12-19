@@ -1,0 +1,23 @@
+openapi: 3.1.0
+info:
+  title: Inventory contract
+  version: 1.0.0
+paths:
+  /items:
+    get:
+      operationId: listItems
+      summary: List inventory
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sku: &id001
+                    type: string
+                  warehouse: *id001
+                required:
+                - sku
+                - warehouse

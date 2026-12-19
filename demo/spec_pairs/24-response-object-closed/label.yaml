@@ -1,0 +1,5 @@
+breaking: false
+direction: response
+rationale: Restricting undocumented output properties keeps every new response valid under the old schema.
+direction_sensitive: true
+ambiguous: false

@@ -1,0 +1,5 @@
+breaking: false
+direction: request
+rationale: Previously accepted string bodies remain valid and null becomes an additional option.
+direction_sensitive: true
+ambiguous: false

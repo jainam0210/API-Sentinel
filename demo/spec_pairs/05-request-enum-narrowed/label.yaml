@@ -1,0 +1,5 @@
+breaking: true
+direction: request
+rationale: Clients can no longer send full as the view.
+direction_sensitive: true
+ambiguous: false

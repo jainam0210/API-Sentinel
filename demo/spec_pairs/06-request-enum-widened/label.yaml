@@ -1,0 +1,5 @@
+breaking: false
+direction: request
+rationale: The server still accepts compact and now also accepts full.
+direction_sensitive: true
+ambiguous: false

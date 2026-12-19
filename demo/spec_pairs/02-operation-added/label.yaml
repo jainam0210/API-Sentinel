@@ -1,0 +1,5 @@
+breaking: false
+direction: both
+rationale: Export becomes available while existing requests keep their behavior.
+direction_sensitive: false
+ambiguous: false

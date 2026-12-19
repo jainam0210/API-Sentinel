@@ -1,0 +1,5 @@
+breaking: false
+direction: response
+rationale: The remaining output compact is valid under the old response contract.
+direction_sensitive: true
+ambiguous: false

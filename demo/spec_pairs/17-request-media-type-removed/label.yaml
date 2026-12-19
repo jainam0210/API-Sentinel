@@ -1,0 +1,5 @@
+breaking: true
+direction: request
+rationale: Existing clients using application/xml lose their supported request representation.
+direction_sensitive: false
+ambiguous: false

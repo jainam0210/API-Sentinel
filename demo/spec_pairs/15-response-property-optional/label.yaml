@@ -1,0 +1,5 @@
+breaking: true
+direction: response
+rationale: Clients relying on the documented warehouse property may receive no warehouse.
+direction_sensitive: true
+ambiguous: false

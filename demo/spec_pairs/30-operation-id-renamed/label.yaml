@@ -1,0 +1,5 @@
+breaking: false
+direction: neither
+rationale: Method and path remain identical. SDKs regenerated from operationId can have source-level changes.
+direction_sensitive: false
+ambiguous: true

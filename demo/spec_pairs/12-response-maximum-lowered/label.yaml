@@ -1,0 +1,5 @@
+breaking: false
+direction: response
+rationale: The narrower output range is already allowed by the existing client contract.
+direction_sensitive: true
+ambiguous: false

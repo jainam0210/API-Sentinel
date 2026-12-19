@@ -1,5 +1,8 @@
 export PATH := $(CURDIR)/.venv/bin:$(CURDIR)/.bin:$(PATH)
-.PHONY: check e2e bench-smoke dev gen-client
+.PHONY: check e2e bench-smoke dev gen-client demo demo-correct demo-defective demo-v2
+
+PORT ?= 8081
+DEMO_VARIANT ?= correct
 
 check:
 	ruff check src tests
@@ -24,3 +27,10 @@ dev:
 
 gen-client:
 	scripts/gen_client.sh
+
+demo-correct: DEMO_VARIANT = correct
+demo-defective: DEMO_VARIANT = defective
+demo-v2: DEMO_VARIANT = v2
+
+demo demo-correct demo-defective demo-v2:
+	DEMO_VARIANT="$(DEMO_VARIANT)" uv run uvicorn demo.bookstore.app:app --host 127.0.0.1 --port "$(PORT)"

@@ -85,6 +85,15 @@ The initial migration is unreleased. A database already stamped with the earlier
 0001 will not acquire these triggers on upgrade to head. No existing database
 was modified or purged. Use a fresh database for the revised scaffold.
 
+## D-log-06 — Lane D ownership (2026-12-19)
+
+Jainam approved keeping the bookstore launch targets and their settings in the
+root Makefile, alongside lane D's files in `demo/`, `bench/ground_truth/`
+and `tests/demo/`. The integration owner retains the shared `make check`
+recipe and root test index. Extending those shared files would put all demo
+lint and test documentation in one place. Keeping those edits with integration
+avoids lane D changing the checks or documentation used by other lanes.
+
 ## Attribution
 
 | Capability | Provided by | Ours |

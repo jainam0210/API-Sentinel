@@ -1,0 +1,5 @@
+breaking: true
+direction: request
+rationale: Previously valid GET requests omitted warehouse.
+direction_sensitive: false
+ambiguous: false

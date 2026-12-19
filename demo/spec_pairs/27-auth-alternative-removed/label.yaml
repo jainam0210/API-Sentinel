@@ -1,0 +1,5 @@
+breaking: true
+direction: request
+rationale: An existing client using the API key alternative can no longer authenticate.
+direction_sensitive: false
+ambiguous: false

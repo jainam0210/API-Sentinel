@@ -1,0 +1,5 @@
+breaking: false
+direction: request
+rationale: Existing Bearer credential usage continues to work.
+direction_sensitive: false
+ambiguous: false

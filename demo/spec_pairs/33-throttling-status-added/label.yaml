@@ -1,0 +1,6 @@
+breaking: true
+direction: response
+rationale: A valid call can now receive 429. Clients implementing their own retry policy may tolerate
+  it.
+direction_sensitive: false
+ambiguous: true

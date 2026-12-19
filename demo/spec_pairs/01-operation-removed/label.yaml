@@ -1,0 +1,5 @@
+breaking: true
+direction: both
+rationale: Existing clients lose the export endpoint and its response.
+direction_sensitive: false
+ambiguous: false

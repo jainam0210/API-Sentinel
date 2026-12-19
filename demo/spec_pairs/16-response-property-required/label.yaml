@@ -1,0 +1,5 @@
+breaking: false
+direction: response
+rationale: Every new response still has the old SKU and now always includes the existing warehouse field.
+direction_sensitive: true
+ambiguous: false

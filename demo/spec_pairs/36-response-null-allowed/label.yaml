@@ -1,0 +1,5 @@
+breaking: true
+direction: response
+rationale: Clients promised a string can now receive null.
+direction_sensitive: true
+ambiguous: false

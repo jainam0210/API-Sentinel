@@ -1,0 +1,5 @@
+breaking: true
+direction: response
+rationale: An old schema with additionalProperties false rejects a response containing warehouse.
+direction_sensitive: false
+ambiguous: false
