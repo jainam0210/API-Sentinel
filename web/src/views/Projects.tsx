@@ -1,0 +1,243 @@
+import { useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Link, useSearchParams } from 'react-router-dom'
+import { ArrowUpRight, Folder, Plus } from 'lucide-react'
+import { api, specPath, useProjects, useSpecs, useTargets, useVersions, value } from '../api/client'
+import type { Data } from '../api/client'
+import { Badge, Confirm, Dialog, Empty, ErrorText, Field, formData, list, methods, Page, Panel, QueryState, stamp, Table } from '../components/dashboard'
+import { Button } from '../components/ui/button'
+
+function ProjectEditor({ project, close, saved }: { project?: Data['Project']; close: () => void; saved: (id: string) => void }) {
+  const cache = useQueryClient()
+  const mutation = useMutation({
+    mutationFn: async (name: string) => project
+      ? value(await api.PATCH('/api/v1/projects/{project_id}', { params: { path: { project_id: project.id } }, body: { name } }))
+      : value(await api.POST('/api/v1/projects', { body: { name } })),
+    onSuccess: item => { void cache.invalidateQueries({ queryKey: ['projects'] }); saved(item.id); close() },
+  })
+  return <Dialog title={project ? 'Rename project' : 'New project'} close={close}>
+    <form onSubmit={event => mutation.mutate(String(formData(event).get('name')).trim())}>
+      <Field label="Project name"><input name="name" required defaultValue={project?.name} /></Field>
+      <ErrorText error={mutation.error} />
+      <div className="dialog-actions"><Button skin="primary" type="submit" disabled={mutation.isPending}>
+        {mutation.isPending ? 'Saving…' : project ? 'Save name' : 'Create project'}
+      </Button></div>
+    </form>
+  </Dialog>
+}
+
+function SpecImport({ project, spec, close }: { project: string; spec?: Data['Specification']; close: () => void }) {
+  const [source, setSource] = useState<Data['SpecImport']['source_kind']>('file')
+  const upload = useRef<HTMLInputElement>(null)
+  const cache = useQueryClient()
+  const mutation = useMutation({
+    mutationFn: async ({ form, file }: { form: FormData; file?: File }) => {
+      if (file && file.size > 5 * 1024 * 1024) throw new Error('Choose a spec file up to 5 MiB.')
+      const body = {
+        project_id: project, name: spec?.name ?? String(form.get('name')).trim(), label: String(form.get('label')).trim(),
+        source_kind: source, source: source === 'file' ? await file?.text() ?? '' : String(form.get('source') ?? ''),
+      }
+      if (!body.source.trim()) throw new Error('Provide an OpenAPI specification.')
+      return spec
+        ? value(await api.POST('/api/v1/specs/{spec_id}/versions', { params: specPath(spec.id), body }))
+        : value(await api.POST('/api/v1/specs/import', { body }))
+    },
+    onSuccess: item => {
+      void cache.invalidateQueries({ queryKey: ['specs', project] })
+      void cache.invalidateQueries({ queryKey: ['versions', item.spec_id] })
+      close()
+    },
+  })
+  return <Dialog title={spec ? `Add version to ${spec.name}` : 'Import specification'} close={close}>
+    <form onSubmit={event => mutation.mutate({ form: formData(event), file: upload.current?.files?.[0] })}>
+      <div className="fields">
+        {!spec && <Field label="Specification name"><input name="name" required /></Field>}
+        <Field label="Version label"><input name="label" required placeholder={spec ? 'v2' : 'v1'} /></Field>
+        <Field label="Import source"><select value={source} onChange={event => setSource(event.target.value as typeof source)}>
+          <option value="file">File</option><option value="url">URL</option><option value="paste">Paste</option>
+        </select></Field>
+      </div>
+      {source === 'file' && <Field label="OpenAPI file" hint="YAML or JSON, up to 5 MiB."><input ref={upload} type="file" accept=".yaml,.yml,.json" aria-required="true" /></Field>}
+      {source === 'url' && <Field label="Spec URL"><input type="url" name="source" placeholder="https://example.com/openapi.yaml" required /></Field>}
+      {source === 'paste' && <Field label="OpenAPI document"><textarea name="source" rows={8} required spellCheck={false} /></Field>}
+      <ErrorText error={mutation.error} />
+      <div className="dialog-actions"><Button skin="primary" type="submit" disabled={mutation.isPending}>
+        {mutation.isPending ? 'Importing…' : 'Import version'}
+      </Button></div>
+    </form>
+  </Dialog>
+}
+
+function SpecVersions({ spec }: { spec: Data['Specification'] }) {
+  const [adding, setAdding] = useState(false)
+  const [removing, setRemoving] = useState<Data['SpecVersion']>()
+  const versions = useVersions(spec.id)
+  const cache = useQueryClient()
+  const refresh = useMutation({
+    mutationFn: async () => value(await api.POST('/api/v1/specs/{spec_id}/refresh', { params: specPath(spec.id) })),
+    onSuccess: () => cache.invalidateQueries({ queryKey: ['versions', spec.id] }),
+  })
+  const remove = useMutation({
+    mutationFn: async (id: string) => value(await api.DELETE('/api/v1/specs/{spec_id}/versions/{version_id}', {
+      params: { path: { spec_id: spec.id, version_id: id } },
+    })),
+    onSuccess: () => { void cache.invalidateQueries({ queryKey: ['versions', spec.id] }); setRemoving(undefined) },
+  })
+  return <div className="subsection">
+    <div className="line"><h3>{spec.name}</h3><div className="actions">
+      <Button onClick={() => refresh.mutate()} disabled={refresh.isPending || !versions.data?.length}
+        >{refresh.isPending ? 'Refreshing…' : 'Refresh source'}</Button>
+      <Button onClick={() => setAdding(true)}><Plus size={15} /> Add version</Button>
+    </div></div>
+    <ErrorText error={refresh.error} />
+    {refresh.isSuccess && <p role="status">Specification source refreshed.</p>}
+    <QueryState query={versions} loading="versions">
+      {versions.data?.length ? <Table headings={['Version', 'Source', 'Imported', 'Actions']}>
+        {versions.data.map(version => <tr key={version.id}>
+          <td><strong>{version.label}</strong><small>OpenAPI {version.openapi_version}</small>
+            {version.unsupported?.length ? <small>Unsupported · {list(version.unsupported)}</small> : null}
+            <details><summary>SHA-256</summary><code className="wrap">{version.sha256}</code></details></td>
+          <td>{version.source_kind}<small className="wrap">{version.source_ref}</small></td>
+          <td>{stamp(version.imported_at)}</td>
+          <td><div className="actions"><Link to={'/explorer?' + new URLSearchParams({
+            project: spec.project_id, spec: spec.id, version: version.id,
+          })}>Explore <ArrowUpRight size={13} aria-hidden="true" /></Link>
+            <Button skin="subtle" aria-label={`Delete version ${version.label}`} onClick={() => {
+              remove.reset(); setRemoving(version)
+            }}>Delete</Button></div></td>
+        </tr>)}
+      </Table> : <Empty>No versions imported.</Empty>}
+    </QueryState>
+    {adding && <SpecImport project={spec.project_id} spec={spec} close={() => setAdding(false)} />}
+    {removing && <Confirm title={`Delete version ${removing.label}?`} close={() => setRemoving(undefined)}
+      submit={() => remove.mutate(removing.id)} pending={remove.isPending} error={remove.error}>
+      This removes the selected specification version.
+    </Confirm>}
+  </div>
+}
+
+function TargetEditor({ project, target, close }: { project: string; target?: Data['SavedTarget']; close: () => void }) {
+  const [confirmed, setConfirmed] = useState(false)
+  const client = useQueryClient()
+  const mutation = useMutation({
+    mutationFn: async (body: Data['TargetInput']) => target
+      ? value(await api.PUT('/api/v1/targets/{target_id}', { params: { path: { target_id: target.id } }, body }))
+      : value(await api.POST('/api/v1/targets', { body })),
+    onSuccess: () => { void client.invalidateQueries({ queryKey: ['targets', project] }); close() },
+  })
+  function submit(event: FormEvent<HTMLFormElement>) {
+    const form = formData(event)
+    if (!confirmed) return
+    mutation.mutate({
+      project_id: project, name: String(form.get('name')).trim(), base_url: String(form.get('origin')),
+      env_kind: form.get('environment') as Data['Target']['env_kind'],
+      authorized_by: String(form.get('authorized')).trim(), authorized_at: new Date().toISOString(),
+      allow_private_network: form.has('private'), allowed_methods: methods.filter(method => form.getAll('method').includes(method)),
+      extra_allowed_hosts: String(form.get('oauth')).split(/[,\s]+/).filter(Boolean),
+    })
+  }
+  return <Dialog title={target ? 'Edit target' : 'Add target'} close={close}>
+    <form onSubmit={submit}>
+      <div className="fields">
+        <Field label="Target name"><input name="name" required defaultValue={target?.name} /></Field>
+        <Field label="Base URL"><input name="origin" type="url" required placeholder="http://127.0.0.1:8000" defaultValue={target?.base_url} /></Field>
+        <Field label="Environment"><select name="environment" defaultValue={target?.env_kind ?? 'local'}>
+          <option value="local">Local</option><option value="test">Test</option>
+          <option value="staging">Staging</option><option value="production">Production</option>
+        </select></Field>
+        <Field label="Authorized by"><input name="authorized" required defaultValue={target?.authorized_by} /></Field>
+      </div>
+      <fieldset className="checkbox-group"><legend>Allowed methods</legend>{methods.map(method => <label key={method}>
+        <input type="checkbox" name="method" value={method} defaultChecked={(target?.allowed_methods ?? methods.slice(0, 3)).includes(method)} /> {method}
+      </label>)}</fieldset>
+      <Field label="Allowed OAuth hosts" hint="Separate hostnames with commas."><input name="oauth" defaultValue={target?.extra_allowed_hosts.join(', ')} /></Field>
+      <label className="check"><input type="checkbox" name="private" defaultChecked={target?.allow_private_network} /> Allow private network addresses</label>
+      <label className="check"><input type="checkbox" required checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
+        I confirm I am authorized to test this target.</label>
+      <ErrorText error={mutation.error} />
+      <div className="dialog-actions"><Button skin="primary" type="submit" disabled={!confirmed || mutation.isPending}>
+        {mutation.isPending ? 'Saving…' : 'Save target'}
+      </Button></div>
+    </form>
+  </Dialog>
+}
+
+function ProjectDetails({ project, cleared }: { project: Data['Project']; cleared: () => void }) {
+  const [editing, setEditing] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [targetEdit, setTargetEdit] = useState<Data['SavedTarget'] | 'new'>()
+  const [targetDelete, setTargetDelete] = useState<Data['SavedTarget']>()
+  const specs = useSpecs(project.id)
+  const targets = useTargets(project.id)
+  const cache = useQueryClient()
+  const remove = useMutation({
+    mutationFn: async () => value(await api.DELETE('/api/v1/projects/{project_id}', { params: { path: { project_id: project.id } } })),
+    onSuccess: () => {
+      setDeleting(false)
+      void cache.invalidateQueries()
+      cleared()
+    },
+  })
+  const removeTarget = useMutation({
+    mutationFn: async (id: string) => value(await api.DELETE('/api/v1/targets/{target_id}', { params: { path: { target_id: id } } })),
+    onSuccess: () => { void cache.invalidateQueries({ queryKey: ['targets', project.id] }); setTargetDelete(undefined) },
+  })
+  return <div className="stack">
+    <div className="project-heading line"><div><h2>{project.name}</h2><small>Created {stamp(project.created_at)}</small></div>
+      <div className="actions"><Button onClick={() => setEditing(true)}>Rename</Button>
+        <Button skin="subtle" onClick={() => { remove.reset(); setDeleting(true) }}>Delete project</Button></div></div>
+    <Panel title="Specifications" action={<Button onClick={() => setImporting(true)}><Plus size={16} /> Import spec</Button>}>
+      <QueryState query={specs} loading="specifications">
+        {specs.data?.length ? specs.data.map(spec => <SpecVersions key={spec.id} spec={spec} />)
+          : <Empty>Import an OpenAPI document to browse its operations.</Empty>}
+      </QueryState>
+    </Panel>
+    <Panel title="Targets" action={<Button onClick={() => setTargetEdit('new')}><Plus size={16} /> Add target</Button>}>
+      <QueryState query={targets} loading="targets">
+        {targets.data?.length ? targets.data.map(target => <div className="target-row" key={target.id}>
+          <div><div className="actions"><strong>{target.name}</strong><Badge value={target.env_kind} /></div>
+            <code className="wrap">{target.base_url}</code><small>Authorized by {target.authorized_by} · {stamp(target.authorized_at)}</small>
+            <small>Allowed methods · {list(target.allowed_methods)}</small></div>
+          <div className="actions"><Button onClick={() => setTargetEdit(target)}>Edit</Button>
+            <Button skin="subtle" aria-label={`Delete target ${target.name}`} onClick={() => {
+              removeTarget.reset(); setTargetDelete(target)
+            }}>Delete</Button></div>
+        </div>) : <Empty>Add an authorized target to configure a run.</Empty>}
+      </QueryState>
+    </Panel>
+    {editing && <ProjectEditor project={project} close={() => setEditing(false)} saved={() => {}} />}
+    {deleting && <Confirm title={`Delete project ${project.name}?`} close={() => setDeleting(false)}
+      submit={() => remove.mutate()} pending={remove.isPending} error={remove.error}>
+      The project and its associated data will be removed.
+    </Confirm>}
+    {targetDelete && <Confirm title={`Delete target ${targetDelete.name}?`} close={() => setTargetDelete(undefined)}
+      submit={() => removeTarget.mutate(targetDelete.id)} pending={removeTarget.isPending} error={removeTarget.error}>
+      This removes the saved target from the project.
+    </Confirm>}
+    {importing && <SpecImport project={project.id} close={() => setImporting(false)} />}
+    {targetEdit && <TargetEditor project={project.id} target={targetEdit === 'new' ? undefined : targetEdit} close={() => setTargetEdit(undefined)} />}
+  </div>
+}
+
+export function Projects() {
+  const projects = useProjects()
+  const [params, setParams] = useSearchParams()
+  const [creating, setCreating] = useState(false)
+  const project = projects.data?.find(item => item.id === params.get('project')) ?? projects.data?.[0]
+  return <>
+    <Page title="Projects" description="Manage OpenAPI specifications and authorized test targets."
+      actions={<Button skin="primary" onClick={() => setCreating(true)}><Plus size={18} /> New project</Button>} />
+    <QueryState query={projects} loading="projects">
+      {project ? <div className="layout-projects">
+        <Panel title="Workspace projects"><nav className="item-list" aria-label="Projects">
+          {projects.data?.map(item => <Link key={item.id} to={'?project=' + encodeURIComponent(item.id)}
+            aria-current={project.id === item.id ? 'true' : undefined}><Folder size={17} aria-hidden="true" />{item.name}</Link>)}
+        </nav></Panel>
+        <ProjectDetails key={project.id} project={project} cleared={() => setParams({})} />
+      </div> : <Empty>No projects yet. Create a project to import a specification.</Empty>}
+    </QueryState>
+    {creating && <ProjectEditor close={() => setCreating(false)} saved={id => setParams({ project: id })} />}
+  </>
+}
