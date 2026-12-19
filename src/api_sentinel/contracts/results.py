@@ -1,13 +1,20 @@
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import AwareDatetime, Field, JsonValue
+from pydantic import AwareDatetime, Field, JsonValue, field_validator
 
 from .config import Contract, RunConfig
 
 Data = dict[str, JsonValue]
 
 
+class BodySize(Contract):
+    json_bytes: int
+    nodes: int
+    string_length: int
+
+
 class RequestRecord(Contract):
+    body_size: BodySize | Literal["unavailable"] | None = None
     method: str
     path_template: str
     path: Data = Field(default_factory=dict)
@@ -99,6 +106,38 @@ class FailureGroup(Contract):
     status: Literal["open", "resolved"]
 
 
+EVENT_SCHEMA: dict[str, Any] = {
+    "properties": {
+        **{
+            key: {"type": "integer", "minimum": 0}
+            for key in (
+                "cases",
+                "passed",
+                "failures",
+                "unique_groups",
+                "requests",
+                "total_cases",
+            )
+        },
+        **{
+            key: {"type": "string"}
+            for key in (
+                "operation_id",
+                "phase",
+                "failure_id",
+                "message",
+                "case_id",
+                "status",
+                "warning",
+                "reason",
+            )
+        },
+        "elapsed_seconds": {"type": "number", "minimum": 0},
+        "allow_unsafe_production": {"type": "boolean"},
+    }
+}
+
+
 class Event(Contract):
     run_id: str
     seq: int
@@ -114,38 +153,29 @@ class Event(Contract):
         "run_cancelled",
         "run_error",
     ]
-    payload: Data = Field(
-        json_schema_extra={
-            "properties": {
-                **{
-                    key: {"type": "integer", "minimum": 0}
-                    for key in (
-                        "cases",
-                        "passed",
-                        "failures",
-                        "unique_groups",
-                        "requests",
-                        "total_cases",
+    payload: Data = Field(json_schema_extra=EVENT_SCHEMA)
+
+    @field_validator("payload")
+    @classmethod
+    def check_payload(cls, payload: Data) -> Data:
+        for name, value in payload.items():
+            spec = EVENT_SCHEMA["properties"].get(name)
+            if not spec:
+                continue
+            kind = spec["type"]
+            if (
+                (kind == "string" and not isinstance(value, str))
+                or (kind == "boolean" and not isinstance(value, bool))
+                or (kind == "integer" and (type(value) is not int or value < 0))
+                or (
+                    kind == "number"
+                    and (
+                        isinstance(value, bool) or not isinstance(value, (float, int)) or value < 0
                     )
-                },
-                **{
-                    key: {"type": "string"}
-                    for key in (
-                        "operation_id",
-                        "phase",
-                        "failure_id",
-                        "message",
-                        "case_id",
-                        "status",
-                        "warning",
-                        "reason",
-                    )
-                },
-                "elapsed_seconds": {"type": "number", "minimum": 0},
-                "allow_unsafe_production": {"type": "boolean"},
-            }
-        }
-    )
+                )
+            ):
+                raise ValueError("Invalid event payload field")
+        return payload
 
 
 class RunSummary(Contract):
@@ -223,6 +253,7 @@ class RegressionReport(Comparison):
     status_changed: list[Change]
     latency_changed: list[Change]
     insufficient_samples: list[str]
+    replay_omitted: int = Field(default=0, ge=0)
 
 
 class DiffRequest(Contract):

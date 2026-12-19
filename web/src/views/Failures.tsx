@@ -64,9 +64,13 @@ function CaseCapture({ title, record }: { title: string; record?: Data['CaseReco
   </Panel>
 }
 
-function bodyMetrics(body: unknown) {
+function bodyMetrics(request?: Data['RequestRecord']) {
+  const size = request?.body_size
+  if (size === 'unavailable' || request?.body_truncated) return null
+  if (size) return { bytes: size.json_bytes, nodes: size.nodes, stringLength: size.string_length }
+  const body = request?.body
   const metrics = { bytes: 0, nodes: 0, stringLength: 0 }
-  if (body === undefined) return metrics
+  if (body == null) return null
   metrics.bytes = new TextEncoder().encode(JSON.stringify(body)).length
   const pending = [body]
   while (pending.length) {
@@ -85,9 +89,9 @@ function Captures({ failure }: { failure: Data['Failure'] }) {
   })
   const original = cases.data?.find(item => item.id === failure.original_case_id)
   const minimized = cases.data?.find(item => item.id === failure.minimized_case_id)
-  const before = bodyMetrics(original?.request.body)
-  const after = bodyMetrics(minimized?.request.body)
-  const complete = original && minimized && !original.request.body_truncated && !minimized.request.body_truncated
+  const before = bodyMetrics(original?.request)
+  const after = bodyMetrics(minimized?.request)
+  const complete = before && after
   return <QueryState query={cases} loading="case captures">
     <Panel title="Minimization" action={<Badge value={failure.minimization} />}>
       {complete ? <>
@@ -95,7 +99,7 @@ function Captures({ failure }: { failure: Data['Failure'] }) {
           [ 'Size reduction', before.bytes ? `${((before.bytes - after.bytes) / before.bytes * 100).toFixed(1)}%` : '—' ]]} />
         <p>Nodes {before.nodes} → {after.nodes} · String length {before.stringLength} → {after.stringLength} characters</p>
       </> : <Empty>{original?.request.body_truncated || minimized?.request.body_truncated
-        ? 'Size reduction is unavailable for truncated captures.' : 'Size reduction requires both captured cases.'}</Empty>}
+        ? 'Size reduction is unavailable for truncated captures.' : original && minimized ? 'Size reduction requires captured request bodies.' : 'Size reduction requires both captured cases.'}</Empty>}
     </Panel>
     <div className="two-column"><CaseCapture title="Original case" record={original} /><CaseCapture title="Minimized case" record={minimized} /></div>
   </QueryState>

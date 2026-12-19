@@ -111,6 +111,7 @@ export const comparison: Data['RegressionReport'] = {
   status_changed: [],
   latency_changed: [{ ...change, fields: { baseline_median_ms: 24, current_median_ms: 42 } }],
   insufficient_samples: ['createBook'],
+  replay_omitted: 0,
 }
 export const diff: Data['SpecDiffReport'] = {
   id: 'd', project_id: 'p', old_version_id: 'v', new_version_id: 'v2', oasdiff_version: '1.46.0',

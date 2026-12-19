@@ -25,6 +25,7 @@ function ComparisonResult({ report }: { report: Data['RegressionReport'] }) {
         {change.fields && Object.keys(change.fields).length > 0 && <Code value={change.fields} />}
       </li>)}</ul> : <Empty>No changes in this category.</Empty>}
     </details>)}
+    {!!report.replay_omitted && <p className="notice warn">{report.replay_omitted} cases omitted by replay limits.</p>}
     {!!report.insufficient_samples.length && <p className="notice warn">Insufficient latency samples · {list(report.insufficient_samples)}</p>}
   </Panel>
 }

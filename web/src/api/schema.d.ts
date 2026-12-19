@@ -660,6 +660,15 @@ export interface components {
              */
             scopes: string[];
         };
+        /** BodySize */
+        BodySize: {
+            /** Json Bytes */
+            json_bytes: number;
+            /** Nodes */
+            nodes: number;
+            /** String Length */
+            string_length: number;
+        };
         /** CaseRecord */
         CaseRecord: {
             /** Id */
@@ -1125,6 +1134,11 @@ export interface components {
             latency_changed: components["schemas"]["Change"][];
             /** Insufficient Samples */
             insufficient_samples: string[];
+            /**
+             * Replay Omitted
+             * @default 0
+             */
+            replay_omitted: number;
         };
         /** Report */
         Report: {
@@ -1140,6 +1154,8 @@ export interface components {
         };
         /** RequestRecord */
         RequestRecord: {
+            /** Body Size */
+            body_size?: components["schemas"]["BodySize"] | "unavailable" | null;
             /** Method */
             method: string;
             /** Path Template */
