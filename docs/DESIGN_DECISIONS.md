@@ -381,3 +381,53 @@ CSV keeps its existing four columns and adds `engine_versions` and
 the same spreadsheet formula escaping. Separate sidecars or comment records
 would require special handling by CSV readers. Runnable exports carry versions
 and limitations in comments so the script is self-contained.
+
+## D-log-20 — Integration and contracts 2.0.0
+
+Keep the HTTP prefix /api/v1 for existing clients and version the generated
+schema through CONTRACT_VERSION. The first release used a literal 1.0.0.
+StorageSettings returns the database directory separately from editable
+retention settings. POST /settings/gc returns the number of removed cases.
+Operation descriptions live in the existing operation JSON. This avoids a
+column migration but older imports need refreshing to populate descriptions.
+Explorer coverage is a fraction, either zero or one for an individual operation.
+Operation coverage counts documented slots with exact, range and default
+precedence. Older snapshots derive this count from their recorded statuses.
+
+POST /sessions returns a random reference. Only the server keeps the mapping.
+The worker receives the values for its run over stdin. Command arguments or
+database rows would expose them. Restarting the server invalidates the mapping.
+Environment references remain suitable for repeatable CLI runs. Bearer and
+API key use token and key respectively, Basic uses username and password,
+OAuth uses client_id and client_secret, and custom headers use their names.
+
+## D-log-21 — Shared observations and live updates
+
+Use the same observation adapter for CLI and worker runs. The store owns
+transactional start, failure grouping, threshold evaluation and terminal events.
+The engine owns the request budget including reproduction attempts. Strict
+body reduction is required for a successful shrink. If a budget ends early
+the result cannot claim three successful reproductions. A second execution
+loop would risk different policy or check outcomes.
+
+Use fetch for SSE to carry Authorization and Last-Event-ID. Native EventSource
+would simplify reconnection but cannot supply the bearer header. Real browser
+tests seed their own projects in an isolated database. MSW covers transient
+errors, unavailable records and rare event ordering deterministically.
+
+## D-log-22 — Local import authorization and replay
+
+The server may opt into a specific private specification origin through
+`API_SENTINEL_LOCAL_SPEC_ORIGIN`, including scheme and port. The default
+fetcher denies private addresses. Trusting a private origin supplied by
+the imported document or browser would let untrusted content grant itself
+network access. Redirects and unapproved remote references remain disabled.
+
+Use `test --user-yaml cases.yaml` for explicit cases and repeat `--plugin`
+only for trusted local checks. The production override requires the explicit
+flag on each CLI test invocation. For saved runs, `report RUN_ID --failure-id ID
+--format json` includes the specification needed to validate replay. This
+costs space in the individual export and keeps the main report compact.
+Replay takes authentication from local configuration or `--auth`. A downloaded
+case cannot select a credential reference. Replaying writes requires the
+corresponding method in the target allowlist.

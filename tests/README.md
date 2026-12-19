@@ -1,13 +1,12 @@
 # Test map
 
-The standalone brief is absent from this checkout. This map uses the §17 test
-families and the exact cross-references available in SPEC §§5, 9 and 10.
+See [the product brief](../docs/BRIEF.md) §17 and SPEC §§5, 9 and 10.
 
 | File | Brief §17 family | Scope |
 |---|---|---|
 | unit/test_contracts.py | Unit | §4 contracts, F-14 auth references, F-16 limits and production guard |
 | unit/test_cli.py | Unit | F-02 and F-19 validation, inspection and input errors |
-| integration/test_routes.py | API contracts | Frozen OpenAPI paths and schemas, bearer enforcement, redacted validation errors |
+| integration/test_routes.py | API contracts | Versioned OpenAPI paths and schemas, bearer enforcement, redacted validation errors |
 | integration/test_migrations.py | Persistence integration | §6 upgrade, schema parity, WAL, foreign keys and downgrade |
 | security/test_refs.py | Security | §9.4 local references, symlinks and remote denial |
 | security/test_store.py | Security and persistence integration | §9.5 ORM and direct SQLite guards, recursive option validation, DB/WAL, logs, SSE and export canaries |
@@ -30,12 +29,9 @@ families and the exact cross-references available in SPEC §§5, 9 and 10.
 | fixtures/mock_data.py | Shared fixtures | Synthetic §4 contracts for tests and API responses for the Step 1 server |
 | ../web/src/App.test.tsx | Frontend | F-17 navigation and text escaping |
 | e2e/test_cli.py | §17.10 | Installed CLI against a temporary local spec |
-| ../web/e2e/shell.spec.ts | §17.10 | Browser to Vite to API, navigation with a Bookstore fixture project |
+| ../web/e2e/shell.spec.ts | §17.10 | Browser to Vite to API, fresh project creation, import and navigation |
 
-Run `make check` for fast tests and `make e2e` for the smoke workflows. The
-existing Playwright shell expects a Bookstore project in the selected database.
-Lane B execution tests exercise the engine boundary with a fake until Lane A
-is integrated.
+Run `make check` for fast tests and `make e2e` for the smoke workflows. Playwright uses a disposable SQLite database and seeds its own records.
 
 ## Lane B audit regression tests
 
@@ -47,10 +43,34 @@ is integrated.
 | F-11 cURL and pytest | `integration/cli/test_engine_commands.py::test_include_secrets_resolves_current_env_for_confirmed_curl_stdout_only` covers interactive and explicit confirmation, destination rejection, env rotation and absence of the literal and shell-quoted credential from files. `unit/reports/test_exports.py` executes supported pytest assertions and checks explicit skip reasons. |
 | F-12 corpus and latency | `unit/analysis/test_regression.py` exercises unusable baseline pairs, volatile value/type/presence distinctions, 19 versus 20 samples, and a large median shift with p ≥ 0.01. `integration/server/test_live_api.py::test_api_regression_options_control_replay_corpus_retention_and_latency` checks API forwarding and `integration/cli/test_engine_commands.py::test_cli_regression_options_forward_to_corpus_and_offline_latency` exercises CLI flags, environment and offline archives. |
 | F-13 pinned diff and CLI policy | `unit/diff/test_oasdiff.py` runs both commands, checks directional consequences and both source schemas, and covers breaking, warn-only and unchanged exits. Install with `scripts/install_oasdiff.sh` before `make check`. Missing or incorrect oasdiff fails the suite. |
-| F-15 / F-19 thresholds and exits | `integration/cli/test_engine_commands.py` checks persisted and in-memory performance failures, explicit overrides of invalid env values, and normal entry-point exits 0–4. Controlled timing is synthetic until the engine integration. |
+| F-15 / F-19 thresholds and exits | `integration/cli/test_engine_commands.py` checks persisted and in-memory performance failures, explicit overrides of invalid env values, and normal entry-point exits 0–4. The measured path is covered in integration/test_round1.py. |
 | F-18 / F-21 counts and metadata | `unit/reports/test_exports.py` covers exact/range/default precedence, per-operation and run totals in Markdown, HTML and JSON, versions and limitations in all report formats and failure exports, and CSV formula escaping. |
 
 For offline comparison, export JSON from each run into a separate directory.
 Keep `run.json` with its matching `run.corpus.json`. Run
 `api-sentinel compare baseline/run.json current/run.json` from the parent
 directory. A missing or mismatched corpus is an input error.
+
+## Step 2M integration
+
+| Brief §8.16 and §19 | SPA route | Acceptance evidence |
+|---|---|---|
+| Project overview | /projects, /runs, /failures | App.test.tsx project confirmation, named authorization and scoped run history. Specs, versions and targets are on Projects. Projects includes recent runs and failures. History and failures also have project filters. shell.spec.ts imports real content. |
+| API explorer | /explorer | App.test.tsx selected POST schema and scope, Markdown injection, shell.spec.ts live description. integration/server/test_live_api.py covers methods, auth and responses. |
+| Test configuration | /runs/new | App.test.tsx reference-only auth, saved limits, seed, strategy, stateful warning, production policy and operation selection. |
+| Live execution | /runs/:runId/live | App.test.tsx SSE resume, status, progress counters, operation, elapsed time, failure notices and cancellation. integration/test_round1.py checks stored event order after resume. |
+| Results | /runs/:runId | App.test.tsx endpoint summary, groups, categories, chart median and p95, observed status ratio and previous-run link. Latency is summarized by quantiles. |
+| Failure inspector | /failures/:failureId, /failures/groups/:groupId | App.test.tsx original and minimized bodies, highlighted JSON, safe rendering, classification, replay, downloads and scoped history. |
+| Regression comparison | /regressions | App.test.tsx previous run selection and categories. unit/analysis/test_regression.py checks new, resolved, persistent, behaviour, status and latency deltas. |
+| Specification comparison | /diffs | App.test.tsx version order, severity ordering and explanations. unit/diff/test_oasdiff.py checks additions, removals and schema changes. |
+| Reports and Settings | /reports, /settings | App.test.tsx downloads, retention, session token, unavailable storage and typed cleanup. integration/test_round1.py covers rendered output and the live directory. |
+| Navigation, readability and errors | All 13 routes | App.test.tsx shared loading, empty, missing and retry cases. e2e/shell.spec.ts covers keyboard navigation. e2e/dashboard.spec.ts covers injection and optional desktop screenshots. |
+
+Paths in the table refer to web/src/App.test.tsx, web/e2e and Python tests under tests/.
+The browser checks cover the desktop layout. Manual accessibility and narrow-screen review remain separate from route assertions.
+
+- F-02, F-05, F-09–F-12, F-14–F-16, F-19 and F-21 use integration/test_round1.py. It runs the installed CLI, in-memory session transfer, real subprocess, SSE, all eight run formats, failure downloads, replay and performance threshold. The credential test includes a reference-shaped value, SQLite and WAL, logs, corpus, regression JSON and confirmed stdout.
+- F-11 uses integration/engine/test_run.py::test_minimized_capture_replays for strict reduction, retained trigger and three matching replays.
+- F-07 uses e2e/test_bookstore_flow.py for linked execution. F-16 memory acceptance uses `.venv/bin/pytest -q -s tests/e2e/test_bookstore_flow.py -m slow`. The single local trial samples worker RSS every 50 ms and can miss shorter peaks. Retain the JSON line under bench/results/raw/step2m-worker-rss.json. This measures the selected health operation only.
+- F-01, F-02 and F-16 use integration/test_round1.py::test_live_import_admission_and_killed_worker_recovery for URL denial and explicit origin permission, two simultaneous submissions, cancellation and recovery of partial data after process death. integration/server/test_live_api.py::test_typed_gc_preserves_summary_and_corpus verifies actual pruning and idempotence.
+- F-04–F-06, F-11, F-14, F-16, F-17, F-19 and F-21 use e2e/test_bookstore_flow.py::test_bookstore_cli and web/e2e/shell.spec.ts. Both exercise the defective bookstore with seed 42, authenticated requests, three strategies, policy failures, exports, replay and cancellation. The browser also compares the two saved runs.
