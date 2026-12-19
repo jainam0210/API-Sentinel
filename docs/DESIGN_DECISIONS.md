@@ -102,3 +102,117 @@ avoids lane D changing the checks or documentation used by other lanes.
 | Breaking-change detection | oasdiff | Normalized model, direction explanations, policy, eval |
 | Spec validation | openapi-spec-validator | Safe-ref policy, located errors, compatibility matrix |
 | Grouping, classification, regression, volatile detection, coverage, perf stats, reports, UI, CLI, security controls, eval harness | — | All ours |
+
+## D-log-06 (superseded by D-log-08) — Step 2A transport and imports
+
+Schemathesis supplies request serialization and response checks. Requests prepares
+the wire representation. A direct HTTP connection to the pinned numeric address
+preserves the original Host, TLS SNI and certificate checks. The spike's default
+Session adapter would resolve the hostname again. A fresh socket costs connection
+setup time on every exchange, which elapsed time includes. The same exchange
+function handles spec downloads and OAuth. One capacity-one token bucket covers
+token calls, retries, generation and shrinking. Redirects remain observations.
+
+File paths use a realpath-confined root. Uploaded bytes and pasted text have no
+filesystem access. Remote references need an explicit host list, including
+relative references in URL imports. The entire bundle must fit the 5 MiB cap.
+Aliases, dynamic references, external examples, schema base changes and named
+anchors are rejected before handing data to validators. This sacrifices some
+3.1 inputs to keep resolution within the checked document.
+
+Negative and boundary traffic is limited to loopback fixtures. This restricts
+remote test coverage. Anonymous auth checks inspect secured operations on runs
+without credentials. The library's active auth check can make unbudgeted calls.
+To cover both paths, supply separate anonymous and authenticated configurations.
+Oversized bodies are omitted and marked truncated to avoid storing partial
+credentials. Size metrics describe captured JSON. Truncated bodies cannot be
+replayed or compared for size.
+
+## D-log-07 (superseded by D-log-08) — Step 2A integration boundary
+
+This checkout has no shared sink protocol or repository module. The structural
+protocol in engine/events.py uses the frozen contracts. The worker expects
+store.repo.worker_repository() to provide the interface in worker.py. This
+keeps SQL and server lifecycle decisions in lane B. It requires coordination
+before the production worker can start. The server calls recover with a repository
+that selects orphaned running rows and preserves partial observations. The test
+adapter runs in memory. Failure pairs and environment observations go to the sink
+for classification and grouping. Event sequence numbers start at one per run.
+
+RunConfig has no user strategy field. The engine accepts a separate user_yaml
+argument with a cases list. Each entry names an operation by ID or method and path
+and may include path_parameters, query, headers, cookies, body and media_type.
+This avoids changing the frozen schema but requires the caller to supply the file
+again for a new run. The invariant interpreter allows JSON field lookup, boolean
+logic, comparisons and len with syntax, node and monotonic time limits. Local
+Python plugins are outside this round's built-in and declarative check interface.
+
+## D-log-08 — Lane A audit decisions
+
+Jainam approved the dependency pins in pyproject.toml and uv.lock and the
+shared edits to docs/DESIGN_DECISIONS.md and tests/README.md. This replaces
+the scope restrictions of D-log-06 and D-log-07. The transport, import and
+repository interfaces above still apply.
+
+Authorized local, test and staging targets support negative and boundary
+generation under normal selection and budgets. Loopback alone would exclude
+remote test environments. Production also requires the stored unsafe override
+for either phase. The engine supplements the shared method, rate, stateful and
+performance guards before starting a run.
+
+
+### Trusted local checks
+
+The CLI owner passes only explicit local file arguments to
+`run(config, sink, plugins=load_plugins(paths))` using
+`api_sentinel.engine.plugins.load_plugins`. No discovery from environment,
+specs or URLs. Files execute with the caller's privileges. Only use trusted
+code. Import errors reject configuration. Each decorated function receives
+redacted request and response dictionaries and returns a bool.
+
+```python
+from api_sentinel.engine.plugins import check
+
+@check
+def healthy(request, response):
+    return response["status"] < 500
+```
+
+The frozen check contract has pass, fail and skip. Exceptions produce a
+failed check with message `Plugin check error` without leaking exception
+text. Run-local tuples avoid registrations persisting in later runs.
+
+
+### Authentication and DNS
+
+The existing ignored_auth switch enables a seeded positive example without
+credentials per selected secured operation in credentialed runs. It consumes
+the shared budget and records auth_enforcement alone so a correct challenge
+cannot fail positive acceptance. The extra request can have side effects.
+Selection, method policy and production limits still apply.
+
+Resolve each hostname once per run. Every socket connects to the pinned
+numeric address with the original Host and TLS identity. Repeated DNS checks
+would add latency and races. Changed answers are never used mid-run, so
+legitimate failover requires a new run. Explicit verification rejects changes.
+
+### Evidence and limits
+
+Measure the serialized HTTP/1.1 request line, headers, framing and body
+before connecting. TLS and TCP overhead are outside this limit. Buffering
+HTTP headers costs memory but avoids sending a partial oversized request.
+Untrusted capture fields and untyped strategy options cannot claim a
+credential reference exemption. AuthConfig.values retains validated references.
+
+Schemathesis coverage is supplemented for string bodies where its examples
+can be ASCII or empty. This uses part of the existing case budget. The
+failure event reports sizes for redacted captured bodies. Omitted and
+truncated bodies yield `unavailable`. At capture time, explicit JSON null
+has a body field and an absent payload does not. Stored snapshots can lose
+this distinction, so consumers should use the emitted metrics.
+
+The transport semaphore bounds overlapping calls from phase hooks, including
+token acquisition. The concurrency fixture schedules the synchronous pinned
+transport through asyncio threads. This tests the shared cap independently
+of the D9 performance and replay implementations. Stateful phase start emits
+a warning, optional reset runs before the phase and cleanup runs in finally.

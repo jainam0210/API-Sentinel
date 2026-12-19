@@ -37,13 +37,7 @@ def sensitive(name: str) -> bool:
     return name.casefold() in _headers.get() or bool(SECRET.search(name))
 
 
-def reference(value: object) -> bool:
-    return isinstance(value, str) and re.fullmatch(REFERENCE, value) is not None
-
-
 def clean_text(value: str) -> str:
-    if reference(value):
-        return value
     for secret in _values.get():
         value = value.replace(secret, MASK)
     return value
@@ -61,8 +55,6 @@ def contains_credential(value: Any) -> bool:
 
 
 def redact(value: Any, *, private: bool = False) -> Any:
-    if reference(value):
-        return value
     if isinstance(value, dict):
         return {
             clean_text(str(k)): redact(v, private=private or sensitive(str(k)))
@@ -95,8 +87,8 @@ def require_safe_options(value: Any, names: Iterable[str] = ()) -> None:
     def visit(item: Any) -> None:
         if isinstance(item, dict):
             for key, child in item.items():
-                if (sensitive(key) or key.casefold() in custom) and not reference(child):
-                    raise ValueError("Secret fields require credential references")
+                if sensitive(key) or key.casefold() in custom:
+                    raise ValueError("Secret fields are forbidden in untyped options")
                 visit(child)
         elif isinstance(item, list):
             for child in item:
