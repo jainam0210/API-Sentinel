@@ -103,7 +103,7 @@ avoids lane D changing the checks or documentation used by other lanes.
 | Spec validation | openapi-spec-validator | Safe-ref policy, located errors, compatibility matrix |
 | Grouping, classification, regression, volatile detection, coverage, perf stats, reports, UI, CLI, security controls, eval harness | — | All ours |
 
-## D-log-06 (superseded by D-log-08) — Step 2A transport and imports
+## D-log-07 (superseded by D-log-09) — Step 2A transport and imports
 
 Schemathesis supplies request serialization and response checks. Requests prepares
 the wire representation. A direct HTTP connection to the pinned numeric address
@@ -128,7 +128,7 @@ Oversized bodies are omitted and marked truncated to avoid storing partial
 credentials. Size metrics describe captured JSON. Truncated bodies cannot be
 replayed or compared for size.
 
-## D-log-07 (superseded by D-log-08) — Step 2A integration boundary
+## D-log-08 (superseded by D-log-09) — Step 2A integration boundary
 
 This checkout has no shared sink protocol or repository module. The structural
 protocol in engine/events.py uses the frozen contracts. The worker expects
@@ -147,11 +147,11 @@ again for a new run. The invariant interpreter allows JSON field lookup, boolean
 logic, comparisons and len with syntax, node and monotonic time limits. Local
 Python plugins are outside this round's built-in and declarative check interface.
 
-## D-log-08 — Lane A audit decisions
+## D-log-09 — Lane A audit decisions
 
 Jainam approved the dependency pins in pyproject.toml and uv.lock and the
 shared edits to docs/DESIGN_DECISIONS.md and tests/README.md. This replaces
-the scope restrictions of D-log-06 and D-log-07. The transport, import and
+the scope restrictions of D-log-07 and D-log-08. The transport, import and
 repository interfaces above still apply.
 
 Authorized local, test and staging targets support negative and boundary
@@ -216,3 +216,168 @@ token acquisition. The concurrency fixture schedules the synchronous pinned
 transport through asyncio threads. This tests the shared cap independently
 of the D9 performance and replay implementations. Stateful phase start emits
 a warning, optional reset runs before the phase and cleanup runs in finally.
+
+## D-log-10 — Run history and retention
+
+Revision 0002 adds settings, run creation time, target archival and sample
+timeout outcomes. A run owns a target snapshot. This costs one target row per
+run and lets saved targets change or be deleted while run history keeps its
+original configuration. Deleting a spec version referenced by a run returns
+409. The alternative, a cascading version delete, would remove run history.
+
+The retention pass ranks finished runs within their project. Finishing a run
+stores the full coverage, performance and observation counts. Cleanup keeps its
+seeded corpus, referenced original and minimized cases, and their complete
+sequences. It removes excess cases, individual performance samples and
+high-volume progress events. Recomputing totals from the retained cases would
+under-count the original run. Event cursors are ordered sequence numbers and
+can skip removed rows. A SQLite write transaction keeps group observations and
+their representatives consistent across concurrent workers and deletions.
+
+## D-log-11 — Comparison and performance statistics
+
+Stored-run behaviour comparisons pair matching normalized requests in capture
+order. Corpus replay sends two batches to the baseline and one to the current
+target through Lane A's replay interface. Behaviour signatures compare type and
+key structure, documented check outcomes, content type and status. Explicit
+paths, changed leaves across baseline replays and heuristic timestamp, UUID and
+identifier fields carry separate provenance in the detector. Ignoring every
+field with a different value between baseline and current would also suppress
+changes introduced by the current target.
+
+Latency uses a two-sided, tie-corrected Mann–Whitney normal approximation with
+continuity correction, a 20-sample minimum and the configured median increase.
+The normal approximation keeps the implementation local and handles tied
+latencies. Quantiles use linear interpolation and throughput divides by the
+recorded run duration.
+
+## D-log-12 — Imports, exports and CLI files
+
+The frozen API accepts uploaded file contents and pasted text. Refresh can
+re-fetch a URL through the safe importer. For an upload or paste, it versions
+the saved source content. The API has no server-side file path for an upload.
+
+CLI JSON exports keep the report contract and write a sibling
+`run.corpus.json` for offline comparison. Embedding captures in every JSON
+report would change the report shape and increase the export size. The CLI
+checks the corpus run ID before use. Credential placeholders refer to shell
+environment variables and standalone pytest executes against loopback fixtures.
+Tests scan the JSON, Markdown, HTML, JUnit, SARIF, CSV, cURL and pytest outputs.
+Jainam approved the pinned Jinja2 dependency for D13 autoescaping.
+
+## D-log-13 — Execution integration
+
+CLI runs call `engine.orchestrator.run(config, sink)` in-process. The server
+launches `python -m api_sentinel.worker <run_id>` and reads its event table.
+The replay and URL import boundaries use the Lane A loader/engine once
+integrated. Tests inject a loader, engine and processes, which verify Lane B
+behaviour while keeping transport, HTTP generation and policy in Lane A.
+
+## D-log-14 — Run credential scope at output boundaries
+
+Resolve configured environment references for the lifetime of capture, persistence
+and rendering. The shared redactor also receives custom credential names. Worker
+and replay adapters supply resolved session values and refreshed OAuth access
+tokens through the active credential scope. A file renderer receives only
+redacted data. JSON sidecars get their own structured redaction pass before
+serialization. Using a bind processor alone would still leave stdout, SSE
+payload construction and file serialization exposed. The application stores
+validated references in authentication settings so a later export can resolve
+the current environment value.
+
+Lane A owns the shared redactor change that masks a resolved value when the
+value itself resembles a reference. The redactor must distinguish validated
+authentication configuration from captured data.
+
+## D-log-15 — Regression settings and replay evidence
+
+Use `[regression]` in CLI TOML, `API_SENTINEL_CORPUS_PER_OP` and
+`API_SENTINEL_RELATIVE_LATENCY_THRESHOLD` in the environment, and
+`--corpus-per-op` and `--relative-latency-threshold` on `test`. The API
+accepts both settings under `strategies.positive.options.regression` in a
+run configuration. The default is 25 passing captures per operation and a
+0.25 relative median increase. The baseline's corpus cap applies to retention
+and replay sampling. The current run's latency setting applies to the comparison.
+This placement reuses the frozen extensible run options. Dedicated fields would
+improve schema discovery and require a shared contract and client change.
+
+A comparison reports changes to type and presence at every path. A scalar
+value can also change behaviour at a stable path. Configured, detected and
+heuristic volatile paths suppress scalar value changes. Two usable baseline
+observations are required for detection. Missing and truncated responses,
+failed checks, negative inputs and environment errors provide no evidence for
+volatility. Identifier values may vary while their type remains part of the
+response contract. Latency requires at least 20 usable observations per side,
+the configured effect size and a two-sided p-value below 0.01.
+
+The offline workflow uses `api-sentinel compare baseline/run.json current/run.json`
+with a `run.corpus.json` next to each report. `test --baseline baseline/run.json`
+compares the saved baseline corpus with the full current run. Two archived
+corpora can have different sample counts from this comparison and yield a
+different p-value.
+
+## D-log-16 — Diff explanations and verification
+
+Keep compatibility severity from pinned oasdiff. Use both `breaking` and
+`changelog` in CI and local verification. Source locations for requiredness
+changes are lifted to the containing object schema, so both revisions show
+the field and the required list. Returning the source node directly would
+show a string entry or an empty fragment. Client consequences depend on the
+request or response direction and the reported severity. CI installs the
+verified binary before `make check`. The mandatory binary tests fail when
+the binary is unavailable.
+
+## D-log-17 — Controlled performance failures
+
+Use `[strategies.performance.options.p95_ms]` in CLI TOML and the same
+`p95_ms` operation map in API run configuration. Completed runs compare p95
+against each configured limit using the cases captured during the performance
+phase. A violation creates one `performance_regression` observation per
+operation and references the slowest sampled case. The aggregate is computed
+once at finalization and uses the same failure, grouping and export pipeline
+as other observations. Evaluating each individual request would measure
+maximum latency instead of p95. Interrupted measurements retain samples.
+Explicit `perf` limit flags take precedence over environment and TOML before
+run-policy validation.
+
+## D-log-18 — Confirmed cURL and generated pytest
+
+`api-sentinel report RUN_ID --format curl --include-secrets` and
+`api-sentinel test SPEC --format curl --include-secrets` require an
+interactive confirmation or `--yes-include-secrets`. The command reads
+environment-backed bearer, Basic, API-key and custom-header credentials at
+export time. It sends the resolved command to stdout. The opt-in is
+incompatible with a report directory and unavailable for session references and
+OAuth client credentials. Those credentials cannot supply a replayable HTTP
+authorization value through this export. Reports and API exports keep
+placeholders. Supporting a file destination for the opt-in would persist the
+value outside the credential boundary.
+
+Generated pytest emits a specific skip reason for unavailable requests and
+checks that need the engine or unsupported deserialization. Standalone code
+asserts the checks it can reproduce. Explicit skips expose the limits in
+pytest results without embedding the engine.
+
+## D-log-19 — Classification evidence and coverage exports
+
+A 5xx with explicit invalid-input evidence remains an unexpected server error
+and its explanation labels the input invalid. An invalid request can expose an
+error in the server's rejection path. A negative-data rejection check only
+produces an acceptance finding when invalid-input evidence and a 2xx agree.
+Positive cases, explicitly valid input and non-2xx responses cannot produce that
+finding. Temporary Retry-After outcomes retain their environment classification
+for applicable checks.
+
+Status coverage counts documented response slots. Each observed status matches
+the exact code first, then its class range, then `default`. Repeated responses
+hit a slot once per operation. Markdown, HTML and rendered JSON include the
+per-operation and run totals. JSON adds the counts to the coverage object.
+The CLI archive reader accepts previous reports and the enriched JSON. The
+frozen typed REST model continues to provide the documented and observed
+statuses used to derive those counts.
+
+CSV keeps its existing four columns and adds `engine_versions` and
+`limitations` rows. Using regular rows preserves one parseable table and applies
+the same spreadsheet formula escaping. Separate sidecars or comment records
+would require special handling by CSV readers. Runnable exports carry versions
+and limitations in comments so the script is self-contained.

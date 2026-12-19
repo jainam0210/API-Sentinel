@@ -26,15 +26,11 @@ def test_commands(tmp_path, version):
 @pytest.mark.parametrize(
     "args",
     [
-        "test a --base-url http://localhost --i-am-authorized --save",
-        "diff a b",
-        "replay a",
-        "compare a b",
-        "report r --format html",
-        "serve",
-        "perf a --base-url http://localhost --duration 30 --rps 50 --concurrency 4",
-        "gc",
+        ["test", "missing", "--base-url", "http://localhost"],
+        ["diff", "missing", "other"],
+        ["replay", "missing"],
+        ["compare", "missing", "other"],
     ],
 )
-def test_stubs(args):
-    assert isinstance(runner.invoke(app, args.split()).exception, NotImplementedError)
+def test_invalid_input_exits_with_usage_code(args):
+    assert runner.invoke(app, args).exit_code == 2
