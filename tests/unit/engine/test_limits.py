@@ -31,3 +31,23 @@ def test_mask():
 def test_reference_shaped_secret():
     with credential_scope(values=["session:canary"]):
         assert "canary" not in str(bounded({"body": "session:canary"}))
+
+
+def test_no_untyped_reference_exemption():
+    data = bounded(
+        {
+            "body": {"password": "session:abc", "token": "env:TOKEN"},
+            "headers": {"Authorization": "env:ACCESS"},
+        }
+    )
+    assert set(data["body"].values()) == {"[REDACTED]"}
+    assert data["headers"]["Authorization"] == "[REDACTED]"
+
+
+def test_null_metrics():
+    from api_sentinel.contracts.results import RequestRecord
+    from api_sentinel.engine.capture import captured_metrics, metrics
+
+    assert captured_metrics(RequestRecord(method="POST", path_template="/x", body=None)) == metrics(
+        None
+    )

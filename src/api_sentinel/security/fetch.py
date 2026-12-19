@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from .targets import Pin, Pins, origin
 
+FETCH_TIMEOUT = 10.0
 MAX_BYTES = 5 * 1024 * 1024
 FORBIDDEN = {
     "host",
@@ -39,6 +40,19 @@ class Reply:
     truncated: bool
 
 
+class SerializedRequest(http.client.HTTPConnection):
+    """Collect http.client's exact HTTP/1.1 output before opening a socket."""
+
+    def __init__(self, host: str, port: int, timeout: float):
+        super().__init__(host, port, timeout=timeout)
+        self.parts: list[bytes] = []
+
+    def send(self, data: object) -> None:
+        if not isinstance(data, bytes):
+            raise TypeError("Expected serialized bytes")
+        self.parts.append(data)
+
+
 def exchange(
     pin: Pin,
     url: str,
@@ -60,16 +74,15 @@ def exchange(
         for k, v in headers.items()
     ):
         raise ValueError("Unsafe request framing")
-    if request_limit is not None and (
-        len(body) + len(path) + sum(len(k) + len(v) + 4 for k, v in headers.items()) > request_limit
-    ):
-        raise ValueError("Request too large")
     scheme, host, port = pin.origin
     start = monotonic()
-    conn = http.client.HTTPConnection(host, port, timeout=timeout)
+    conn = SerializedRequest(host, port, timeout=timeout)
     # HTTPConnection would otherwise use port 80 to decide whether to include the port.
     conn.default_port = 443 if scheme == "https" else 80
     conn.auto_open = 0
+    conn.request(method, path, body or None, headers)
+    if request_limit is not None and sum(map(len, conn.parts)) > request_limit:
+        raise ValueError("Request too large")
     sock = socket.socket(socket.AF_INET6 if ":" in pin.address else socket.AF_INET)
     try:
         sock.settimeout(timeout)
@@ -93,7 +106,8 @@ def exchange(
         timer = Timer(remaining, interrupt)
         timer.start()
         try:
-            conn.request(method, path, body or None, headers)
+            for part in conn.parts:
+                sock.sendall(part)
             with conn.getresponse() as response:
                 data = response.read(limit + 1)
                 if monotonic() - start >= timeout:
@@ -113,8 +127,8 @@ def exchange(
 
 def fetch(url: str, pins: Pins | None = None) -> bytes:
     start = monotonic()
-    pin = (pins or Pins()).pin(url)
-    remaining = 10 - (monotonic() - start)
+    pin = (pins or Pins()).pin(url, timeout=FETCH_TIMEOUT)
+    remaining = FETCH_TIMEOUT - (monotonic() - start)
     if remaining <= 0:
         raise TimeoutError
     result = exchange(pin, url, "GET", {}, b"", remaining, MAX_BYTES)

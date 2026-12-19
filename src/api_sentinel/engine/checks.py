@@ -21,15 +21,20 @@ def check(
     negative: bool,
     anonymous: bool,
     operation_id: str,
+    probe: bool = False,
 ) -> list[CheckResult]:
     status = response.status_code
     if status in (429, 503) and "retry-after" in response.headers:
         return [CheckResult(name="environment", result="fail", message="Retry-After")]
+    if probe:
+        return [
+            CheckResult(name="auth_enforcement", result="pass" if status in (401, 403) else "fail")
+        ]
     results = []
     for name in checks.enabled:
         result = CheckResult(name=name, result="pass")
         results.append(result)
-        if name == "ignored_auth":
+        if name in ("ignored_auth", "auth_enforcement"):
             # The library check may send extra requests outside the rate and origin policy.
             if not anonymous:
                 result.result = "skip"

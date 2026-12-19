@@ -303,7 +303,7 @@ def test_canary_surfaces(db, caplog, monkeypatch):
                 session.get(m.Comparison, "cmp").result_json,
                 json.loads(session.get(m.SpecVersion, "v").raw_json),
             ):
-                assert stored["token"] == "env:VAR" and stored["cookie"] == "session:abc-123"
+                assert stored["token"] == stored["cookie"] == MASK
                 assert stored["message"] == "logged " + MASK
                 assert set(stored["headers"].values()) == {MASK}
                 assert set(stored["nested"][0].values()) == {MASK}
@@ -360,7 +360,8 @@ def test_nested_option(name):
     with pytest.raises(ValidationError):
         RunConfig.model_validate(doc)
     nested[name] = "env:VALUE"
-    RunConfig.model_validate(doc)
+    with pytest.raises(ValidationError):
+        RunConfig.model_validate(doc)
 
 
 def test_nested_mutated_config_is_validated_before_sql(db):

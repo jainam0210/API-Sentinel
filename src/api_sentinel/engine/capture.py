@@ -3,8 +3,8 @@
 import json
 from typing import Any
 
-from api_sentinel.contracts.results import Data
-from api_sentinel.security.redact import redact
+from api_sentinel.contracts.results import Data, RequestRecord
+from api_sentinel.security.redact import redact, sensitive
 
 CAP = 65536
 
@@ -38,8 +38,14 @@ def decode(body: bytes) -> Any:
 
 
 def bounded(data: dict[str, Any]) -> dict[str, Any]:
-    clean: dict[str, Any] = redact(data)
+    clean = {key: redact(value, private=sensitive(key)) for key, value in data.items()}
     if clean.get("body_truncated") or len(encoded(clean["body"])) > CAP:
         # Partial JSON could expose a fragment of a secret or be mistaken for replay data.
         clean.update(body=None, body_truncated=True)
     return clean
+
+
+def captured_metrics(request: RequestRecord) -> Data | str:
+    if request.body_truncated or "body" not in request.model_fields_set:
+        return "unavailable"
+    return metrics(request.body)

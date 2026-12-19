@@ -10,24 +10,39 @@ from api_sentinel.engine.phases.generate import generate, user_cases
 SCHEMA = {"type": "integer", "minimum": 0, "maximum": 1000}
 
 
-def operation(schema=SCHEMA):
+def operation(schema=SCHEMA, *, parameters=False):
+    path = "/x/{id}" if parameters else "/x"
+    params = (
+        [
+            {"in": location, "name": name, "required": True, "schema": SCHEMA}
+            for location, name in [
+                ("path", "id"),
+                ("query", "offset"),
+                ("header", "X-Count"),
+                ("cookie", "batch"),
+            ]
+        ]
+        if parameters
+        else []
+    )
     return st.openapi.from_dict(
         {
             "openapi": "3.0.3",
             "info": {"version": "1", "title": "test"},
             "paths": {
-                "/x": {
+                path: {
+                    "parameters": params,
                     "post": {
                         "requestBody": {
                             "required": True,
                             "content": {"application/json": {"schema": schema, "example": 51}},
                         },
                         "responses": {"200": {"description": "ok"}},
-                    }
+                    },
                 }
             },
         }
-    )["/x"]["POST"]
+    )[path]["POST"]
 
 
 def cases(phase):
@@ -53,7 +68,29 @@ def test_generated(phase):
             ).encode()
         ).hexdigest()
 
-    assert digest(values) == digest(cases(phase))
+    def trace(seed):
+        requests = []
+
+        def collect(case):
+            requests.append(
+                [
+                    case.method,
+                    case.path,
+                    case.path_parameters,
+                    case.query,
+                    case.cookies,
+                    dict(case.headers or {}),
+                    case.media_type,
+                    case.body,
+                ]
+            )
+
+        generate(operation(parameters=True), phase, seed, 20, collect, None, [])
+        assert len(requests) == 20
+        assert any(all(row[2:6]) for row in requests)
+        return digest(requests)
+
+    assert trace(42) == trace(42) != trace(73)
 
 
 def test_edges():
@@ -131,3 +168,16 @@ def test_structured_edges():
     )
     assert {} in objects and {"x": None} in objects and {"x": ""} in objects
     assert any(isinstance(v, dict) and set(v) - {"x"} for v in objects)
+
+
+def test_boundary_formats():
+    from api_sentinel.engine.phases.generate import boundary
+
+    for fmt, bad in [("date", "2025-02-30"), ("uuid", "not-a-uuid")]:
+        cases = list(boundary(operation({"type": "string", "format": fmt}), 30))
+        assert any(case.body == bad for case in cases)
+        assert any(case.headers.get("Content-Type") == "text/plain" for case in cases)
+    assert any(
+        isinstance(case.body, str) and not case.body.isascii()
+        for case in boundary(operation({"type": "string"}), 20)
+    )

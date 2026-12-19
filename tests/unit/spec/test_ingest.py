@@ -71,3 +71,65 @@ def test_error_no_input():
     with pytest.raises(ValueError) as caught:
         load("openapi: 3.0.3\ninfo: {version: canary}\npaths: {}")
     assert "canary" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "ref", ["#/missing", "#/items/9", "https://example.invalid/value", "../outside"]
+)
+def test_ref_location(ref):
+    with pytest.raises(ValueError, match=r"^/paths/~1x~0/items/0/\$ref "):
+        load(json.dumps({"paths": {"/x~": {"items": [{"$ref": ref}]}}}))
+
+
+@pytest.mark.parametrize("version", ["2.0", "3.0.3", "3.1.0"])
+@pytest.mark.parametrize("dump", [json.dumps, yaml.safe_dump])
+def test_operation_sources(version, dump):
+    schema = {"allOf": [{"type": "string", "minLength": 2, "format": "odd"}]}
+    response = {"description": "ok"}
+    op = {"operationId": "create", "responses": {"200": response}}
+    swagger = version == "2.0"
+    doc = {
+        "swagger" if swagger else "openapi": version,
+        "info": {"title": "Test", "version": "1"},
+        "paths": {"/x": {"post": op}},
+    }
+    if swagger:
+        op["parameters"] = [{"in": "body", "name": "data", "schema": schema}]
+        op["consumes"] = ["application/xml"]
+        response["examples"] = {"application/json": "sample"}
+    else:
+        op["requestBody"] = {
+            "content": {"application/xml": {"schema": schema, "example": "sample"}}
+        }
+        response["links"] = {"repeat": {"operationId": "create"}}
+    indexed = index(load(dump(doc))).operations["create"]
+    if swagger:
+        body = indexed.request["parameters"][0]["schema"]
+        assert indexed.responses["200"]["examples"]["application/json"] == "sample"
+        assert indexed.links == {}
+    else:
+        media = indexed.request["content"]["application/xml"]
+        body = media["schema"]
+        assert media["example"] == "sample"
+        assert indexed.links["200"]["repeat"]["operationId"] == "create"
+    assert body["allOf"][0]["minLength"] == 2
+    assert set(indexed.unsupported) == {"XML", "format: odd"}
+
+
+def test_array_pointer():
+    doc = load("""openapi: 3.1.0
+info: {title: Test, version: v1}
+components:
+  schemas:
+    Base: {allOf: [{type: string, format: odd}]}
+paths:
+  /x:
+    get:
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Base/allOf/0'}
+""")
+    assert index(doc).operations["GET /x"].unsupported == ["format: odd"]

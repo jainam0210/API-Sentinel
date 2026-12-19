@@ -1,4 +1,5 @@
 import http.client
+from threading import BoundedSemaphore, Lock
 from time import monotonic
 from typing import Any
 from uuid import uuid4
@@ -16,6 +17,7 @@ from .auth import Credentials
 from .capture import bounded, decode
 from .checks import check
 from .phases.generate import Case
+from .plugins import Plugin, evaluate
 
 
 def check_arrays(value: Any, limit: int) -> None:
@@ -30,13 +32,30 @@ def check_arrays(value: Any, limit: int) -> None:
 
 
 class Transport:
-    def __init__(self, config: RunConfig, pin: Pin, credentials: Credentials, run_id: str):
+    def __init__(
+        self,
+        config: RunConfig,
+        pin: Pin,
+        credentials: Credentials,
+        run_id: str,
+        plugins: tuple[Plugin, ...] = (),
+    ):
+        self.slots = BoundedSemaphore(config.limits.concurrency)
+        self.auth_lock = Lock()
+        self.anonymous_fields += tuple(
+            (config.auth.location or "header", name) for name in config.auth.credential_names()
+        )
+        self.plugins = plugins
         self.config = config
         self.pin = pin
         self.credentials = credentials
         self.run_id = run_id
 
-    def send(self, case: Case, op: Operation, phase: str) -> CaseRecord:
+    def send(self, case: Case, op: Operation, phase: str, *, probe: bool = False) -> CaseRecord:
+        with self.slots:
+            return self._send(case, op, phase, probe=probe)
+
+    def _send(self, case: Case, op: Operation, phase: str, *, probe: bool) -> CaseRecord:
         config = self.config
         credentials = self.credentials
         limits = config.limits
@@ -58,7 +77,7 @@ class Transport:
         }
         query = dict(kwargs.pop("params") or {})
         cookies = dict(kwargs.pop("cookies") or {})
-        anonymous = bool(op.security and all(op.security) and config.auth.kind == "none")
+        anonymous = probe or bool(op.security and all(op.security) and config.auth.kind == "none")
         if anonymous:
             # Remove generated credentials for the anonymous contract check.
             for location, name in self.anonymous_fields:
@@ -76,12 +95,15 @@ class Transport:
             "cookies": cookies,
             "body": None,
         }
+        has_body = False
         response = None
         start = monotonic()
         elapsed = 0.0
         try:
             for retry in (False, True):
-                credentials.apply(headers, query, cookies, retry=retry)
+                if not anonymous:
+                    with self.auth_lock:
+                        credentials.apply(headers, query, cookies, retry=retry)
                 prepared = requests.Request(
                     **kwargs, params=query, headers=headers, cookies=cookies
                 ).prepare()
@@ -90,6 +112,7 @@ class Transport:
                     body = body.encode()
                 if not isinstance(body, bytes):
                     raise TypeError("Unsupported request body")
+                has_body = bool(body)
                 fields = {
                     k: str(v) for k, v in prepared.headers.items() if k.lower() != "content-length"
                 }
@@ -107,7 +130,7 @@ class Transport:
                     limits.max_request_bytes,
                 )
                 elapsed = monotonic() - start
-                if reply.status != 401 or config.auth.kind != "oauth2_cc":
+                if anonymous or reply.status != 401 or config.auth.kind != "oauth2_cc":
                     break
             response = {
                 "status": reply.status,
@@ -135,6 +158,7 @@ class Transport:
                 negative=negative,
                 anonymous=anonymous,
                 operation_id=op.operation_id,
+                probe=probe,
             )
         except (OSError, http.client.HTTPException) as exc:
             elapsed = monotonic() - start
@@ -145,7 +169,14 @@ class Transport:
                     message="timeout" if isinstance(exc, TimeoutError) else "connection_error",
                 )
             ]
-        with credential_scope(values=credentials.masks(), headers=config.auth.credential_names()):
+        with self.auth_lock:
+            masks = credentials.masks()
+        with credential_scope(values=masks, headers=config.auth.credential_names()):
+            if response and not probe:
+                results.extend(evaluate(plugin, request, response) for plugin in self.plugins)
+            captured = bounded(request)
+            if not has_body and not captured.get("body_truncated"):
+                captured.pop("body")
             return CaseRecord.model_validate(
                 {
                     "id": uuid4().hex,
@@ -153,10 +184,17 @@ class Transport:
                     "operation_id": op.operation_id,
                     "phase": phase,
                     "kind": "positive" if phase == "examples" else phase,
-                    "request": bounded(request),
+                    "request": captured,
                     "response": bounded(response) if response else None,
                     "elapsed_ms": elapsed * 1000,
-                    "checks": redact([r.model_dump() for r in results]),
+                    "checks": [
+                        {
+                            "result": result.result,
+                            "name": redact(result.name),
+                            "message": redact(result.message),
+                        }
+                        for result in results
+                    ],
                 }
             )
 

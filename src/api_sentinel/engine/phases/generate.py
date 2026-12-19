@@ -1,6 +1,7 @@
 """Sequential strategies. Hypothesis owns generation and shrinking only."""
 
 from collections.abc import Callable, Iterator
+from copy import deepcopy
 from itertools import islice
 from typing import Any
 
@@ -47,7 +48,39 @@ def boundary(op: Op, limit: int) -> Iterator[Case]:
         generation_modes=list(st.GenerationMode),
         generation_config=schema.config.generation_for(operation=op, phase="coverage"),
     )
-    yield from islice((case for case in cases if case.method.upper() == op.method.upper()), limit)
+
+    def edges() -> Iterator[Case]:
+        supplemented: set[str | None] = set()
+        for case in cases:
+            if case.method.upper() != op.method.upper():
+                continue
+            yield case
+            if (
+                isinstance(case.body, str)
+                and case.media_type not in supplemented
+                and case.generation_mode == st.GenerationMode.POSITIVE
+            ):
+                supplemented.add(case.media_type)
+                # Coverage may choose ASCII only and the empty string for invalid formats.
+                media = next(item for item in op.body if item.media_type == case.media_type)
+                fmt = media.resolved_schema.get("format")
+                values = ["雪"]
+                if fmt in ("date", "uuid"):
+                    values.append("2025-02-30" if fmt == "date" else "not-a-uuid")
+                for value in values:
+                    extra = op.Case(
+                        path_parameters=case.path_parameters,
+                        query=case.query,
+                        headers=case.headers,
+                        cookies=case.cookies,
+                        media_type=case.media_type,
+                        body=case.body,
+                        _meta=deepcopy(case.meta),
+                    )
+                    extra.body = value
+                    yield extra
+
+    yield from islice(edges(), limit)
 
 
 class Finding(AssertionError):

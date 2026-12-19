@@ -4,9 +4,10 @@ import hashlib
 import json
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import unquote
 
 from api_sentinel.contracts.api import Operation
+
+from .safe_refs import pointer
 
 type Doc = dict[str, Any]
 FORMATS = {
@@ -44,9 +45,7 @@ def resolve(doc: Doc, node: Doc) -> Doc:
     while "$ref" in node and node["$ref"] not in seen:
         ref = node["$ref"]
         seen.add(ref)
-        node = doc
-        for part in unquote(ref[2:]).split("/"):
-            node = node[part.replace("~1", "/").replace("~0", "~")]
+        node = pointer(doc, ref)
     return node
 
 
