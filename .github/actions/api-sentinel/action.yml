@@ -1,0 +1,35 @@
+name: API Sentinel contract check
+description: Run the installed CLI against an authorized target and check its policy exit.
+inputs:
+  spec:
+    description: Local OpenAPI file
+    required: true
+  target:
+    description: Authorized base URL
+    required: true
+  config:
+    description: Sentinel configuration
+    default: sentinel.toml
+  reports:
+    description: Output directory
+    default: reports
+  expected:
+    description: Expected policy exit (1 only for intentionally defective fixtures)
+    default: '0'
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        SPEC_PATH: ${{ inputs.spec }}
+        TARGET_URL: ${{ inputs.target }}
+        CONFIG_PATH: ${{ inputs.config }}
+        REPORT_DIR: ${{ inputs.reports }}
+        EXPECTED_EXIT: ${{ inputs.expected }}
+      run: |
+        [[ "$EXPECTED_EXIT" =~ ^[01]$ ]] || exit 2
+        status=0
+        api-sentinel test "$SPEC_PATH" --config "$CONFIG_PATH" --base-url "$TARGET_URL" \
+          --seed 42 --max-examples 12 --strategies positive,negative,boundary \
+          --format json,junit,sarif --report-dir "$REPORT_DIR" || status=$?
+        test "$status" -eq "$EXPECTED_EXIT"

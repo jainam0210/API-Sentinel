@@ -1,0 +1,57 @@
+name: Sentinel demo
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+  security-events: write
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: correct
+            expected: 0
+          - variant: defective
+            expected: 1
+    env:
+      DEMO_VARIANT: ${{ matrix.variant }}
+      REPORT_DIR: reports
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.15"
+      - run: |
+          uv sync --locked
+          scripts/install_oasdiff.sh
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+          echo "$PWD/.bin" >> "$GITHUB_PATH"
+      - name: Start isolated bookstore
+        run: |
+          python -c 'from demo.bookstore.app import API_KEY; print("BOOK_KEY="+API_KEY)' >> "$GITHUB_ENV"
+          uvicorn demo.bookstore.app:app --host 127.0.0.1 --port 8081 --no-access-log > "$RUNNER_TEMP/demo.log" 2>&1 &
+          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS -o /dev/null http://127.0.0.1:8081/health
+      - uses: ./.github/actions/api-sentinel
+        with:
+          target: http://127.0.0.1:8081
+          spec: demo/specs/v1.yaml
+          config: examples/bookstore.toml
+          expected: ${{ matrix.expected }}
+      - name: Require the known breaking change
+        if: matrix.variant == 'correct'
+        run: |
+          status=0
+          api-sentinel diff demo/specs/v1.yaml demo/specs/v2.yaml --fail-on breaking --format json > "$REPORT_DIR/diff.json" || status=$?
+          test "$status" -eq 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reports-${{ matrix.variant }}
+          path: reports/
+          if-no-files-found: error
+      - uses: github/codeql-action/upload-sarif@v4
+        if: github.event_name != 'pull_request' && always() && hashFiles('reports/run.sarif') != ''
+        with:
+          sarif_file: reports/run.sarif
+          category: api-sentinel-${{ matrix.variant }}

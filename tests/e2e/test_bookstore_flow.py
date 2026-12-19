@@ -18,7 +18,7 @@ SPEC = Path("demo/specs/v1.yaml")
 
 
 @pytest.fixture
-def bookstore(tmp_path, monkeypatch):
+def bookstore(tmp_path, monkeypatch, request):
     monkeypatch.setenv("API_SENTINEL_DB", str(tmp_path / "sentinel.db"))
     monkeypatch.setenv("BOOK_KEY", "bookstore-demo-key")
     with socket.socket() as listener:
@@ -37,7 +37,7 @@ def bookstore(tmp_path, monkeypatch):
                 "--no-access-log",
             ],
             pass_fds=(listener.fileno(),),
-            env={**os.environ, "DEMO_VARIANT": "defective"},
+            env={**os.environ, "DEMO_VARIANT": getattr(request, "param", "defective")},
         ) as demo:
             try:
                 with httpx.Client(trust_env=False) as client:
@@ -258,3 +258,59 @@ max_requests_total=160
             assert repo.cases(current.id)
     finally:
         repo.engine.dispose()
+
+
+@pytest.mark.parametrize(
+    "bookstore,expected", [("correct", 0), ("defective", 1)], indirect=["bookstore"]
+)
+def test_demo_ci(bookstore, expected, tmp_path):
+    from xml.etree import ElementTree
+
+    import yaml
+
+    def load(path):
+        return yaml.safe_load(Path(path).read_text())
+
+    workflow = load(".github/workflows/sentinel-demo.yml")
+    matrix = workflow["jobs"]["demo"]["strategy"]["matrix"]["include"]
+    assert matrix[expected]["expected"] == expected
+    steps = workflow["jobs"]["demo"]["steps"]
+    assert any("upload-sarif" in s.get("uses", "") for s in steps)
+    assert any("upload-artifact" in s.get("uses", "") for s in steps)
+    assert load("examples/github-actions.yml")["jobs"]
+    script = load(".github/actions/api-sentinel/action.yml")["runs"]["steps"][0]["run"]
+    env = {
+        **os.environ,
+        "SPEC_PATH": str(SPEC),
+        "TARGET_URL": bookstore,
+        "CONFIG_PATH": "examples/bookstore.toml",
+        "REPORT_DIR": str(tmp_path),
+        "EXPECTED_EXIT": str(expected),
+    }
+
+    def invoke(code):
+        env["EXPECTED_EXIT"] = str(code)
+        return subprocess.run(
+            ["bash", "-eo", "pipefail", "-c", script],
+            env=env,
+            check=False,
+            capture_output=True,
+            timeout=90,
+        ).returncode
+
+    assert invoke(expected) == 0
+    assert ElementTree.parse(tmp_path / "run.xml").getroot() is not None
+    report = json.loads((tmp_path / "run.json").read_bytes())
+    results = json.loads((tmp_path / "run.sarif").read_bytes())["runs"][0]["results"]
+    assert report["run"]["cases"] > 0 and len(results) == len(report["failures"])
+    if expected:
+        assert results
+        assert invoke(0) != 0
+    else:
+        diff = next(s["run"] for s in steps if "api-sentinel diff" in s.get("run", ""))
+        assert (
+            subprocess.run(
+                ["bash", "-eo", "pipefail", "-c", diff], env=env, check=False, capture_output=True
+            ).returncode
+            == 0
+        )

@@ -1,0 +1,13 @@
+[auth]
+kind = "api_key"
+location = "header"
+name = "X-API-Key"
+[auth.values]
+key = "env:BOOK_KEY"
+[limits]
+rate_limit_rps = 80
+max_requests_total = 160
+# Gate response contracts. Generated IDs may refer to absent resources.
+[checks]
+enabled = ["not_a_server_error", "status_code_conformance", "content_type_conformance",
+           "response_schema_conformance", "response_headers_conformance", "ignored_auth"]
