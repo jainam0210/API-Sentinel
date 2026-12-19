@@ -1,0 +1,5 @@
+breaking: false
+direction: request
+rationale: Every previously valid request integer remains accepted.
+direction_sensitive: true
+ambiguous: false

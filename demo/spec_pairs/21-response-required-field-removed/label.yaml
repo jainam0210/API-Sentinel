@@ -1,0 +1,5 @@
+breaking: true
+direction: response
+rationale: The client may receive an object without the formerly guaranteed warehouse.
+direction_sensitive: false
+ambiguous: false

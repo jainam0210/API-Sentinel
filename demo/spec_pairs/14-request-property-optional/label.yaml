@@ -1,0 +1,5 @@
+breaking: false
+direction: request
+rationale: Previously accepted requests can still include warehouse.
+direction_sensitive: true
+ambiguous: false

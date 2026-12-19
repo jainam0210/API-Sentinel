@@ -1,0 +1,346 @@
+openapi: 3.1.0
+info:
+  title: Bookstore API
+  version: "1.0.0"
+  description: Browse the catalogue, manage books, and place orders for local demo users.
+tags:
+  - name: Health
+  - name: Books
+  - name: Users
+  - name: Orders
+paths:
+  /health:
+    get:
+      tags: [Health]
+      operationId: health
+      summary: Check whether the service is running
+      responses:
+        "200":
+          description: Service is up
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status: {const: ok}
+  /books:
+    get:
+      tags: [Books]
+      operationId: listBooks
+      summary: List books in ascending ID order
+      security: [{ApiKey: []}]
+      parameters:
+        - name: limit
+          in: query
+          description: Maximum books in one page.
+          schema: {type: integer, minimum: 1, maximum: 50, default: 20}
+          example: 2
+        - name: offset
+          in: query
+          description: Count of matching books to skip.
+          schema: {type: integer, minimum: 0, default: 0}
+          example: 0
+      responses:
+        "200":
+          description: A page of books
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BookPage"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/KeyRequired"}
+    post:
+      tags: [Books]
+      operationId: createBook
+      summary: Add a book to the catalogue
+      security: [{ApiKey: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/BookCreate"}
+            example:
+              title: A Map of Salt
+              author: Mira Patel
+              price_cents: 1750
+              subtitle: Coastal essays
+              description: Essays on fishing towns.
+              tags: [essays, travel]
+      responses:
+        "201":
+          description: Book created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Book"}
+          links:
+            GetCreatedBook:
+              operationId: getBook
+              parameters:
+                book_id: "$response.body#/id"
+            UpdateCreatedBook:
+              operationId: updateBook
+              parameters:
+                book_id: "$response.body#/id"
+            DeleteCreatedBook:
+              operationId: deleteBook
+              parameters:
+                book_id: "$response.body#/id"
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/KeyRequired"}
+  /books/{book_id}:
+    parameters:
+      - {$ref: "#/components/parameters/BookId"}
+    get:
+      tags: [Books]
+      operationId: getBook
+      summary: Fetch a book
+      security: [{ApiKey: []}]
+      responses:
+        "200":
+          description: The current catalogue record
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Book"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/KeyRequired"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    patch:
+      tags: [Books]
+      operationId: updateBook
+      summary: Set the price of a book
+      security: [{ApiKey: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [price_cents]
+              properties:
+                price_cents: {$ref: "#/components/schemas/Price"}
+            example: {price_cents: 1999}
+      responses:
+        "200":
+          description: Updated book. Later reads return the new price.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Book"}
+          links:
+            GetUpdatedBook:
+              operationId: getBook
+              parameters:
+                book_id: "$response.body#/id"
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/KeyRequired"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    delete:
+      tags: [Books]
+      operationId: deleteBook
+      summary: Remove a book from the catalogue
+      security: [{ApiKey: []}]
+      responses:
+        "204":
+          description: Book deleted. Later reads of the book return 404.
+          links:
+            GetDeletedBook:
+              operationId: getBook
+              parameters:
+                book_id: "$request.path.book_id"
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/KeyRequired"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /users/{user_id}:
+    get:
+      tags: [Users]
+      operationId: getUser
+      summary: Fetch a demo user
+      security: [{Bearer: []}]
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema: {type: integer, minimum: 1}
+          example: 1
+      responses:
+        "200":
+          description: User record
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/User"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/BearerRequired"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /orders:
+    post:
+      tags: [Orders]
+      operationId: createOrder
+      summary: Place an order for a book
+      security: [{Bearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/OrderCreate"}
+            example: {user_id: 1, book_id: 1, quantity: 1}
+      responses:
+        "201":
+          description: Order placed and available to read immediately
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Order"}
+          links:
+            GetCreatedOrder:
+              operationId: getOrder
+              parameters:
+                order_id: "$response.body#/id"
+            GetOrderingUser:
+              operationId: getUser
+              parameters:
+                user_id: "$response.body#/user_id"
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/BearerRequired"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /orders/{order_id}:
+    get:
+      tags: [Orders]
+      operationId: getOrder
+      summary: Fetch a placed order
+      security: [{Bearer: []}]
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          schema: {type: integer, minimum: 1}
+          example: 1
+      responses:
+        "200":
+          description: Order record
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Order"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/BearerRequired"}
+        "404": {$ref: "#/components/responses/NotFound"}
+components:
+  securitySchemes:
+    ApiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+    Bearer:
+      type: http
+      scheme: bearer
+  parameters:
+    BookId:
+      name: book_id
+      in: path
+      required: true
+      schema: {type: integer, minimum: 1}
+      examples:
+        first: {value: 1}
+        second: {value: 2}
+        third: {value: 3}
+        fourth: {value: 4}
+        fifth: {value: 5}
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    KeyRequired:
+      description: A valid API key is required
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    BearerRequired:
+      description: A valid Bearer token is required
+      headers:
+        WWW-Authenticate:
+          required: true
+          schema: {const: Bearer}
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    NotFound:
+      description: Referenced record does not exist
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      required: [message]
+      properties:
+        message: {type: string, minLength: 1}
+    Price:
+      description: Unit price in whole cents.
+      type: integer
+      minimum: 0
+      maximum: 100000
+    BookCreate:
+      type: object
+      additionalProperties: false
+      required: [title, author, price_cents]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 80}
+        author: {type: string, minLength: 1, maxLength: 80}
+        price_cents: {$ref: "#/components/schemas/Price"}
+        subtitle: {type: [string, "null"], maxLength: 80}
+        description: {type: [string, "null"], maxLength: 2000}
+        tags:
+          type: array
+          maxItems: 8
+          items: {type: string, minLength: 1, maxLength: 80}
+    Book:
+      type: object
+      additionalProperties: false
+      required: [id, title, author, price_cents, tags]
+      properties:
+        id: {type: integer, minimum: 1}
+        title: {type: string, minLength: 1, maxLength: 80}
+        author: {type: string, minLength: 1, maxLength: 80}
+        price_cents: {$ref: "#/components/schemas/Price"}
+        subtitle: {type: string, maxLength: 80}
+        description: {type: string, maxLength: 2000}
+        tags:
+          type: array
+          maxItems: 8
+          items: {type: string, minLength: 1, maxLength: 80}
+    BookPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, next_offset]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/Book"}
+        total: {type: integer, minimum: 0}
+        next_offset: {type: [integer, "null"], minimum: 0}
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: {type: integer, minimum: 1}
+        name: {type: string, minLength: 1}
+    OrderCreate:
+      type: object
+      additionalProperties: false
+      required: [user_id, book_id, quantity]
+      properties:
+        user_id: {type: integer, minimum: 1, examples: [1, 2]}
+        book_id: {type: integer, minimum: 1, examples: [1, 2, 3, 4, 5, 6]}
+        quantity: {type: integer, minimum: 1, maximum: 5}
+    Order:
+      type: object
+      required: [id, user_id, book_id, quantity, status]
+      properties:
+        id: {type: integer, minimum: 1}
+        user_id: {type: integer, minimum: 1}
+        book_id: {type: integer, minimum: 1}
+        quantity: {type: integer, minimum: 1, maximum: 5}
+        status: {const: placed}

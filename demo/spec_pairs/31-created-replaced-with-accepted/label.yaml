@@ -1,0 +1,5 @@
+breaking: true
+direction: response
+rationale: A client waiting for 201 and an immediately created item can receive 202 instead.
+direction_sensitive: false
+ambiguous: false

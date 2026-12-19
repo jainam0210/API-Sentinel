@@ -1,0 +1,5 @@
+breaking: false
+direction: request
+rationale: Requests can continue to omit the optional warehouse filter.
+direction_sensitive: false
+ambiguous: false

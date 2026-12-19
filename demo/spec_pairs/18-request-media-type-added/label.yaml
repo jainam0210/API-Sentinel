@@ -1,0 +1,5 @@
+breaking: false
+direction: request
+rationale: JSON requests remain accepted and XML becomes an extra option.
+direction_sensitive: false
+ambiguous: false

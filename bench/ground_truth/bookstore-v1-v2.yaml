@@ -1,0 +1,29 @@
+old: demo/specs/v1.yaml
+new: demo/specs/v2.yaml
+breaking: true
+changes:
+  - id: BKS-13
+    endpoints: [POST /orders]
+    breaking: true
+    direction: request
+    rationale: V1 clients can omit shipping_method. The same order is rejected by v2.
+  - id: BKS-16
+    endpoints: [GET /books]
+    breaking: true
+    direction: request
+    rationale: V1 clients can request sizes 26 through 50. V2 rejects these sizes.
+  - id: catalogue-author-filter
+    endpoints: [GET /books]
+    breaking: false
+    direction: request
+    rationale: The author filter is opt-in and requests that omit it retain their behavior.
+  - id: catalogue-summary
+    endpoints: [GET /catalog/summary]
+    breaking: false
+    direction: both
+    rationale: The new operation leaves existing operations accessible.
+  - id: order-shipping-response
+    endpoints: [POST /orders, "GET /orders/{order_id}"]
+    breaking: false
+    direction: response
+    rationale: V1 defines an open response object, so it can already carry shipping_method.

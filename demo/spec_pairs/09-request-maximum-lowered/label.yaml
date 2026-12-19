@@ -1,0 +1,5 @@
+breaking: true
+direction: request
+rationale: Input integers from 11 through 20 were valid and now fail validation.
+direction_sensitive: true
+ambiguous: false

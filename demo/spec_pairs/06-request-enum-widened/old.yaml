@@ -1,0 +1,20 @@
+openapi: 3.1.0
+info:
+  title: Inventory contract
+  version: 1.0.0
+paths:
+  /items:
+    get:
+      operationId: listItems
+      summary: List inventory
+      responses:
+        '200':
+          description: Success
+      parameters:
+      - name: view
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - compact

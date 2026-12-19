@@ -1,0 +1,5 @@
+breaking: false
+direction: response
+rationale: The old response schema permits unknown properties. Strict generated SDKs may differ.
+direction_sensitive: false
+ambiguous: true

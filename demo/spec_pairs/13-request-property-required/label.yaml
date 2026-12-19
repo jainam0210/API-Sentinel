@@ -1,0 +1,5 @@
+breaking: true
+direction: request
+rationale: A request with only sku now fails because warehouse is required.
+direction_sensitive: true
+ambiguous: false

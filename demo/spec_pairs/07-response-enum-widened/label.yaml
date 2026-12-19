@@ -1,0 +1,5 @@
+breaking: true
+direction: response
+rationale: A client that only understands compact could receive full.
+direction_sensitive: true
+ambiguous: false

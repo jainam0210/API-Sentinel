@@ -1,0 +1,5 @@
+breaking: false
+direction: request
+rationale: Requests with a body remain valid when omission becomes allowed.
+direction_sensitive: false
+ambiguous: false

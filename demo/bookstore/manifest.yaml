@@ -1,0 +1,164 @@
+api: bookstore
+dataset: dev
+marker_header: X-Demo-Defect
+defects:
+  - id: BKS-01
+    variant: defective
+    category: boundary_5xx
+    description: The largest permitted catalogue page fails.
+    endpoint: GET /books
+    expected_behavior: Returns a JSON page with status 200.
+    defective_behavior: Returns status 500.
+    trigger_conditions: With the API key, request limit=50.
+    expected_detection_mechanism: boundary
+    expected_detection: The inclusive upper bound must not produce a 5xx.
+  - id: BKS-02
+    variant: defective
+    category: missing_field
+    description: A catalogue record omits its author.
+    endpoint: GET /books/{book_id}
+    expected_behavior: The JSON object contains its author.
+    defective_behavior: The author property is absent.
+    trigger_conditions: With the API key, fetch seeded book 2.
+    expected_detection_mechanism: positive
+    expected_detection: Response schema requires author.
+  - id: BKS-03
+    variant: defective
+    category: wrong_type
+    description: A price is serialized as text.
+    endpoint: GET /books/{book_id}
+    expected_behavior: price_cents is an integer.
+    defective_behavior: price_cents is a JSON string.
+    trigger_conditions: With the API key, fetch seeded book 3.
+    expected_detection_mechanism: positive
+    expected_detection: Response schema rejects the string where an integer is required.
+  - id: BKS-04
+    variant: defective
+    category: invalid_input_accepted
+    description: An empty title is accepted.
+    endpoint: POST /books
+    expected_behavior: Returns status 400 for a title below minLength.
+    defective_behavior: Returns status 201 with an empty title.
+    trigger_conditions: With the API key, send title="" and otherwise valid book data.
+    expected_detection_mechanism: negative
+    expected_detection: A schema-invalid request receives a success status.
+  - id: BKS-05
+    variant: defective
+    category: inconsistent_update
+    description: The price change is echoed and then lost.
+    endpoint: PATCH /books/{book_id}
+    expected_behavior: The update response and subsequent GET agree on the new price.
+    defective_behavior: PATCH echoes the new price, while GET returns the previous price.
+    trigger_conditions: With the API key, change an existing book's price to 1999, then fetch it.
+    expected_detection_mechanism: stateful
+    expected_detection: Compare price_cents in the PATCH and linked GET responses.
+  - id: BKS-06
+    variant: defective
+    category: wrong_delete_behavior
+    description: The initial delete acknowledges a new book without removing it.
+    endpoint: DELETE /books/{book_id}
+    expected_behavior: DELETE returns 204 and the next GET returns 404.
+    defective_behavior: The first DELETE returns 204 and a later GET still returns 200.
+    trigger_conditions: With the API key, create a book, delete its returned ID once, then fetch it.
+    expected_detection_mechanism: stateful
+    expected_detection: The GET linked from a successful DELETE must report the book missing.
+  - id: BKS-07
+    variant: defective
+    category: wrong_documented_status
+    description: A completed order is reported as merely accepted.
+    endpoint: POST /orders
+    expected_behavior: Returns documented status 201.
+    defective_behavior: Returns undocumented status 202.
+    trigger_conditions: With Bearer auth, place an order of quantity 2 for an existing user and book.
+    expected_detection_mechanism: positive
+    expected_detection: Validate the exact success status against OpenAPI.
+  - id: BKS-08
+    variant: defective
+    category: auth_inconsistency
+    description: One seeded catalogue record rejects a valid API key.
+    endpoint: GET /books/{book_id}
+    expected_behavior: The valid API key is accepted and the existing record is returned.
+    defective_behavior: The same key receives 401 for this record.
+    trigger_conditions: Fetch seeded book 5 using the valid API key.
+    expected_detection_mechanism: regression
+    expected_detection: Replay the same authorized request across variants and compare 200 to 401.
+  - id: BKS-09
+    variant: defective
+    category: broken_pagination
+    description: The second page repeats records from the first.
+    endpoint: GET /books
+    expected_behavior: Adjacent pages with a stable catalogue have disjoint book IDs.
+    defective_behavior: Offset 2 repeats the IDs from offset 0 with the same limit.
+    trigger_conditions: With the API key and limit=2, fetch offset=0, then offset=2.
+    expected_detection_mechanism: stateful
+    expected_detection: Check adjacent pages for repeated IDs with a cross-response assertion.
+  - id: BKS-10
+    variant: defective
+    category: stateful_inconsistency
+    description: A new order receipt names an order that cannot be read back.
+    endpoint: POST /orders
+    expected_behavior: A successful order is immediately readable by its returned ID.
+    defective_behavior: POST returns 201 and its linked GET returns 404.
+    trigger_conditions: With Bearer auth, create an order with quantity 3, then fetch its returned ID.
+    expected_detection_mechanism: stateful
+    expected_detection: Follow the order creation link and verify read-after-create.
+  - id: BKS-11
+    variant: defective
+    category: wrong_content_type
+    description: A book record is served as plain text.
+    endpoint: GET /books/{book_id}
+    expected_behavior: The 200 response uses application/json.
+    defective_behavior: The 200 response uses text/plain.
+    trigger_conditions: With the API key, fetch seeded book 4.
+    expected_detection_mechanism: positive
+    expected_detection: Compare the response media type with its OpenAPI entry.
+  - id: BKS-12
+    variant: defective
+    category: latency_regression
+    description: Reading one title adds a deterministic delay.
+    endpoint: GET /books/{book_id}
+    expected_behavior: Reading an in-memory record has no artificial delay.
+    defective_behavior: The same response is delayed by 300 ms.
+    trigger_conditions: With the API key, repeatedly fetch seeded book 1.
+    expected_detection_mechanism: perf
+    expected_detection: Compare full-response latency on an identical request corpus.
+  - id: BKS-13
+    variant: v2
+    category: breaking_spec_change
+    description: A shipping method becomes mandatory on order creation.
+    endpoint: POST /orders
+    expected_behavior: V1 accepts a valid order with no shipping_method.
+    defective_behavior: V2 returns 400 for the same request and documents the new requirement.
+    trigger_conditions: With Bearer auth, place an otherwise valid v1 order without shipping_method.
+    expected_detection_mechanism: diff
+    expected_detection: Compare accepted request bodies across versions and flag a new required property.
+  - id: BKS-14
+    variant: defective
+    category: boundary_5xx
+    description: An empty optional subtitle fails to save.
+    endpoint: POST /books
+    expected_behavior: An otherwise valid book with subtitle="" returns 201.
+    defective_behavior: The request returns 500 regardless of optional description or tags.
+    trigger_conditions: With the API key, send subtitle="" and otherwise valid book data.
+    expected_detection_mechanism: boundary
+    expected_detection: A valid empty string causes 5xx. Shrinking can remove unrelated optional fields.
+  - id: BKS-15
+    variant: defective
+    category: extra_response_field
+    description: A user response contains an internal catalogue attribute.
+    endpoint: GET /users/{user_id}
+    expected_behavior: The user object contains only the documented id and name.
+    defective_behavior: The object additionally contains warehouse_zone.
+    trigger_conditions: With Bearer auth, fetch seeded user 2.
+    expected_detection_mechanism: positive
+    expected_detection: The extra response property is forbidden by additionalProperties.
+  - id: BKS-16
+    variant: v2
+    category: breaking_spec_change
+    description: V2 lowers the maximum page size from 50 to 25.
+    endpoint: GET /books
+    expected_behavior: V1 accepts integer page sizes from 1 through 50.
+    defective_behavior: V2 accepts sizes only up to 25 and rejects sizes from 26 through 50.
+    trigger_conditions: With the API key, use a page size between 26 and 50 on v2.
+    expected_detection_mechanism: diff
+    expected_detection: Detect that a documented request constraint excludes previously valid inputs.

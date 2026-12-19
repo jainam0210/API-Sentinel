@@ -1,0 +1,5 @@
+breaking: true
+direction: response
+rationale: Clients that explicitly request text/plain lose a documented representation.
+direction_sensitive: false
+ambiguous: false

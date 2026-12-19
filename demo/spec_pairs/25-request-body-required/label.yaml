@@ -1,0 +1,5 @@
+breaking: true
+direction: request
+rationale: Requests with no body were valid but must now supply one.
+direction_sensitive: false
+ambiguous: false

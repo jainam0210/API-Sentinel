@@ -1,0 +1,5 @@
+breaking: false
+direction: response
+rationale: JSON remains the default and the documented text representation is opt-in via Accept.
+direction_sensitive: false
+ambiguous: false
