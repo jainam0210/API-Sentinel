@@ -10,13 +10,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from api_sentinel.cli.execution import EngineUnavailable
+from api_sentinel.contracts import CONTRACT_VERSION
 from api_sentinel.diff.oasdiff_runner import DiffError
 from api_sentinel.security.redact import clean_text
 from api_sentinel.store.repo import Conflict, Missing, Repository
 
 from . import sse
-from .ingestion import InvalidSpec, SourceUnavailable
+from .ingestion import InvalidSpec
 from .routes.live import router
 from .runs import Supervisor
 from .services import Services
@@ -44,7 +44,7 @@ def create_app(
             if repository is None:
                 repo.engine.dispose()
 
-    app = FastAPI(title="API Sentinel", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(title="API Sentinel", version=CONTRACT_VERSION, lifespan=lifespan)
 
     @app.middleware("http")
     async def access(
@@ -90,16 +90,12 @@ def create_app(
     @app.exception_handler(Missing)
     @app.exception_handler(Conflict)
     @app.exception_handler(InvalidSpec)
-    @app.exception_handler(EngineUnavailable)
-    @app.exception_handler(SourceUnavailable)
     @app.exception_handler(DiffError)
     async def domain_error(request: Request, exc: Exception) -> JSONResponse:
         statuses = {
             Missing: 404,
             Conflict: 409,
             InvalidSpec: 422,
-            EngineUnavailable: 503,
-            SourceUnavailable: 503,
             DiffError: 422,
         }
         return JSONResponse(

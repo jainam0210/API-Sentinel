@@ -1,9 +1,7 @@
-"""Adapt validated documents to the frozen version and operation contracts."""
+"""Adapt validated documents to the version and operation contracts."""
 
 import json
-from importlib import import_module
-from pathlib import Path
-from tempfile import TemporaryDirectory
+import os
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
@@ -13,6 +11,7 @@ from referencing.exceptions import Unresolvable
 from yaml import YAMLError
 
 from api_sentinel.contracts import api as a
+from api_sentinel.security.targets import Pins
 from api_sentinel.spec.validate import load
 from api_sentinel.store.repo import Missing, Repository
 
@@ -29,10 +28,6 @@ LOAD_ERRORS = (
 )
 
 
-class SourceUnavailable(RuntimeError):
-    pass
-
-
 class InvalidSpec(ValueError):
     pass
 
@@ -40,10 +35,7 @@ class InvalidSpec(ValueError):
 def from_text(source: str) -> dict[str, Any]:
     if len(source.encode()) > 5 * 1024 * 1024:
         raise InvalidSpec("Spec exceeds 5 MiB")
-    with TemporaryDirectory(prefix="api-sentinel-import-") as temporary:
-        path = Path(temporary, "source.yaml")
-        path.write_text(source, encoding="utf-8")
-        return load(path)
+    return load(source.encode())
 
 
 def from_url(url: str) -> dict[str, Any]:
@@ -57,13 +49,11 @@ def from_url(url: str) -> dict[str, Any]:
         or parts.fragment
     ):
         raise InvalidSpec("Expected an HTTP(S) spec source without credentials, query or fragment")
-    try:
-        loader = import_module("api_sentinel.spec.loader")
-        read_url = loader.load_url
-    except (ModuleNotFoundError, AttributeError):
-        raise SourceUnavailable("The safe URL importer is unavailable in this build") from None
-    document: dict[str, Any] = read_url(url)
-    return document
+    # Explicit server opt-in applies only to the exact configured import origin.
+    allowed = os.getenv("API_SENTINEL_LOCAL_SPEC_ORIGIN")
+    return load(
+        url, url=True, pins=Pins(bool(allowed and allowed == f"{parts.scheme}://{parts.netloc}"))
+    )
 
 
 def load_source(body: a.SpecImport) -> tuple[dict[str, Any], str]:
@@ -74,6 +64,31 @@ def load_source(body: a.SpecImport) -> tuple[dict[str, Any], str]:
     except LOAD_ERRORS as exc:
         if isinstance(exc, InvalidSpec):
             raise
+        if isinstance(exc, ValueError) and str(exc).startswith("/"):
+            pointer = str(exc).split(" ", 1)[0]
+            if all(
+                part
+                in {
+                    "paths",
+                    "components",
+                    "info",
+                    "responses",
+                    "parameters",
+                    "schemas",
+                    "get",
+                    "post",
+                    "put",
+                    "patch",
+                    "delete",
+                    "requestBody",
+                    "content",
+                    "schema",
+                    "",
+                }
+                or part.isdigit()
+                for part in pointer.split("/")
+            ):
+                raise InvalidSpec(f"Invalid OpenAPI document at {pointer}") from None
         location = "/".join(
             str(part).replace("~", "~0").replace("/", "~1")
             for part in getattr(exc, "absolute_path", ())
@@ -105,6 +120,9 @@ def resolve(document: dict[str, Any], data: Any) -> Any:
 
 
 def registry(doc: dict[str, Any]) -> list[a.Operation]:
+    from api_sentinel.spec.registry import index
+
+    indexed = index(doc).operations
     operations = []
     for path, path_item in doc.get("paths", {}).items():
         if not path.startswith("/"):
@@ -151,7 +169,9 @@ def registry(doc: dict[str, Any]) -> list[a.Operation]:
                 responses[str(status)] = response
                 for label, link in response.get("links", {}).items():
                     links[f"{status}.{label}"] = resolve(doc, link)
-            unsupported = set()
+            unsupported = set(
+                indexed[op.get("operationId") or f"{method.upper()} {path}"].unsupported
+            )
             if op.get("callbacks"):
                 unsupported.add("callbacks")
             if doc.get("webhooks"):
@@ -167,6 +187,7 @@ def registry(doc: dict[str, Any]) -> list[a.Operation]:
                     path=path,
                     tags=op.get("tags", []),
                     summary=op.get("summary", ""),
+                    description=op.get("description", ""),
                     parameters=list(parameters.values()),
                     request=request,
                     responses=responses,
@@ -184,7 +205,11 @@ def import_version(
     repo: Repository, body: a.SpecImport, spec_id: str | None = None
 ) -> a.SpecVersion:
     document, source_ref = load_source(body)
-    return repo.add_version(body, document, registry(document), source_ref, spec_id=spec_id)
+    try:
+        operations = registry(document)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise InvalidSpec("Invalid operation at /paths") from exc
+    return repo.add_version(body, document, operations, source_ref, spec_id=spec_id)
 
 
 def refresh(repo: Repository, spec_id: str) -> a.SpecVersion:

@@ -322,3 +322,19 @@ def test_api_regression_options_control_replay_corpus_retention_and_latency(
         assert bool(response.json()["latency_changed"]) is expected
         assert not response.json()["insufficient_samples"]
     assert engine.calls == [40, 20, 40, 20]
+
+
+def test_typed_gc_preserves_summary_and_corpus(repo):
+    with TestClient(create_app(repo), base_url="http://127.0.0.1/api/v1/") as client:
+        assert client.put("settings", json={"retention_runs": 1}).is_success
+        _, _, cfg = configured(repo)
+        old = repo.create_run(cfg).id
+        repo.mark_running(old)
+        for i in range(30):
+            repo.save_case(record(old, str(i)))
+        repo.finish_run(old, "completed")
+        recent = repo.create_run(cfg).id
+        repo.finish_run(recent, "completed")
+        assert client.post("settings/gc").json() == {"cases_removed": 5}
+        assert len(repo.cases(old)) == 25 and repo.run(old).cases == 30
+        assert client.post("settings/gc").json() == {"cases_removed": 0}

@@ -124,6 +124,7 @@ def index(doc: Doc) -> Registry:
                 path=path,
                 tags=op.get("tags", []),
                 summary=op.get("summary", ""),
+                description=op.get("description", ""),
                 parameters=list(params.values()),
                 request=request,
                 responses=responses,

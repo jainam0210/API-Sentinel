@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import AwareDatetime, Field
+from pydantic import AwareDatetime, Field, SecretStr
 
 from .config import Contract, RunConfig, Target
 from .results import Data
@@ -45,13 +45,18 @@ class Operation(Contract):
     path: str
     tags: list[str]
     summary: str
+    description: str = ""
     parameters: list[Data]
     request: Data
     responses: Data
     security: list[Data]
     links: Data
     unsupported: list[str]
-    coverage: float
+    coverage: float = Field(
+        ge=0,
+        le=1,
+        description="Fraction exercised for this version, 0 before the first case and 1 afterwards.",
+    )
     failure_count: int
 
 
@@ -76,6 +81,14 @@ class Settings(Contract):
     max_concurrent_runs: int = Field(1, ge=1, le=2)
 
 
+class StorageSettings(Settings):
+    data_dir: str
+
+
+class Cleanup(Contract):
+    cases_removed: int
+
+
 class Deleted(Contract):
     id: str
 
@@ -84,3 +97,11 @@ class Export(Contract):
     format: Literal["json", "md", "html", "junit", "sarif", "csv", "curl", "pytest"]
     content: str
     media_type: str
+
+
+class SessionInput(Contract):
+    value: SecretStr = Field(min_length=1, max_length=4096)
+
+
+class SessionRef(Contract):
+    reference: str

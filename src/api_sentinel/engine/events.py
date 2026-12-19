@@ -1,4 +1,4 @@
-"""Lane B adapter boundary until the shared sink is available."""
+"""Common engine callbacks for durable and in-memory runs."""
 
 from datetime import UTC, datetime
 from typing import Any, Protocol

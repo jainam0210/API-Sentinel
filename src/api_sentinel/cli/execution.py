@@ -2,21 +2,20 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from importlib import import_module
 from importlib.metadata import version
 from typing import Any, Protocol
 from uuid import uuid4
 
 from api_sentinel.analysis import coverage, perf_stats
+from api_sentinel.analysis.classify import classify
+from api_sentinel.analysis.grouping import failure_record
 from api_sentinel.contracts import config as c
 from api_sentinel.contracts import results as r
+from api_sentinel.engine import orchestrator
+from api_sentinel.engine.plugins import Plugin
 from api_sentinel.security.redact import redact
 from api_sentinel.store.capture import run_scope, safe_case
-from api_sentinel.store.repo import Repository, environment, now, serializable
-
-
-class EngineUnavailable(RuntimeError):
-    pass
+from api_sentinel.store.repo import Conflict, Repository, environment, now, serializable
 
 
 class ExecutionFailed(RuntimeError):
@@ -38,15 +37,33 @@ class Engine(Protocol):
     ) -> Sequence[r.CaseRecord]: ...
 
 
-def engine_adapter() -> Engine:
-    try:
-        module = import_module("api_sentinel.engine.orchestrator")
-    except ModuleNotFoundError as exc:
-        if exc.name != "api_sentinel.engine.orchestrator":
-            raise
-        raise EngineUnavailable("The Lane A engine is unavailable in this build") from None
-    adapter: Engine = module
-    return adapter
+@dataclass
+class SharedEngine:
+    sessions: dict[str, str] = field(default_factory=dict)
+
+    def run(self, config: c.RunConfig, sink: "Sink") -> None:
+        bridge = Capture(sink)
+        row = orchestrator.run(config, bridge, plugins=sink.plugins, user_yaml=sink.user_yaml)
+        if row.status == "error":
+            if bridge.reason == "environment":
+                raise ConnectionError
+            raise ExecutionFailed("Engine execution failed")
+
+    def replay_cases(
+        self, config: c.RunConfig, cases: Sequence[r.CaseRecord], document: dict[str, Any] | None
+    ) -> Sequence[r.CaseRecord]:
+        if not document:
+            raise ValueError("A specification is required for replay")
+        try:
+            return orchestrator.replay_cases(config, cases, document, session=self.sessions)
+        except (ValueError, KeyError, OSError) as exc:
+            raise Conflict(
+                "Replay requires a compatible operation, active credentials and remaining budget"
+            ) from exc
+
+
+def engine_adapter(sessions: dict[str, str] | None = None) -> Engine:
+    return SharedEngine(sessions if sessions is not None else {})
 
 
 def replay_cases(
@@ -55,18 +72,18 @@ def replay_cases(
     cases: Sequence[r.CaseRecord],
     document: dict[str, Any] | None,
 ) -> list[r.CaseRecord]:
-    method = getattr(adapter, "replay_cases", None)
-    if method is None:
-        raise EngineUnavailable("The Lane A replay adapter is unavailable in this build")
     with run_scope(config.auth):
-        items = list(method(config, cases, document))
+        items = list(adapter.replay_cases(config, cases, document))
         if len(items) != len(cases):
             raise ExecutionFailed("Replay adapter returned a different number of cases")
         return [safe_case(item) for item in items]
 
 
 def runtime_config(config: c.RunConfig) -> c.RunConfig:
-    versions = {name: version(name) for name in ("api-sentinel", "schemathesis", "hypothesis")}
+    versions = {
+        name: version(name)
+        for name in ("api-sentinel", "schemathesis", "hypothesis", "openapi-spec-validator")
+    }
     return config.model_copy(update={"engine_versions": {**config.engine_versions, **versions}})
 
 
@@ -79,6 +96,9 @@ class Sink:
     cases: list[r.CaseRecord] = field(default_factory=list)
     failures: list[r.Failure] = field(default_factory=list)
     link_hits: set[tuple[str, str]] = field(default_factory=set)
+
+    plugins: tuple[Plugin, ...] = ()
+    user_yaml: str = ""
 
     def case(self, case: r.CaseRecord) -> r.CaseRecord:
         if case.run_id != self.run_id:
@@ -125,6 +145,107 @@ class Sink:
         else:
             with run_scope(self.config.auth):
                 self.link_hits.add((redact(operation_id), redact(label)))
+
+
+class Capture:
+    """Bridge engine observations to the same CLI or durable sink."""
+
+    def __init__(self, sink: Sink):
+        self.sink = sink
+        self.run_id = sink.run_id
+        self.groups: set[str] = set()
+        self.reason = ""
+        self.passed = 0
+        self.failed = 0
+        from api_sentinel.spec.registry import index
+
+        self.operations = index(sink.document).operations
+
+    def document(self, version_id: str) -> dict[str, Any]:
+        if version_id != self.sink.config.spec_version_id:
+            raise ValueError("Mismatched specification")
+        return self.sink.document
+
+    def cancelled(self) -> bool:
+        return self.sink.cancelled()
+
+    def summary(self, row: r.RunSummary) -> None:
+        if row.status != "running" and self.sink.repository:
+            self.sink.repository.finish_run(self.run_id, row.status)
+
+    def event(self, event: r.Event) -> None:
+        if event.type == "failure":
+            return
+        if event.type == "run_error":
+            self.reason = str(event.payload.get("reason"))
+        payload = event.payload.copy()
+        if event.type == "progress":
+            payload.update(passed=self.passed, failures=self.failed, unique_groups=len(self.groups))
+        self.sink.emit(event.type, payload)
+
+    def case(self, record: r.CaseRecord) -> None:
+        self.sink.case(record)
+        if not any(c.result == "fail" for c in record.checks):
+            self.passed += 1
+
+    def link(self, operation_id: str, label: str) -> None:
+        self.sink.link(operation_id, label)
+
+    def group_count(self) -> int:
+        return len(self.groups)
+
+    def failure(self, original: r.CaseRecord, minimized: r.CaseRecord | None) -> None:
+        self.findings(original, minimized, [])
+
+    def findings(
+        self, original: r.CaseRecord, minimized: r.CaseRecord | None, replays: list[r.CaseRecord]
+    ) -> None:
+        from api_sentinel.engine.capture import captured_metrics
+
+        for check in original.checks:
+            if check.result != "fail":
+                continue
+            name = {"auth_enforcement": "ignored_auth", "environment": check.message}.get(
+                check.name, check.name
+            )
+            finding = classify(
+                original,
+                name,
+                documented_statuses=tuple(self.operations[original.operation_id].responses),
+                request_valid=False if name == "negative_data_rejection" else None,
+            )
+            if finding is None:
+                continue
+
+            def matches(case: r.CaseRecord, expected: str = check.name) -> bool:
+                return any(c.name == expected and c.result == "fail" for c in case.checks)
+
+            final = minimized if minimized and matches(minimized) else None
+            failure = failure_record(
+                original,
+                finding,
+                check.name,
+                self.sink.config.seed,
+                schema_path=check.message.removeprefix(check.name).strip()
+                if " /" in check.message
+                else "",
+                message=check.message.partition(" /")[0],
+                minimized=final,
+                attempted_minimization=original.phase in ("positive", "negative"),
+                replay_outcomes=[matches(item) for item in replays] if final else [],
+            )
+            saved = self.sink.failure(failure)
+            self.groups.add(saved.group_id)
+            self.failed += 1
+            self.sink.emit(
+                "failure",
+                {
+                    **saved.model_dump(mode="json"),
+                    "failure_id": saved.id,
+                    "original_size": captured_metrics(original.request),
+                    "minimized_size": captured_metrics(final.request) if final else None,
+                },
+            )
 
 
 def run_in_process(

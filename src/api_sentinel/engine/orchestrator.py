@@ -3,7 +3,7 @@
 import http.client
 import json
 import platform
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from functools import partial
 from importlib.metadata import version
@@ -24,6 +24,7 @@ from .capture import captured_metrics
 from .events import Events, Sink
 from .invariants import parse
 from .phases.generate import Case, generate, property_cases, user_cases
+from .phases.stateful import stateful
 from .plugins import Plugin
 from .transport import Transport
 
@@ -39,7 +40,32 @@ class Execution:
         self.record_lock = Lock()
 
     def capture(self, first: CaseRecord, final: CaseRecord | None) -> None:
-        self.sink.failure(first, final)
+        findings = getattr(self.sink, "findings", None)
+        if findings is not None:
+            replays = []
+            if final and not first.request.body_truncated and not final.request.body_truncated:
+                from .capture import encoded
+
+                if len(encoded(final.request.body)) >= len(encoded(first.request.body)):
+                    final = None
+                else:
+                    op = self.registry.operations[first.operation_id]
+                    for _ in range(3):
+                        try:
+                            record = self.transport.send(
+                                restore(self.schema, op, final),
+                                op,
+                                "replay",
+                                negative_input=final.kind == "negative",
+                            )
+                            self.record(record, "replay")
+                        except (StopRun, ValueError):
+                            break
+                        if record:
+                            replays.append(record)
+            findings(first, final if replays else None, replays)
+        else:
+            self.sink.failure(first, final)
         self.row.failures += 1
         self.events.emit(
             "failure",
@@ -102,6 +128,9 @@ class Execution:
         hooks: Mapping[str, Callable[["Execution", Registry], None]],
     ) -> None:
         config = self.row.config
+        self.schema = schema
+        self.registry = registry
+        hooks = {"performance": performance, "stateful": stateful, **hooks}
         users = user_cases(user_yaml) if user_yaml else {}
         probes = [
             op
@@ -178,12 +207,6 @@ def run(
     hooks: Mapping[str, Callable[[Execution, Registry], None]] | None = None,
 ) -> RunSummary:
     config = RunConfig.model_validate(config)
-    if (
-        config.target.env_kind == "production"
-        and not config.allow_unsafe_production
-        and (config.strategies.negative.enabled or config.strategies.boundary.enabled)
-    ):
-        raise ValueError("Unsafe production configuration")
     config.engine_versions = {
         name: version(name)
         for name in ("api-sentinel", "schemathesis", "hypothesis", "openapi-spec-validator")
@@ -294,3 +317,124 @@ def _execute(
         cases=row.cases,
     )
     return row
+
+
+def restore(schema: Any, op: Operation, record: CaseRecord) -> Case:
+    """Construct a fresh library case only for the indexed operation."""
+    from api_sentinel.security.redact import MASK
+
+    request = record.request
+    if request.body_truncated or (request.method, request.path_template) != (op.method, op.path):
+        raise ValueError("Incomplete or incompatible replay")
+    fields: dict[str, Any] = {
+        "path_parameters": request.path,
+        "headers": {
+            k: v
+            for k, v in request.headers.items()
+            if v != MASK and k.lower() not in {"content-type", "authorization", "cookie"}
+        },
+        "query": {k: v for k, v in request.query.items() if v != MASK},
+        "cookies": {k: v for k, v in request.cookies.items() if v != MASK},
+    }
+    if request.content_type or request.body is not None:
+        fields.update(body=request.body, media_type=request.content_type)
+    case: Case = schema[op.path][op.method].Case(**fields)
+    return case
+
+
+def replay_cases(
+    config: RunConfig,
+    cases: Sequence[CaseRecord],
+    document: dict[str, Any],
+    *,
+    session: Mapping[str, str] | None = None,
+) -> list[CaseRecord]:
+    if (
+        config.target.env_kind == "production"
+        and not config.allow_unsafe_production
+        and any(
+            record.kind in {"negative", "boundary", "stateful", "performance"} for record in cases
+        )
+    ):
+        raise ValueError("Unsafe production replay")
+    doc = load(json.dumps(document).encode(), stored=True)
+    registry = index(doc)
+    schema = st.openapi.from_dict(doc)
+    pins = Pins(config.target.env_kind == "local" or config.target.allow_private_network)
+    credentials = Credentials(
+        config.auth, session or {}, pins, Budget(config.limits, lambda: False)
+    )
+    pin = authorize(config, pins)
+    output = []
+    with credential_scope(values=credentials.masks(), headers=config.auth.credential_names()):
+        try:
+            for record in cases:
+                op = registry.operations.get(record.operation_id)
+                if not op:
+                    raise ValueError("Missing replay operation")
+                transport = Transport(config, pin, credentials, record.run_id)
+                case = restore(schema, op, record)
+                probe = any(c.name == "auth_enforcement" for c in record.checks)
+                negative = record.kind == "negative" or any(
+                    c.name == "negative_data_rejection" and c.result != "skip"
+                    for c in record.checks
+                )
+                output.append(
+                    transport.send(case, op, "replay", probe=probe, negative_input=negative)
+                )
+        except StopRun:
+            raise ValueError("Replay budget exhausted") from None
+    return output
+
+
+def performance(execution: Execution, registry: Registry) -> None:
+    import asyncio
+
+    config = execution.row.config
+    limits = config.limits
+    samples: list[tuple[Case, Operation]] = []
+
+    def collect(case: Case, *, op: Operation) -> None:
+        samples.append((case, op))
+
+    for op in registry.operations.values():
+        if op.method in {"GET", "HEAD", "OPTIONS"} and selected(
+            config, op.operation_id, op.method, op.path, op.tags
+        ):
+            strategy = execution.schema[op.path][op.method].as_strategy(
+                generation_mode=st.GenerationMode.POSITIVE
+            )
+            property_cases(
+                strategy, config.seed, 1, partial(collect, op=op), execution.capture, shrink=False
+            )
+    if not samples:
+        raise ValueError("No safe operations for performance testing")
+
+    async def measure() -> None:
+        slots = asyncio.Semaphore(limits.concurrency)
+
+        async def send(case: Case, op: Operation) -> None:
+            async with slots:
+                record = await asyncio.to_thread(execution.send, case, op, "performance")
+                if record and any(
+                    c.result == "fail" and c.name != "environment" for c in record.checks
+                ):
+                    execution.capture(record, None)
+
+        offset = 0
+        while execution.budget.count < limits.max_requests_total:
+            execution.budget.poll()
+            before = execution.budget.count
+            batch = min(limits.concurrency, limits.max_requests_total - before)
+            outcomes = await asyncio.gather(
+                *(send(*samples[i % len(samples)]) for i in range(offset, offset + batch)),
+                return_exceptions=True,
+            )
+            for outcome in outcomes:
+                if isinstance(outcome, BaseException):
+                    raise outcome
+            if before == execution.budget.count:
+                raise ValueError("No valid performance samples")
+            offset += batch
+
+    asyncio.run(measure())

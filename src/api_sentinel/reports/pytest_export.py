@@ -45,7 +45,7 @@ def test_api_regression(case):
     if check not in {
         "not_a_server_error", "status_code_conformance", "content_type_conformance",
         "response_schema_conformance", "response_headers_conformance",
-        "negative_data_rejection", "positive_data_acceptance", "ignored_auth",
+        "negative_data_rejection", "positive_data_acceptance", "ignored_auth", "auth_enforcement",
     }:
         pytest.skip(f"Check {check} requires API Sentinel's replay engine")
 
@@ -75,7 +75,7 @@ def test_api_regression(case):
         assert 400 <= status < 500, status
     elif check == "positive_data_acceptance":
         assert 200 <= status < 400, status
-    elif check == "ignored_auth":
+    elif check in ("ignored_auth", "auth_enforcement"):
         assert status in {401, 403}, status
     else:
         assert documented is not None, status

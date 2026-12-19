@@ -10,9 +10,18 @@ from api_sentinel.store.repo import ACTIVE, Conflict, Missing, Repository
 
 
 class Services:
-    def __init__(self, repo: Repository, engine: Callable[[], Engine] = engine_adapter) -> None:
+    def __init__(self, repo: Repository, engine: Callable[[], Engine] | None = None) -> None:
         self.repo = repo
-        self.engine = engine
+        self.engine = engine or (lambda: engine_adapter(repo.sessions))
+
+    def session(self, value: str) -> str:
+        from secrets import token_urlsafe
+
+        if len(self.repo.sessions) >= 256:
+            raise Conflict("Session limit reached")
+        key = token_urlsafe(24)
+        self.repo.sessions[key] = value
+        return "session:" + key
 
     def example(self, failure: r.Failure, *, include_specification: bool = False) -> ReplayCase:
         run = self.repo.run(failure.run_id)

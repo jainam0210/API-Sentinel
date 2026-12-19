@@ -294,22 +294,7 @@ def test_minimize(fixture):
     fixture.variant = "shrink"
     fixture.config.strategies.examples.enabled = False
     fixture.config.limits.max_examples_per_op = 100
-    doc = json.loads(json.dumps(DOC))
-    doc["paths"]["/x"]["post"]["requestBody"]["content"]["application/json"] = {
-        "schema": {
-            "type": "object",
-            "required": ["trigger", "items"],
-            "additionalProperties": False,
-            "properties": {
-                "trigger": {"type": "string", "enum": [""]},
-                "items": {
-                    "type": "array",
-                    "maxItems": 20,
-                    "items": {"type": "string", "enum": ["payload"]},
-                },
-            },
-        }
-    }
+    doc = shrink_document()
     fixture.document = lambda _: doc
     assert fixture.execute().failures == 1
     first, final = fixture.failures[0]
@@ -736,3 +721,41 @@ def test_short_credentials(fixture):
     assert fixture.execute().status == "completed"
     assert [row.status for row in fixture.rows] == ["running", "completed"]
     assert "[REDACTED]" in fixture.cases[0].request.headers.values()
+
+
+def test_minimized_capture_replays(fixture):
+    from api_sentinel.cli.execution import Sink, engine_adapter, run_in_process
+
+    fixture.variant = "shrink"
+    fixture.config.strategies.examples.enabled = False
+    fixture.config.limits.max_examples_per_op = 100
+    sink = Sink(fixture.config, shrink_document())
+    report, cases = run_in_process(engine_adapter(), sink)
+    failure = next(f for f in report.failures if f.category == "unexpected_server_error")
+    first = next(c for c in cases if c.response.status == 500)
+    final = next(c for c in cases if c.id == failure.minimized_case_id)
+    assert first.id == failure.original_case_id
+    assert len(json.dumps(final.request.body)) < len(json.dumps(first.request.body))
+    assert final.request.body["trigger"] == ""
+    assert [c.request.body for c in cases if c.phase == "replay"] == [final.request.body] * 3
+    assert failure.reproducibility == "deterministic"
+
+
+def shrink_document():
+    doc = json.loads(json.dumps(DOC))
+    doc["paths"]["/x"]["post"]["requestBody"]["content"]["application/json"] = {
+        "schema": {
+            "type": "object",
+            "required": ["trigger", "items"],
+            "additionalProperties": False,
+            "properties": {
+                "trigger": {"type": "string", "enum": [""]},
+                "items": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {"type": "string", "enum": ["payload"]},
+                },
+            },
+        }
+    }
+    return doc

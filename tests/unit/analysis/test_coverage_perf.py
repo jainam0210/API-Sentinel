@@ -34,6 +34,12 @@ def test_coverage_parameters_statuses_counts_and_links():
     assert stats.parameters_exercised == ["header.X-Test", "query.limit"]
     assert stats.documented_statuses == ["200", "404"]
     assert stats.observed_statuses == [200, 400]
+    assert stats.documented_statuses_observed == 1
+    ranged = op.model_copy(update={"responses": {"2XX": {}, "default": {}}})
+    assert (
+        coverage.summarize("r", [ranged], cases + cases).operations[0].documented_statuses_observed
+        == 2
+    )
     assert stats.links_exercised == ["explicit:next"]
 
 

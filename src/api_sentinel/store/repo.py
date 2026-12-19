@@ -1,4 +1,4 @@
-"""Transactional adapters between the SQLite schema and contracts-v1."""
+"""Transactional adapters between the SQLite schema and versioned contracts."""
 
 import hashlib
 import json
@@ -6,7 +6,7 @@ import platform
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from typing import Any, overload
+from typing import TYPE_CHECKING, Any, overload
 from uuid import uuid4
 
 from sqlalchemy import Engine, Select, func, select, text
@@ -21,6 +21,9 @@ from api_sentinel.security.redact import redact
 from . import models as m
 from .capture import run_scope, safe_case
 from .database import database, migrate
+
+if TYPE_CHECKING:
+    from api_sentinel.engine.events import Sink as WorkerSink
 
 ACTIVE = ("queued", "running")
 TERMINAL = {
@@ -75,6 +78,7 @@ def serializable(data: Any) -> bytes:
 class Repository:
     def __init__(self, engine: Engine) -> None:
         self.engine = engine
+        self.sessions: dict[str, str] = {}
 
     @classmethod
     def open(cls) -> "Repository":
@@ -342,6 +346,13 @@ class Repository:
         with self.session() as db:
             return run_summary(db, require(db, m.Run, identifier))
 
+    def session_values(self, config: c.RunConfig) -> dict[str, str]:
+        keys = {ref[8:] for ref in config.auth.values.values() if ref.startswith("session:")}
+        try:
+            return {key: self.sessions[key] for key in keys}
+        except KeyError:
+            raise Conflict("Session credential unavailable") from None
+
     def create_run(self, config: c.RunConfig, *, identifier: str | None = None) -> r.RunSummary:
         try:
             regression.options(config)
@@ -434,7 +445,17 @@ class Repository:
             if row.status == "queued" and not row.cancel_requested:
                 row.status = "running"
                 row.started_at = now()
-                add_event(db, run_id, "run_started", {})
+                add_event(
+                    db,
+                    run_id,
+                    "run_started",
+                    {
+                        "allow_unsafe_production": row.config_json.get(
+                            "allow_unsafe_production", False
+                        ),
+                        "seed": row.config_json["seed"],
+                    },
+                )
             return run_summary(db, row)
 
     def request_cancel(self, run_id: str) -> r.RunSummary:
@@ -760,6 +781,7 @@ def operation_record(row: m.Operation) -> a.Operation:
         path=row.path,
         tags=row.tags,
         summary=row.summary or "",
+        description=fields.get("description", ""),
         parameters=fields.get("parameters", []),
         request=fields.get("request", {}),
         responses=fields.get("responses", {}),
@@ -906,7 +928,15 @@ def run_coverage(
     db: Session, row: m.Run, cases: list[r.CaseRecord] | None = None
 ) -> r.CoverageReport:
     if saved := row.stats_json.get("coverage"):
-        return r.CoverageReport.model_validate(saved)
+        report = r.CoverageReport.model_validate(saved)
+        for item in report.operations:
+            if "documented_statuses_observed" not in item.model_fields_set:
+                item.documented_statuses_observed = len(
+                    coverage.documented_status_hits(
+                        item.documented_statuses, item.observed_statuses
+                    )
+                )
+        return report
     ops = (
         operation_record(op)
         for op in db.scalars(
@@ -1027,3 +1057,22 @@ def recompute_group(db: Session, identifier: str) -> None:
     group.first_seen_run = first.run_id
     group.last_seen_run = last.run_id
     group.representative_failure_id = last.id
+
+
+@contextmanager
+def worker_repository(run_id: str) -> Iterator[tuple[c.RunConfig, "WorkerSink"]]:
+    from api_sentinel.cli.execution import Capture, Sink
+
+    repo = Repository(database())
+    try:
+        row = repo.run(run_id)
+        if row.status != "running":
+            raise Conflict("Run is not active")
+        config = row.config
+        sink = Sink(config, repo.document(config.spec_version_id), run_id, repo)
+        yield config, Capture(sink)
+    except Exception:
+        repo.finish_run(run_id, "error", reason="Worker execution failed")
+        raise
+    finally:
+        repo.engine.dispose()

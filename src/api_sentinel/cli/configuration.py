@@ -139,11 +139,7 @@ def config_for(
         "selection": settings.get("selection", {}),
         "checks": settings.get("checks", {}),
         "auth": references(choose(auth, "auth", settings.get("auth"), "none")),
-        "allow_unsafe_production": boolean(
-            choose(
-                unsafe, "allow_unsafe_production", settings.get("allow_unsafe_production"), False
-            )
-        ),
+        "allow_unsafe_production": unsafe is True,
     }
     if (chosen_seed := choose(seed, "seed", settings.get("seed"))) is not None:
         data["seed"] = chosen_seed

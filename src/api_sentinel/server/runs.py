@@ -1,5 +1,6 @@
 """Own worker processes and their cancellation lifecycle."""
 
+import json
 import os
 import subprocess
 import sys
@@ -33,13 +34,18 @@ class Worker:
 def spawn_worker(repository: Repository, run_id: str) -> Process:
     database_path = repository.engine.url.database
     env = {**os.environ, "API_SENTINEL_DB": database_path} if database_path else None
-    return subprocess.Popen(
+    session = repository.session_values(repository.run(run_id).config)
+    process = subprocess.Popen(
         [sys.executable, "-m", "api_sentinel.worker", run_id],
         env=env,
-        stdin=subprocess.DEVNULL,
+        stdin=subprocess.PIPE if session else subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
+    if process.stdin:
+        with process.stdin:
+            process.stdin.write(json.dumps(session).encode())
+    return process
 
 
 class Supervisor:
@@ -64,7 +70,11 @@ class Supervisor:
 
     def submit(self, config: RunConfig) -> RunSummary:
         with self.lock:
-            run = self.repository.create_run(runtime_config(config))
+            from api_sentinel.security.redact import credential_scope
+
+            values = self.repository.session_values(config)
+            with credential_scope(values=values.values(), headers=config.auth.credential_names()):
+                run = self.repository.create_run(runtime_config(config))
             self.pending.append(run.id)
             self.drain()
             return self.repository.run(run.id)

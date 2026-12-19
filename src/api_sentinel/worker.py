@@ -1,14 +1,16 @@
 """Process entry point. Only the run ID crosses the command line."""
 
 import argparse
+import json
+import sys
 from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
-from importlib import import_module
 from typing import Protocol
 
 from api_sentinel.contracts import RunConfig, RunSummary
 from api_sentinel.engine.events import Sink
 from api_sentinel.engine.orchestrator import run
+from api_sentinel.store.repo import worker_repository
 
 
 class Repository(Protocol):
@@ -28,7 +30,15 @@ def recover(repo: Repository) -> None:
 
 def main(run_id: str, repo: Repository | None = None) -> int:
     if repo is None:
-        repo = import_module("api_sentinel.store.repo").worker_repository()
+        with worker_repository(run_id) as assignment:
+            cfg, output = assignment
+            values = (
+                json.load(sys.stdin)
+                if any(v.startswith("session:") for v in cfg.auth.values.values())
+                else {}
+            )
+            result = run(cfg, output, session=values)
+            return int(result.status == "error")
     assert repo is not None
     config, sink, session = repo.worker_inputs(run_id)
     if run_id != sink.run_id:

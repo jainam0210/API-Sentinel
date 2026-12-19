@@ -15,6 +15,11 @@ from api_sentinel.store.retention import collect
 router = APIRouter()
 
 
+@router.post("/sessions")
+def create_session(body: a.SessionInput, services: UseCases) -> a.SessionRef:
+    return a.SessionRef(reference=services.session(body.value.get_secret_value()))
+
+
 @router.get("/projects")
 def projects(repo: Repo) -> list[a.Project]:
     return repo.projects()
@@ -270,13 +275,23 @@ def report_export(
 
 
 @router.get("/settings")
-def settings(repo: Repo) -> a.Settings:
-    return repo.settings()
+def settings(repo: Repo) -> a.StorageSettings:
+    from pathlib import Path
+
+    return a.StorageSettings(
+        **repo.settings().model_dump(),
+        data_dir=str(Path(repo.engine.url.database or ".").resolve().parent),
+    )
+
+
+@router.post("/settings/gc")
+def cleanup(repo: Repo) -> a.Cleanup:
+    return a.Cleanup(cases_removed=collect(repo))
 
 
 @router.put("/settings")
-def update_settings(body: a.Settings, repo: Repo, supervisor: WorkerRuns) -> a.Settings:
-    settings = repo.settings(body)
+def update_settings(body: a.Settings, repo: Repo, supervisor: WorkerRuns) -> a.StorageSettings:
+    repo.settings(body)
     collect(repo)
     supervisor.drain()
-    return settings
+    return settings(repo)

@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/v1/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Session */
+        post: operations["create_session_api_v1_sessions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects": {
         parameters: {
             query?: never;
@@ -578,6 +595,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/gc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cleanup */
+        post: operations["cleanup_api_v1_settings_gc_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{run_id}/events": {
         parameters: {
             query?: never;
@@ -708,6 +742,11 @@ export interface components {
              */
             ignore_volatile: string[];
         };
+        /** Cleanup */
+        Cleanup: {
+            /** Cases Removed */
+            cases_removed: number;
+        };
         /** Comparison */
         Comparison: {
             /** Project Id */
@@ -778,6 +817,23 @@ export interface components {
             type: "run_started" | "phase_started" | "case_done" | "failure" | "progress" | "phase_done" | "run_done" | "run_cancelled" | "run_error";
             /** Payload */
             payload: {
+                cases?: number;
+                passed?: number;
+                failures?: number;
+                unique_groups?: number;
+                requests?: number;
+                total_cases?: number;
+                operation_id?: string;
+                phase?: string;
+                failure_id?: string;
+                message?: string;
+                case_id?: string;
+                status?: string;
+                warning?: string;
+                reason?: string;
+                elapsed_seconds?: number;
+                allow_unsafe_production?: boolean;
+            } & {
                 [key: string]: components["schemas"]["JsonValue"];
             };
         };
@@ -938,6 +994,11 @@ export interface components {
             tags: string[];
             /** Summary */
             summary: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
             /** Parameters */
             parameters: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -960,7 +1021,10 @@ export interface components {
             };
             /** Unsupported */
             unsupported: string[];
-            /** Coverage */
+            /**
+             * Coverage
+             * @description Fraction exercised for this version, 0 before the first case and 1 afterwards.
+             */
             coverage: number;
             /** Failure Count */
             failure_count: number;
@@ -979,6 +1043,11 @@ export interface components {
             documented_statuses: string[];
             /** Observed Statuses */
             observed_statuses: number[];
+            /**
+             * Documented Statuses Observed
+             * @default 0
+             */
+            documented_statuses_observed: number;
             /** Links Exercised */
             links_exercised: string[];
         };
@@ -1327,6 +1396,19 @@ export interface components {
              */
             exclude: string[];
         };
+        /** SessionInput */
+        SessionInput: {
+            /**
+             * Value
+             * Format: password
+             */
+            value: string;
+        };
+        /** SessionRef */
+        SessionRef: {
+            /** Reference */
+            reference: string;
+        };
         /** Settings */
         Settings: {
             /**
@@ -1425,6 +1507,21 @@ export interface components {
             id: string;
             /** Project Id */
             project_id: string;
+        };
+        /** StorageSettings */
+        StorageSettings: {
+            /**
+             * Retention Runs
+             * @default 20
+             */
+            retention_runs: number;
+            /**
+             * Max Concurrent Runs
+             * @default 1
+             */
+            max_concurrent_runs: number;
+            /** Data Dir */
+            data_dir: string;
         };
         /** Strategies */
         Strategies: {
@@ -1592,6 +1689,39 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    create_session_api_v1_sessions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionRef"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     projects_api_v1_projects_get: {
         parameters: {
             query?: never;
@@ -2992,7 +3122,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Settings"];
+                    "application/json": components["schemas"]["StorageSettings"];
                 };
             };
         };
@@ -3016,7 +3146,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Settings"];
+                    "application/json": components["schemas"]["StorageSettings"];
                 };
             };
             /** @description Validation Error */
@@ -3026,6 +3156,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cleanup_api_v1_settings_gc_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Cleanup"];
                 };
             };
         };

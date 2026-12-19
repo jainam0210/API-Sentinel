@@ -114,7 +114,38 @@ class Event(Contract):
         "run_cancelled",
         "run_error",
     ]
-    payload: Data
+    payload: Data = Field(
+        json_schema_extra={
+            "properties": {
+                **{
+                    key: {"type": "integer", "minimum": 0}
+                    for key in (
+                        "cases",
+                        "passed",
+                        "failures",
+                        "unique_groups",
+                        "requests",
+                        "total_cases",
+                    )
+                },
+                **{
+                    key: {"type": "string"}
+                    for key in (
+                        "operation_id",
+                        "phase",
+                        "failure_id",
+                        "message",
+                        "case_id",
+                        "status",
+                        "warning",
+                        "reason",
+                    )
+                },
+                "elapsed_seconds": {"type": "number", "minimum": 0},
+                "allow_unsafe_production": {"type": "boolean"},
+            }
+        }
+    )
 
 
 class RunSummary(Contract):
@@ -137,6 +168,7 @@ class OperationCoverage(Contract):
     parameters_exercised: list[str]
     documented_statuses: list[str]
     observed_statuses: list[int]
+    documented_statuses_observed: int = 0
     links_exercised: list[str]
 
 

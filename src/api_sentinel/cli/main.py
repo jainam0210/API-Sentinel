@@ -18,7 +18,8 @@ from api_sentinel.contracts.api import SpecImport
 from api_sentinel.contracts.config import RunConfig
 from api_sentinel.contracts.results import Comparison, DiffRequest
 from api_sentinel.diff import oasdiff_runner, policy
-from api_sentinel.reports.render import canonical, report_export, script_metadata
+from api_sentinel.engine.plugins import load_plugins
+from api_sentinel.reports.render import canonical, failure_export, report_export, script_metadata
 from api_sentinel.reports.reproduction import ReplayCase, build, confirmed_curl
 from api_sentinel.security.redact import clean_text
 from api_sentinel.server.ingestion import from_text, registry
@@ -29,7 +30,6 @@ from api_sentinel.store.retention import collect
 
 from .configuration import LOOPBACK, boolean, choose, config_for, csv_values, read_config
 from .execution import (
-    EngineUnavailable,
     ExecutionFailed,
     Sink,
     TargetUnavailable,
@@ -135,12 +135,20 @@ def execute(
     fail_on: str = "server-error,contract,regression,perf",
     baseline: Path | None = None,
     save: bool = False,
+    plugin: list[Path] | None = None,
+    user_yaml: Path | None = None,
     include_secrets: bool = False,
 ) -> None:
     with run_scope(config.auth):
+        if config.allow_unsafe_production:
+            typer.secho(
+                "WARNING Unsafe production override enabled for this run", fg="red", err=True
+            )
         requested = formats(csv_values(format))
         policies = policy_tokens(csv_values(fail_on))
         doc = read(spec)
+        plugins = load_plugins(plugin or [])
+        user_cases = user_yaml.read_text() if user_yaml else ""
         engine = engine_adapter()
         repo = Repository.open() if save else None
         try:
@@ -176,6 +184,8 @@ def execute(
                 if run_id is None
                 else Sink(config, doc, run_id, repo)
             )
+            sink.plugins = plugins
+            sink.user_yaml = user_cases
             result, cases = run_in_process(engine, sink)
             data = {item.id: item for item in cases}
             examples = []
@@ -247,6 +257,8 @@ def test(
     yes_include_secrets: bool = False,
     corpus_per_op: int | None = None,
     relative_latency_threshold: float | None = None,
+    plugin: list[Path] | None = None,
+    user_yaml: Path | None = None,
     allow_unsafe_production: bool | None = typer.Option(None, "--allow-unsafe-production"),
 ) -> None:
     """Run API contract checks against the configured target."""
@@ -282,6 +294,8 @@ def test(
         execute(
             spec,
             run_config,
+            plugin=plugin,
+            user_yaml=user_yaml,
             report_dir=Path(directory) if directory else None,
             format=selected_format,
             fail_on=choose(
@@ -293,7 +307,7 @@ def test(
         )
     except (OSError, ValueError, TypeError):
         abort("Invalid test configuration or input file", 2)
-    except (EngineUnavailable, ExecutionFailed) as exc:
+    except ExecutionFailed as exc:
         abort(str(exc), 4)
     except TargetUnavailable as exc:
         abort(str(exc), 3)
@@ -324,6 +338,8 @@ def diff(old: Path, new: Path, fail_on: str | None = None, format: str = "md") -
 @app.command()
 def replay(
     failure: Path,
+    config: Path | None = None,
+    auth: str | None = None,
     base_url: str | None = None,
     i_am_authorized: bool | None = typer.Option(None, "--i-am-authorized"),
 ) -> None:
@@ -333,15 +349,18 @@ def replay(
         case = item.case
         if case.request.body_truncated or case.sequence_id is not None:
             abort("Export a complete standalone request for replay", 2)
-        config = config_for(
-            read_config(None),
+        run_config = config_for(
+            read_config(
+                config or (Path(path) if (path := os.getenv("API_SENTINEL_CONFIG")) else None)
+            ),
+            auth=auth,
             base_url=base_url or item.base_url,
             authorized=i_am_authorized,
         )
         document = (
             from_text(codec.dumps(item.specification)) if item.specification is not None else None
         )
-        result = replay_cases(engine_adapter(), runtime_config(config), [case], document)[0]
+        result = replay_cases(engine_adapter(), runtime_config(run_config), [case], document)[0]
     except (
         OSError,
         ValueError,
@@ -351,11 +370,11 @@ def replay(
         Unresolvable,
     ):
         abort("Invalid replay configuration or case file", 2)
-    except (EngineUnavailable, ExecutionFailed) as exc:
+    except ExecutionFailed as exc:
         abort(str(exc), 4)
     except TargetUnavailable as exc:
         abort(str(exc), 3)
-    with run_scope(config.auth):
+    with run_scope(run_config.auth):
         typer.echo(artifact_json(result.model_dump(mode="json")), nl=False)
     if result.response is None:
         raise typer.Exit(3)
@@ -387,6 +406,7 @@ def compare(baseline: Path, current: Path) -> None:
 @app.command()
 def report(
     run_id: str,
+    failure_id: str | None = None,
     format: str = typer.Option(...),
     include_secrets: bool = False,
     yes_include_secrets: bool = False,
@@ -402,6 +422,18 @@ def report(
         try:
             result = repo.report(run_id)
             services = Services(repo)
+            if failure_id:
+                if selected not in ("curl", "pytest", "json") or include_secrets:
+                    abort("Use redacted JSON, cURL or pytest for individual failures", 2)
+                failure = repo.failure(failure_id)
+                if failure.run_id != run_id:
+                    abort("Failure does not belong to this run", 2)
+                with run_scope(result.run.config.auth):
+                    example = services.example(failure, include_specification=selected != "curl")
+                    example.engine_versions = result.run.config.engine_versions
+                    example.limitations = result.limitations
+                    typer.echo(failure_export(example, selected).content, nl=False)
+                return
             examples = (
                 [
                     services.example(item, include_specification=selected == "pytest")
@@ -485,7 +517,7 @@ def perf(
         )
     except (OSError, ValueError, TypeError):
         abort("Invalid performance configuration", 2)
-    except (EngineUnavailable, ExecutionFailed) as exc:
+    except ExecutionFailed as exc:
         abort(str(exc), 4)
     except TargetUnavailable as exc:
         abort(str(exc), 3)

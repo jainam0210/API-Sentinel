@@ -50,12 +50,23 @@ class Transport:
         self.pin = pin
         self.credentials = credentials
         self.run_id = run_id
+        self.stateful_response: Response | None = None
 
-    def send(self, case: Case, op: Operation, phase: str, *, probe: bool = False) -> CaseRecord:
+    def send(
+        self,
+        case: Case,
+        op: Operation,
+        phase: str,
+        *,
+        probe: bool = False,
+        negative_input: bool = False,
+    ) -> CaseRecord:
         with self.slots:
-            return self._send(case, op, phase, probe=probe)
+            return self._send(case, op, phase, probe=probe, negative_input=negative_input)
 
-    def _send(self, case: Case, op: Operation, phase: str, *, probe: bool) -> CaseRecord:
+    def _send(
+        self, case: Case, op: Operation, phase: str, *, probe: bool, negative_input: bool
+    ) -> CaseRecord:
         config = self.config
         credentials = self.credentials
         limits = config.limits
@@ -85,7 +96,7 @@ class Transport:
                 for key in list(dest):
                     if key.lower() == name.lower():
                         del dest[key]
-        negative = case.generation_mode == GenerationMode.NEGATIVE
+        negative = negative_input or case.generation_mode == GenerationMode.NEGATIVE
         request: dict[str, Any] = {
             "method": op.method,
             "path_template": op.path,
@@ -149,6 +160,8 @@ class Transport:
                 True,
                 stream_cut_short=reply.truncated,
             )
+            if phase == "stateful":
+                self.stateful_response = wire
             results = check(
                 case,
                 wire,

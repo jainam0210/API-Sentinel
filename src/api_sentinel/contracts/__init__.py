@@ -42,3 +42,5 @@ from .results import ResponseRecord as ResponseRecord
 from .results import RunSummary as RunSummary
 from .results import SpecChange as SpecChange
 from .results import SpecDiffReport as SpecDiffReport
+
+CONTRACT_VERSION = "2.0.0"

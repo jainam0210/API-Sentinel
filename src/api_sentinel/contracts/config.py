@@ -169,6 +169,8 @@ class RunConfig(Contract):
             and (
                 set(t.allowed_methods + self.selection.methods) - set(SAFE)
                 or self.strategies.stateful.enabled
+                or self.strategies.negative.enabled
+                or self.strategies.boundary.enabled
                 or self.strategies.performance.enabled
                 or self.limits.rate_limit_rps > 2
             )

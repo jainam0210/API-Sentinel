@@ -65,16 +65,23 @@ def build(
         query = dict(case.request.query)
         cookies = dict(case.request.cookies)
         if (
-            failure.check_name != "ignored_auth"
+            failure.check_name not in {"ignored_auth", "auth_enforcement"}
             and auth.kind in {"bearer", "basic", "oauth2_cc"}
             and not any(key.casefold() == "authorization" for key in headers)
         ):
             headers["Authorization"] = MASK
-        if failure.check_name != "ignored_auth" and auth.kind == "headers":
+        if (
+            failure.check_name not in {"ignored_auth", "auth_enforcement"}
+            and auth.kind == "headers"
+        ):
             for name in auth.credential_names():
                 if not any(key.casefold() == name.casefold() for key in headers):
                     headers[name] = MASK
-        if failure.check_name != "ignored_auth" and auth.kind == "api_key" and auth.name:
+        if (
+            failure.check_name not in {"ignored_auth", "auth_enforcement"}
+            and auth.kind == "api_key"
+            and auth.name
+        ):
             if auth.location == "header":
                 if not any(key.casefold() == auth.name.casefold() for key in headers):
                     headers[auth.name] = MASK
@@ -218,7 +225,11 @@ def _curl(item: ReplayCase, credentials: dict[tuple[str, str], str]) -> str:
     for name, value in request["headers"].items():
         argument = shlex.quote(f"{name}: {value}")
         resolved = credentials.get(("header", name.casefold()))
-        if value == MASK and resolved is not None and item.failure.check_name != "ignored_auth":
+        if (
+            value == MASK
+            and resolved is not None
+            and item.failure.check_name not in {"ignored_auth", "auth_enforcement"}
+        ):
             argument = shlex.quote(f"{name}: {resolved}")
         elif value == MASK:
             scheme = (
@@ -232,7 +243,11 @@ def _curl(item: ReplayCase, credentials: dict[tuple[str, str], str]) -> str:
     for name, value in request["cookies"]:
         argument = shlex.quote(f"{name}={value}")
         resolved = credentials.get(("cookie", name))
-        if value == MASK and resolved is not None and item.failure.check_name != "ignored_auth":
+        if (
+            value == MASK
+            and resolved is not None
+            and item.failure.check_name not in {"ignored_auth", "auth_enforcement"}
+        ):
             argument = shlex.quote(f"{name}={resolved}")
         elif value == MASK:
             variable = credential_variable(name)
@@ -240,7 +255,11 @@ def _curl(item: ReplayCase, credentials: dict[tuple[str, str], str]) -> str:
         parts.extend(("--cookie", argument))
     for name, value in request["query"]:
         resolved = credentials.get(("query", name))
-        if value == MASK and resolved is not None and item.failure.check_name != "ignored_auth":
+        if (
+            value == MASK
+            and resolved is not None
+            and item.failure.check_name not in {"ignored_auth", "auth_enforcement"}
+        ):
             parts.extend(("--url-query", shlex.quote("+" + urlencode([(name, resolved)]))))
         elif value == MASK:
             variable = credential_variable(name)

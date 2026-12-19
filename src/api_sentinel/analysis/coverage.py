@@ -78,6 +78,11 @@ def summarize(
                 negative=sum(case.kind == "negative" for case in observed),
                 parameters_exercised=sorted(exercised),
                 documented_statuses=sorted(op.responses),
+                documented_statuses_observed=len(
+                    documented_status_hits(
+                        op.responses, (case.response.status for case in observed if case.response)
+                    )
+                ),
                 observed_statuses=sorted(
                     {case.response.status for case in observed if case.response}
                 ),
