@@ -9,27 +9,27 @@ defects:
     endpoint: GET /books
     expected_behavior: Returns a JSON page with status 200.
     defective_behavior: Returns status 500.
-    trigger_conditions: With the API key, request limit=50.
+    trigger_conditions: With the API key, request the v1 maximum page size (limit=50).
     expected_detection_mechanism: boundary
     expected_detection: The inclusive upper bound must not produce a 5xx.
   - id: BKS-02
     variant: defective
     category: missing_field
-    description: A catalogue record omits its author.
+    description: The detail response omits the author when multiple books share that author.
     endpoint: GET /books/{book_id}
     expected_behavior: The JSON object contains its author.
     defective_behavior: The author property is absent.
-    trigger_conditions: With the API key, fetch seeded book 2.
+    trigger_conditions: Find two books by the same author in the catalogue or create a second one, then fetch either book by ID with the API key.
     expected_detection_mechanism: positive
-    expected_detection: Response schema requires author.
+    expected_detection: Validate the detail response against the schema that requires author.
   - id: BKS-03
     variant: defective
     category: wrong_type
-    description: A price is serialized as text.
+    description: A complimentary book's price is serialized as text.
     endpoint: GET /books/{book_id}
     expected_behavior: price_cents is an integer.
     defective_behavior: price_cents is a JSON string.
-    trigger_conditions: With the API key, fetch seeded book 3.
+    trigger_conditions: With the API key, fetch the detail of a complimentary book, whose price is the schema minimum of zero cents.
     expected_detection_mechanism: positive
     expected_detection: Response schema rejects the string where an integer is required.
   - id: BKS-04
@@ -49,59 +49,59 @@ defects:
     endpoint: PATCH /books/{book_id}
     expected_behavior: The update response and subsequent GET agree on the new price.
     defective_behavior: PATCH echoes the new price, while GET returns the previous price.
-    trigger_conditions: With the API key, change an existing book's price to 1999, then fetch it.
+    trigger_conditions: With the API key, reduce an existing book's price, then fetch the book or a page containing it.
     expected_detection_mechanism: stateful
-    expected_detection: Compare price_cents in the PATCH and linked GET responses.
+    expected_detection: Compare the PATCH price to the price in the linked detail GET or catalogue page.
   - id: BKS-06
     variant: defective
     category: wrong_delete_behavior
     description: The initial delete acknowledges a new book without removing it.
     endpoint: DELETE /books/{book_id}
     expected_behavior: DELETE returns 204 and the next GET returns 404.
-    defective_behavior: The first DELETE returns 204 and a later GET still returns 200.
+    defective_behavior: The first DELETE returns 204 and later reads still expose the book until it is deleted again.
     trigger_conditions: With the API key, create a book, delete its returned ID once, then fetch it.
     expected_detection_mechanism: stateful
-    expected_detection: The GET linked from a successful DELETE must report the book missing.
+    expected_detection: Follow the DELETE link to GET and expect 404, or verify the book is absent from the catalogue.
   - id: BKS-07
     variant: defective
     category: wrong_documented_status
-    description: A completed order is reported as merely accepted.
+    description: An order for a complimentary book is reported as merely accepted.
     endpoint: POST /orders
     expected_behavior: Returns documented status 201.
     defective_behavior: Returns undocumented status 202.
-    trigger_conditions: With Bearer auth, place an order of quantity 2 for an existing user and book.
+    trigger_conditions: With Bearer auth, place a valid order for a complimentary book found in the catalogue.
     expected_detection_mechanism: positive
     expected_detection: Validate the exact success status against OpenAPI.
   - id: BKS-08
     variant: defective
     category: auth_inconsistency
-    description: One seeded catalogue record rejects a valid API key.
+    description: Detail reads for books with enriched metadata require an extra credential.
     endpoint: GET /books/{book_id}
     expected_behavior: The valid API key is accepted and the existing record is returned.
-    defective_behavior: The same key receives 401 for this record.
-    trigger_conditions: Fetch seeded book 5 using the valid API key.
+    defective_behavior: The detail request with a valid API key alone receives 401.
+    trigger_conditions: Create or locate a book with a nonempty description and at least one tag, then fetch its detail using the API key alone.
     expected_detection_mechanism: regression
-    expected_detection: Replay the same authorized request across variants and compare 200 to 401.
+    expected_detection: Replay the API-key-authenticated detail GET across variants and compare the correct 200 and defective 401.
   - id: BKS-09
     variant: defective
     category: broken_pagination
-    description: The second page repeats records from the first.
+    description: A nonzero offset starts one record too early.
     endpoint: GET /books
     expected_behavior: Adjacent pages with a stable catalogue have disjoint book IDs.
-    defective_behavior: Offset 2 repeats the IDs from offset 0 with the same limit.
-    trigger_conditions: With the API key and limit=2, fetch offset=0, then offset=2.
+    defective_behavior: A subsequent page repeats the preceding book, including just past the end of the catalogue.
+    trigger_conditions: With the API key, follow next_offset on a stable catalogue containing more than one page, or request an offset equal to a nonzero catalogue total.
     expected_detection_mechanism: stateful
-    expected_detection: Check adjacent pages for repeated IDs with a cross-response assertion.
+    expected_detection: Require disjoint IDs on adjacent pages and an empty page at the catalogue total.
   - id: BKS-10
     variant: defective
     category: stateful_inconsistency
-    description: A new order receipt names an order that cannot be read back.
+    description: A repeat purchase returns a new receipt without saving its order.
     endpoint: POST /orders
     expected_behavior: A successful order is immediately readable by its returned ID.
-    defective_behavior: POST returns 201 and its linked GET returns 404.
-    trigger_conditions: With Bearer auth, create an order with quantity 3, then fetch its returned ID.
+    defective_behavior: The repeat POST returns a distinct order ID with status 201, and its linked GET returns 404.
+    trigger_conditions: With Bearer auth, place the same order twice for a paid book and fetch the ID from the second receipt.
     expected_detection_mechanism: stateful
-    expected_detection: Follow the order creation link and verify read-after-create.
+    expected_detection: Repeat the purchase and follow the new receipt's GET link, which must return the order.
   - id: BKS-11
     variant: defective
     category: wrong_content_type
@@ -109,19 +109,19 @@ defects:
     endpoint: GET /books/{book_id}
     expected_behavior: The 200 response uses application/json.
     defective_behavior: The 200 response uses text/plain.
-    trigger_conditions: With the API key, fetch seeded book 4.
+    trigger_conditions: With the API key, fetch the detail of a book with non-ASCII characters in its title.
     expected_detection_mechanism: positive
     expected_detection: Compare the response media type with its OpenAPI entry.
   - id: BKS-12
     variant: defective
     category: latency_regression
-    description: Reading one title adds a deterministic delay.
+    description: The first detail read of a book with a description has extra latency.
     endpoint: GET /books/{book_id}
     expected_behavior: Reading an in-memory record has no artificial delay.
     defective_behavior: The same response is delayed by 300 ms.
-    trigger_conditions: With the API key, repeatedly fetch seeded book 1.
+    trigger_conditions: With the API key, fetch a book with a nonempty description that has no other detail fault, for the first time since creation or reset.
     expected_detection_mechanism: perf
-    expected_detection: Compare full-response latency on an identical request corpus.
+    expected_detection: Compare first-read latency across fresh runs with the same input, or compare cold and warm reads of the same record.
   - id: BKS-13
     variant: v2
     category: breaking_spec_change
@@ -145,11 +145,11 @@ defects:
   - id: BKS-15
     variant: defective
     category: extra_response_field
-    description: A user response contains an internal catalogue attribute.
+    description: A user response includes a second copy of the public name under an undocumented property.
     endpoint: GET /users/{user_id}
     expected_behavior: The user object contains only the documented id and name.
-    defective_behavior: The object additionally contains warehouse_zone.
-    trigger_conditions: With Bearer auth, fetch seeded user 2.
+    defective_behavior: The object additionally contains display_name.
+    trigger_conditions: With Bearer auth, fetch any existing demo user.
     expected_detection_mechanism: positive
     expected_detection: The extra response property is forbidden by additionalProperties.
   - id: BKS-16

@@ -1,29 +1,46 @@
 """Local, deterministic bookstore with independently maintained OpenAPI contracts."""
 
 import asyncio
+import json
 import os
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self, cast
 
 from fastapi import Depends, FastAPI, Header, Query, Request
 from fastapi import Path as PathParameter
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationError,
+)
 
 from .defects import Defect, Defects
 
 API_KEY = "bookstore-demo-key"
 BEARER = "bookstore-demo-bearer"
+MAX_WIRE_INTEGER = 2**53 - 1
+V1_PAGE_LIMIT = 50
+V2_PAGE_LIMIT = 25
 SPEC_DIR = Path(__file__).resolve().parents[1] / "specs"
 SEED_BOOKS = (
-    ("The Paper Orchard", "Mina Shah", 1599),
-    ("Waterline Atlas", "Avery Chen", 1299),
-    ("Night Trains", "Teresa Costa", 2100),
-    ("Field Notes from Mars", "Dara King", 2500),
-    ("Small Hours", "Avery Chen", 1100),
-    ("Rivers in Winter", "Mina Shah", 1800),
+    {
+        "title": "The Paper Orchard",
+        "author": "Mina Shah",
+        "price_cents": 1599,
+        "description": "Essays on the orchards that once bordered a growing city.",
+    },
+    {"title": "Waterline Atlas", "author": "Avery Chen", "price_cents": 1299},
+    {"title": "Night Trains", "author": "Teresa Costa", "price_cents": 0},
+    {"title": "Field Notes from São Paulo", "author": "Dara King", "price_cents": 2500},
+    {"title": "Small Hours", "author": "Avery Chen", "price_cents": 1100},
+    {"title": "Rivers in Winter", "author": "Ana Ribeiro", "price_cents": 1800},
 )
 USERS = {
     1: {"id": 1, "name": "Avery Chen"},
@@ -33,7 +50,11 @@ USERS = {
 
 def json_integer(value: object) -> object:
     # JSON Schema treats numbers without a fractional part as integers.
-    if isinstance(value, float) and value.is_integer():
+    if (
+        isinstance(value, Decimal)
+        and -MAX_WIRE_INTEGER <= value <= MAX_WIRE_INTEGER
+        and value == value.to_integral_value()
+    ):
         return int(value)
     return value
 
@@ -41,11 +62,19 @@ def json_integer(value: object) -> object:
 ShortText = Annotated[str, StringConstraints(min_length=1, max_length=80)]
 Integer = Annotated[int, BeforeValidator(json_integer)]
 Price = Annotated[Integer, Field(ge=0, le=100_000)]
-RecordId = Annotated[int, PathParameter(ge=1)]
+RecordId = Annotated[int, PathParameter(ge=1, le=MAX_WIRE_INTEGER)]
+BodyRecordId = Annotated[Integer, Field(ge=1, le=MAX_WIRE_INTEGER)]
 
 
 class Payload(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+
+    @classmethod
+    def parse_body(cls, body: object) -> Self:
+        try:
+            return cls.model_validate(body)
+        except ValidationError:
+            raise ApiError(400, "Request does not match the API contract") from None
 
 
 class BookCreate(Payload):
@@ -63,8 +92,8 @@ class BookPatch(Payload):
 
 
 class OrderCreate(Payload):
-    user_id: Annotated[Integer, Field(ge=1)]
-    book_id: Annotated[Integer, Field(ge=1)]
+    user_id: BodyRecordId
+    book_id: BodyRecordId
     quantity: Annotated[Integer, Field(ge=1, le=5)]
 
 
@@ -77,11 +106,12 @@ class Bookstore:
     # Seed books cannot collide with IDs returned by the create operation.
     books: dict[int, dict[str, object]] = field(
         default_factory=lambda: {
-            index: {"id": index, "title": title, "author": author, "price_cents": price, "tags": []}
-            for index, (title, author, price) in enumerate(SEED_BOOKS, 1)
+            index: {"id": index, "tags": [], **book} for index, book in enumerate(SEED_BOOKS, 1)
         }
     )
     orders: dict[int, dict[str, object]] = field(default_factory=dict)
+    created_books: set[int] = field(default_factory=set)
+    warm_books: set[int] = field(default_factory=set)
     stale_prices: set[int] = field(default_factory=set)
     retained_books: set[int] = field(default_factory=set)
     lost_orders: set[int] = field(default_factory=set)
@@ -104,14 +134,37 @@ class ApiError(Exception):
         self.headers = headers or {}
 
 
+def reject_json_constant(value: str) -> None:
+    raise ValueError(f"Invalid JSON constant {value}")
+
+
+async def read_json_body(request: Request) -> object:
+    media_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if media_type != "application/json":
+        raise ApiError(400, "Content-Type must be application/json")
+    try:
+        return json.loads(
+            (await request.body()).decode("utf-8"),
+            parse_int=Decimal,
+            parse_float=Decimal,
+            parse_constant=reject_json_constant,
+        )
+    except (ValueError, InvalidOperation, RecursionError):
+        raise ApiError(400, "Request body must contain valid JSON") from None
+
+
 def require_key(x_api_key: Annotated[str | None, Header()] = None) -> None:
     if x_api_key != API_KEY:
         raise ApiError(401, "A valid X-API-Key is required")
 
 
-def require_bearer(authorization: Annotated[str | None, Header()] = None) -> None:
+def valid_bearer(authorization: str | None) -> bool:
     scheme, _, token = (authorization or "").partition(" ")
-    if scheme.lower() != "bearer" or token.strip() != BEARER:
+    return scheme.lower() == "bearer" and token.strip() == BEARER
+
+
+def require_bearer(authorization: Annotated[str | None, Header()] = None) -> None:
+    if not valid_bearer(authorization):
         raise ApiError(
             401, "A valid Bearer token is required", headers={"WWW-Authenticate": "Bearer"}
         )
@@ -165,36 +218,55 @@ def create_app(variant: str = "correct", *, markers: bool = True) -> FastAPI:
 
     @app.get("/books", dependencies=[Depends(require_key)])
     async def list_books(
-        limit: Annotated[int, Query(ge=1, le=50)] = 20,
-        offset: Annotated[int, Query(ge=0)] = 0,
+        limit: Annotated[int, Query(ge=1, le=V1_PAGE_LIMIT)] = 20,
+        offset: Annotated[int, Query(ge=0, le=MAX_WIRE_INTEGER)] = 0,
         author: str | None = None,
     ) -> JSONResponse:
         if is_v2:
             if author is not None and not 1 <= len(author) <= 80:
                 raise ApiError(400, "author must contain between 1 and 80 characters")
-            if limit > 25:
-                raise ApiError(400, "limit must be at most 25", Defect.PAGE_LIMIT_REDUCED)
-        if defects.active(Defect.MAX_PAGE_ERROR) and limit == 50:
+            if defects.active(Defect.PAGE_LIMIT_REDUCED) and limit > V2_PAGE_LIMIT:
+                raise ApiError(
+                    400, f"limit must be at most {V2_PAGE_LIMIT}", Defect.PAGE_LIMIT_REDUCED
+                )
+        if defects.active(Defect.MAX_PAGE_ERROR) and limit == V1_PAGE_LIMIT:
             raise ApiError(500, "Could not allocate catalogue page", Defect.MAX_PAGE_ERROR)
 
         books = [
-            book
-            for book in store.books.values()
+            (book_id, book)
+            for book_id, book in store.books.items()
             if not is_v2 or author is None or book["author"] == author
         ]
-        repeated = defects.active(Defect.REPEATED_PAGE) and offset == 2 and limit == 2
-        page_start = 0 if repeated else offset
+        page = books[offset : offset + limit]
+        defect = None
+        if defects.active(Defect.REPEATED_PAGE) and offset > 0:
+            repeated_page = books[offset - 1 : offset - 1 + limit]
+            if repeated_page != page:
+                page = repeated_page
+                defect = Defect.REPEATED_PAGE
+        if defect is None:
+            page_ids = {book_id for book_id, _ in page}
+            if page_ids & store.retained_books:
+                defect = Defect.BOOK_NOT_DELETED
+            elif page_ids & store.stale_prices:
+                defect = Defect.PRICE_NOT_SAVED
+            elif store.retained_books and any(
+                book_id in store.retained_books for book_id, _ in books
+            ):
+                # The catalogue total includes retained books outside the current page.
+                defect = Defect.BOOK_NOT_DELETED
         return JSONResponse(
             {
-                "items": books[page_start : page_start + limit],
+                "items": [book for _, book in page],
                 "total": len(books),
                 "next_offset": offset + limit if offset + limit < len(books) else None,
             },
-            headers=defects.headers(Defect.REPEATED_PAGE if repeated else None),
+            headers=defects.headers(defect),
         )
 
     @app.post("/books", dependencies=[Depends(require_key)])
-    async def create_book(payload: BookCreate) -> JSONResponse:
+    async def create_book(body: Annotated[object, Depends(read_json_body)]) -> JSONResponse:
+        payload = BookCreate.parse_body(body)
         defect = None
         if payload.title == "":
             if not defects.active(Defect.EMPTY_TITLE_ACCEPTED):
@@ -209,96 +281,119 @@ def create_app(variant: str = "correct", *, markers: bool = True) -> FastAPI:
         # Negative input taking the 201 branch does not contaminate other cases.
         if defect is None:
             store.books[book_id] = book
+            store.created_books.add(book_id)
         return JSONResponse(book, 201, headers=defects.headers(defect))
 
     @app.get("/books/{book_id}", dependencies=[Depends(require_key)])
-    async def get_book(book_id: RecordId) -> Response:
+    async def get_book(
+        book_id: RecordId, authorization: Annotated[str | None, Header()] = None
+    ) -> Response:
         book = lookup_book(book_id).copy()
-        defect = None
-        if book_id == 2 and defects.active(Defect.MISSING_AUTHOR):
-            del book["author"]
-            defect = Defect.MISSING_AUTHOR
-        elif book_id == 3 and defects.active(Defect.STRING_PRICE):
-            book["price_cents"] = str(book["price_cents"])
-            defect = Defect.STRING_PRICE
-        elif book_id == 4 and defects.active(Defect.WRONG_MEDIA_TYPE):
+        if (
+            defects.active(Defect.VALID_KEY_REJECTED)
+            and book.get("description")
+            and book["tags"]
+            and not valid_bearer(authorization)
+        ):
+            raise ApiError(401, "Catalogue key rejected", Defect.VALID_KEY_REJECTED)
+        title = str(book["title"])
+        if defects.active(Defect.WRONG_MEDIA_TYPE) and not title.isascii():
             return Response(
-                "Field Notes from Mars",
+                title,
                 media_type="text/plain",
                 headers=defects.headers(Defect.WRONG_MEDIA_TYPE),
             )
-        elif book_id == 5 and defects.active(Defect.VALID_KEY_REJECTED):
-            raise ApiError(401, "Catalogue key rejected", Defect.VALID_KEY_REJECTED)
-        elif book_id == 1 and defects.active(Defect.SLOW_BOOK):
+        defect = book_state_fault(book_id)
+        if defects.active(Defect.STRING_PRICE) and book["price_cents"] == 0:
+            book["price_cents"] = "0"
+            defect = defect or Defect.STRING_PRICE
+        elif defects.active(Defect.MISSING_AUTHOR) and any(
+            other_id != book_id and other["author"] == book["author"]
+            for other_id, other in store.books.items()
+        ):
+            del book["author"]
+            defect = defect or Defect.MISSING_AUTHOR
+        elif (
+            defect is None
+            and defects.active(Defect.SLOW_BOOK)
+            and book.get("description")
+            and book_id not in store.warm_books
+        ):
+            store.warm_books.add(book_id)
             await asyncio.sleep(0.3)
             defect = Defect.SLOW_BOOK
-        return JSONResponse(book, headers=defects.headers(defect or book_state_fault(book_id)))
+        return JSONResponse(book, headers=defects.headers(defect))
 
     @app.patch("/books/{book_id}", dependencies=[Depends(require_key)])
-    async def update_book(book_id: RecordId, payload: BookPatch) -> JSONResponse:
+    async def update_book(
+        book_id: RecordId, body: Annotated[object, Depends(read_json_body)]
+    ) -> JSONResponse:
+        payload = BookPatch.parse_body(body)
         book = lookup_book(book_id)
         updated = book | {"price_cents": payload.price_cents}
-        defect = None
-        if (
-            defects.active(Defect.PRICE_NOT_SAVED)
-            and payload.price_cents == 1999
-            and payload.price_cents != book["price_cents"]
+        if defects.active(Defect.PRICE_NOT_SAVED) and payload.price_cents < cast(
+            int, book["price_cents"]
         ):
             store.stale_prices.add(book_id)
-            defect = Defect.PRICE_NOT_SAVED
         else:
             store.books[book_id] = updated
             store.stale_prices.discard(book_id)
-        return JSONResponse(updated, headers=defects.headers(defect))
+        return JSONResponse(updated)
 
     @app.delete("/books/{book_id}", dependencies=[Depends(require_key)])
     async def delete_book(book_id: RecordId) -> Response:
         lookup_book(book_id)
-        defect = None
         if (
             defects.active(Defect.BOOK_NOT_DELETED)
-            and book_id >= 1001
+            and book_id in store.created_books
             and book_id not in store.retained_books
         ):
             store.retained_books.add(book_id)
-            defect = Defect.BOOK_NOT_DELETED
         else:
             del store.books[book_id]
+            store.created_books.discard(book_id)
+            store.warm_books.discard(book_id)
             store.retained_books.discard(book_id)
             store.stale_prices.discard(book_id)
-        return Response(status_code=204, headers=defects.headers(defect))
+        return Response(status_code=204)
 
     @app.get("/users/{user_id}", dependencies=[Depends(require_bearer)])
     async def get_user(user_id: RecordId) -> JSONResponse:
         user = USERS.get(user_id)
         if user is None:
             raise ApiError(404, "User not found")
-        if user_id == 2 and defects.active(Defect.UNDOCUMENTED_USER_FIELD):
+        if defects.active(Defect.UNDOCUMENTED_USER_FIELD):
             return JSONResponse(
-                user | {"warehouse_zone": "north"},
+                user | {"display_name": user["name"]},
                 headers=defects.headers(Defect.UNDOCUMENTED_USER_FIELD),
             )
         return JSONResponse(user)
 
     @app.post("/orders", dependencies=[Depends(require_bearer)])
-    async def create_order(payload: OrderCreate | OrderCreateV2) -> JSONResponse:
+    async def create_order(body: Annotated[object, Depends(read_json_body)]) -> JSONResponse:
+        model = (
+            OrderCreateV2
+            if is_v2 and isinstance(body, dict) and "shipping_method" in body
+            else OrderCreate
+        )
+        payload = model.parse_body(body)
         if payload.user_id not in USERS:
             raise ApiError(404, "User not found")
-        lookup_book(payload.book_id)
-        if is_v2 and not isinstance(payload, OrderCreateV2):
+        book = lookup_book(payload.book_id)
+        if defects.active(Defect.SHIPPING_REQUIRED) and not isinstance(payload, OrderCreateV2):
             raise ApiError(400, "shipping_method is required", Defect.SHIPPING_REQUIRED)
-        if not is_v2 and isinstance(payload, OrderCreateV2):
-            raise ApiError(400, "shipping_method is unavailable in v1")
-
         order_id = store.next_order_id
         store.next_order_id += 1
-        order = {"id": order_id, **payload.model_dump(), "status": "placed"}
-        if defects.active(Defect.ORDER_NOT_SAVED) and payload.quantity == 3:
+        requested = payload.model_dump()
+        order = {"id": order_id, **requested, "status": "placed"}
+        if defects.active(Defect.ORDER_NOT_SAVED) and any(
+            all(previous[field] == value for field, value in requested.items())
+            for previous in store.orders.values()
+        ):
             store.lost_orders.add(order_id)
-            return JSONResponse(order, 201, headers=defects.headers(Defect.ORDER_NOT_SAVED))
-
-        store.orders[order_id] = order
-        if defects.active(Defect.WRONG_ORDER_STATUS) and payload.quantity == 2:
+        else:
+            store.orders[order_id] = order
+        if defects.active(Defect.WRONG_ORDER_STATUS) and book["price_cents"] == 0:
             return JSONResponse(order, 202, headers=defects.headers(Defect.WRONG_ORDER_STATUS))
         return JSONResponse(order, 201)
 

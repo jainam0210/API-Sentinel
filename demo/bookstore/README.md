@@ -30,8 +30,8 @@ The default URL is `http://127.0.0.1:8081`. Fetch `/health` to check that the se
 | `GET /orders/{order_id}` | Bearer | Fetches a placed order. |
 
 These credentials are fixed public demo values. Invalid requests return 400. Missing or invalid
-credentials return 401. Unknown record IDs return 404. A local maintenance request,
-`POST /reset` with the Bearer token, restores the seeded dataset and returns 204.
+credentials return 401. Unknown record IDs return 404. In the local test environment,
+`POST /reset` with the Bearer token restores the seeded dataset and returns 204.
 
 ## Examples
 
@@ -57,12 +57,3 @@ curl -H 'Authorization: Bearer bookstore-demo-bearer' -H 'Content-Type: applicat
 ```
 
 Orders accept quantities from one to five. Use the ID in the 201 response to fetch the order.
-
-## Version 2
-
-Run `make demo-v2 PORT=8082` to try version 2 and fetch its
-[OpenAPI contract](../specs/v2.yaml) from `/openapi.yaml` on that instance.
-The maximum page size is 25, and `GET /books?author=Avery%20Chen` filters by exact author name.
-`GET /catalog/summary` returns the total book count and uses the catalogue API key.
-Order creation requires `shipping_method` with value `standard` or `express`.
-The shipping method is also returned on order receipts and reads.
