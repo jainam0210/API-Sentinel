@@ -6,8 +6,10 @@ from statistics import fmean, median
 
 from pydantic import BaseModel, ConfigDict, NonNegativeFloat
 
+from api_sentinel.contracts import Operation
 from api_sentinel.contracts.config import RunConfig
 from api_sentinel.contracts.results import CaseRecord, Failure, OperationPerf, PerfSummary
+from api_sentinel.security.targets import selected
 
 from .classify import RULES, Finding
 from .grouping import failure_record
@@ -20,6 +22,22 @@ class PerformanceThresholds(BaseModel):
 
 def thresholds(config: RunConfig) -> PerformanceThresholds:
     return PerformanceThresholds.model_validate(config.strategies.performance.options)
+
+
+def validate_keys(config: RunConfig, operations: list[Operation]) -> None:
+    limits = thresholds(config).p95_ms
+    seen = set()
+    for key in limits:
+        matches = [
+            op.operation_id
+            for op in operations
+            if op.method in {"GET", "HEAD", "OPTIONS"}
+            and key in (op.operation_id, f"{op.method} {op.path}")
+            and selected(config, op.operation_id, op.method, op.path, op.tags)
+        ]
+        if len(matches) != 1 or matches[0] in seen:
+            raise ValueError("Unknown, excluded or duplicate performance threshold")
+        seen.add(matches[0])
 
 
 @dataclass(frozen=True)
@@ -88,6 +106,10 @@ def threshold_failures(run_id: str, config: RunConfig, cases: list[CaseRecord]) 
     if not config.strategies.performance.enabled or not limits:
         return []
     samples = [case for case in cases if case.phase == "performance"]
+    for case in samples:
+        alias = f"{case.request.method} {case.request.path_template}"
+        if alias in limits:
+            limits[case.operation_id] = limits[alias]
     measured = summarize(run_id, [sample(case) for case in samples], duration_s=0)
     failures = []
     name = "performance_regression"

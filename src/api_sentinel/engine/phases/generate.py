@@ -23,13 +23,20 @@ type Send = Callable[[Case], CaseRecord | None]
 type Capture = Callable[[CaseRecord, CaseRecord | None], None]
 
 
-def user_cases(text: str) -> dict[str, list[dict[str, Any]]]:
+def user_file(text: str) -> dict[str, Any]:
     """YAML cases: [{operation: 'POST /items', body: {...}, media_type: application/json}]."""
     if len(text.encode()) > MAX_BYTES or any(
         isinstance(e, yaml.events.AliasEvent) for e in yaml.parse(text, Loader=yaml.SafeLoader)
     ):
         raise ValueError("Unsafe case file")
-    rows = yaml.safe_load(text)["cases"]
+    data = yaml.safe_load(text)
+    if not isinstance(data, dict) or not ({"cases", "links"} & data.keys()):
+        raise ValueError("Expected cases or links")
+    return data
+
+
+def user_cases(text: str) -> dict[str, list[dict[str, Any]]]:
+    rows = user_file(text).get("cases", [])
     result: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
         label = row.pop("operation")

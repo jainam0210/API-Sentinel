@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from importlib.metadata import version
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 from uuid import uuid4
 
 from api_sentinel.analysis import coverage, perf_stats
@@ -56,6 +56,8 @@ class SharedEngine:
             raise ValueError("A specification is required for replay")
         try:
             return orchestrator.replay_cases(config, cases, document, session=self.sessions)
+        except orchestrator.ReplayLimit:
+            raise
         except (ValueError, KeyError, OSError) as exc:
             raise Conflict(
                 "Replay requires a compatible operation, active credentials and remaining budget"
@@ -71,9 +73,16 @@ def replay_cases(
     config: c.RunConfig,
     cases: Sequence[r.CaseRecord],
     document: dict[str, Any] | None,
+    *,
+    partial: bool = False,
 ) -> list[r.CaseRecord]:
     with run_scope(config.auth):
-        items = list(adapter.replay_cases(config, cases, document))
+        try:
+            items = list(adapter.replay_cases(config, cases, document))
+        except orchestrator.ReplayLimit as stop:
+            if not partial:
+                raise Conflict("Replay budget exhausted") from stop
+            return [safe_case(item) for item in stop.completed]
         if len(items) != len(cases):
             raise ExecutionFailed("Replay adapter returned a different number of cases")
         return [safe_case(item) for item in items]
@@ -157,6 +166,7 @@ class Capture:
         self.reason = ""
         self.passed = 0
         self.failed = 0
+        self.last_progress: r.Data = {}
         from api_sentinel.spec.registry import index
 
         self.operations = index(sink.document).operations
@@ -180,6 +190,7 @@ class Capture:
             self.reason = str(event.payload.get("reason"))
         payload = event.payload.copy()
         if event.type == "progress":
+            self.last_progress = payload
             payload.update(passed=self.passed, failures=self.failed, unique_groups=len(self.groups))
         self.sink.emit(event.type, payload)
 
@@ -231,7 +242,8 @@ class Capture:
                 else "",
                 message=check.message.partition(" /")[0],
                 minimized=final,
-                attempted_minimization=original.phase in ("positive", "negative"),
+                attempted_minimization=original.phase in ("positive", "negative")
+                or (original.step_index == 3 and name == "stateful_inconsistency"),
                 replay_outcomes=[matches(item) for item in replays] if final else [],
             )
             saved = self.sink.failure(failure)
@@ -242,10 +254,19 @@ class Capture:
                 {
                     **saved.model_dump(mode="json"),
                     "failure_id": saved.id,
-                    "original_size": captured_metrics(original.request),
-                    "minimized_size": captured_metrics(final.request) if final else None,
+                    "original_size": cast(Any, captured_metrics(original.request)),
+                    "minimized_size": cast(Any, captured_metrics(final.request)) if final else None,
                 },
             )
+            if self.last_progress:
+                self.sink.emit(
+                    "progress",
+                    {
+                        **self.last_progress,
+                        "failures": self.failed,
+                        "unique_groups": len(self.groups),
+                    },
+                )
 
 
 def run_in_process(

@@ -147,8 +147,18 @@ def execute(
         requested = formats(csv_values(format))
         policies = policy_tokens(csv_values(fail_on))
         doc = read(spec)
+        from api_sentinel.analysis.perf_stats import validate_keys
+
+        validate_keys(config, registry(doc))
         plugins = load_plugins(plugin or [])
         user_cases = user_yaml.read_text() if user_yaml else ""
+        if user_cases:
+            from api_sentinel.engine.phases.generate import user_file
+
+            links = user_file(user_cases).get("links")
+            if links:
+                config.strategies.stateful.options["links"] = links
+                config = type(config).model_validate(config)
         engine = engine_adapter()
         repo = Repository.open() if save else None
         try:

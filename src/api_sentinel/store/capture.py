@@ -75,4 +75,10 @@ def safe_case(case: CaseRecord) -> CaseRecord:
     # The Cookie container is sensitive because of its values. Keep its keys for coverage.
     safe["request"] = bounded_payload(data["request"])
     safe["response"] = bounded_payload(data["response"]) if case.response else None
+    from api_sentinel.engine.capture import captured_metrics
+
+    if "body" not in case.request.model_fields_set:
+        safe["request"].pop("body", None)
+    result = CaseRecord.model_validate(safe)
+    safe["request"]["body_size"] = captured_metrics(result.request)
     return CaseRecord.model_validate(safe)

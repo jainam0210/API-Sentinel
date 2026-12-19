@@ -24,7 +24,7 @@ from .capture import captured_metrics
 from .events import Events, Sink
 from .invariants import parse
 from .phases.generate import Case, generate, property_cases, user_cases
-from .phases.stateful import stateful
+from .phases.stateful import add_links, bindings, stateful, verify
 from .plugins import Plugin
 from .transport import Transport
 
@@ -207,6 +207,13 @@ def run(
     hooks: Mapping[str, Callable[[Execution, Registry], None]] | None = None,
 ) -> RunSummary:
     config = RunConfig.model_validate(config)
+    if user_yaml:
+        from .phases.generate import user_file
+
+        links = user_file(user_yaml).get("links")
+        if links:
+            config.strategies.stateful.options["links"] = links
+            config = RunConfig.model_validate(config)
     config.engine_versions = {
         name: version(name)
         for name in ("api-sentinel", "schemathesis", "hypothesis", "openapi-spec-validator")
@@ -283,6 +290,7 @@ def _execute(
             parse(rule.assertion)
         # Recheck the stored bundle as untrusted data without enabling file or network refs.
         validated = load(json.dumps(doc).encode(), stored=True)
+        add_links(validated, config)
         registry = index(validated)
         pin = authorize(config, credentials.pins)
         transport = Transport(config, pin, credentials, row.id, plugins)
@@ -342,6 +350,12 @@ def restore(schema: Any, op: Operation, record: CaseRecord) -> Case:
     return case
 
 
+class ReplayLimit(ValueError):
+    def __init__(self, completed: list[CaseRecord]):
+        super().__init__("Replay budget exhausted")
+        self.completed = completed
+
+
 def replay_cases(
     config: RunConfig,
     cases: Sequence[CaseRecord],
@@ -358,6 +372,7 @@ def replay_cases(
     ):
         raise ValueError("Unsafe production replay")
     doc = load(json.dumps(document).encode(), stored=True)
+    add_links(doc, config)
     registry = index(doc)
     schema = st.openapi.from_dict(doc)
     pins = Pins(config.target.env_kind == "local" or config.target.allow_private_network)
@@ -365,26 +380,88 @@ def replay_cases(
         config.auth, session or {}, pins, Budget(config.limits, lambda: False)
     )
     pin = authorize(config, pins)
-    output = []
+    import asyncio
+
+    if not cases:
+        return []
+    transport = Transport(config, pin, credentials, cases[0].run_id)
+    fresh: dict[tuple[str, str], dict[str, Any]] = {}
+
+    def binding_key(operation: str, params: Mapping[str, Any]) -> tuple[str, str]:
+        return operation, json.dumps({k: str(v) for k, v in params.items()}, sort_keys=True)
+
+    previous = ""
+
+    def replay(record: CaseRecord) -> CaseRecord:
+        nonlocal previous
+        seq = record.sequence_id
+        op = registry.operations.get(record.operation_id)
+        if not op:
+            raise ValueError("Missing replay operation")
+        case = restore(schema, op, record)
+        if seq and (params := fresh.get(binding_key(op.operation_id, record.request.path))):
+            case.path_parameters = params
+        probe = any(c.name == "auth_enforcement" for c in record.checks)
+        negative = record.kind == "negative" or any(
+            c.name == "negative_data_rejection" and c.result != "skip" for c in record.checks
+        )
+        actual = transport.send(case, op, "replay", probe=probe, negative_input=negative)
+        if seq:
+            actual.sequence_id = seq
+            actual.step_index = record.step_index
+            verify(config, actual, previous)
+            previous = op.operation_id
+            values = bindings(op, actual, registry)
+            old = bindings(op, record, registry)
+            crud: Any = config.strategies.stateful.options.get("crud")
+            if crud and op.operation_id == crud["create"]:
+                for name in ("read", "update", "delete"):
+                    old[crud[name]] = old[crud["delete"]]
+                    values[crud[name]] = values[crud["delete"]]
+            for name, params in old.items():
+                if name not in values:
+                    raise ValueError("Replay did not produce a required resource ID")
+                fresh[binding_key(name, params)] = values[name]
+        return actual
+
+    results: list[CaseRecord] = []
+
+    async def ordered() -> list[CaseRecord]:
+        nonlocal previous
+        batch: list[CaseRecord] = []
+        seq = None
+
+        async def flush() -> None:
+            if batch:
+                rows = await asyncio.gather(
+                    *(asyncio.to_thread(replay, item) for item in batch), return_exceptions=True
+                )
+                for row in rows:
+                    if isinstance(row, BaseException):
+                        raise row
+                    results.append(row)
+                batch.clear()
+
+        for record in cases:
+            if record.sequence_id or record.request.method not in {"GET", "HEAD", "OPTIONS"}:
+                await flush()
+                if record.sequence_id != seq:
+                    fresh.clear()
+                    previous = ""
+                    seq = record.sequence_id
+                results.append(replay(record))
+            else:
+                batch.append(record)
+                if len(batch) >= config.limits.concurrency:
+                    await flush()
+        await flush()
+        return results
+
     with credential_scope(values=credentials.masks(), headers=config.auth.credential_names()):
         try:
-            for record in cases:
-                op = registry.operations.get(record.operation_id)
-                if not op:
-                    raise ValueError("Missing replay operation")
-                transport = Transport(config, pin, credentials, record.run_id)
-                case = restore(schema, op, record)
-                probe = any(c.name == "auth_enforcement" for c in record.checks)
-                negative = record.kind == "negative" or any(
-                    c.name == "negative_data_rejection" and c.result != "skip"
-                    for c in record.checks
-                )
-                output.append(
-                    transport.send(case, op, "replay", probe=probe, negative_input=negative)
-                )
+            return asyncio.run(ordered())
         except StopRun:
-            raise ValueError("Replay budget exhausted") from None
-    return output
+            raise ReplayLimit(results) from None
 
 
 def performance(execution: Execution, registry: Registry) -> None:

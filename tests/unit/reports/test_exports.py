@@ -209,3 +209,24 @@ def test_documented_status_hit_counts_in_report_formats(statuses, hits):
     assert f"Documented status hits {hits}/4" in report_export(raw, "md").content
     assert f"<td>{hits}/4 (" in report_export(raw, "html").content
     assert "API specification coverage" in report_export(raw, "json").content
+
+
+@pytest.mark.parametrize("truncated", [True, False])
+def test_incomplete_size(truncated):
+    from api_sentinel.contracts.config import AuthConfig
+    from api_sentinel.contracts.results import RequestRecord
+    from api_sentinel.store.capture import safe_case
+
+    item = case.model_copy(deep=True)
+    item.request = RequestRecord(method="GET", path_template="/", body_truncated=truncated)
+    captured = safe_case(item)
+    payload = build(failure, captured, None, "http://localhost", AuthConfig())
+    assert payload.original_size == "unavailable"
+    item.request = RequestRecord(
+        method="POST", path_template="/", body=None, content_type="application/json"
+    )
+    assert build(failure, item, None, "http://localhost", AuthConfig()).original_size == {
+        "json_bytes": 4,
+        "nodes": 1,
+        "string_length": 0,
+    }

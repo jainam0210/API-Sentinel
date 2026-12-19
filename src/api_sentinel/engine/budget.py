@@ -19,18 +19,30 @@ class Budget:
         self.next_send = 0.0
         self.count = 0
         self.lock = Lock()
+        self.reserved = 0
+        self.cleaning = False
+
+    def deadline(self) -> float:
+        if self.cleaning or not self.reserved:
+            return self.end
+        return self.end - self.reserved * (
+            1 / self.limits.rate_limit_rps + min(0.25, self.limits.request_timeout_s)
+        )
 
     def poll(self) -> None:
-        if self.cancelled():
+        if not self.cleaning and self.cancelled():
             raise StopRun("cancelled")
-        if monotonic() >= self.end:
+        if monotonic() >= self.deadline():
             raise StopRun("time")
 
     def acquire(self) -> float:
         with self.lock:
             while True:
                 self.poll()
-                if self.count >= self.limits.max_requests_total:
+                if (
+                    self.count + (0 if self.cleaning else self.reserved)
+                    >= self.limits.max_requests_total
+                ):
                     raise StopRun("requests")
                 wait = self.next_send - monotonic()
                 if wait <= 0:
@@ -38,4 +50,4 @@ class Budget:
                 sleep(min(wait, 0.05))
             self.next_send = monotonic() + 1 / self.limits.rate_limit_rps
             self.count += 1
-            return min(self.end - monotonic(), self.limits.request_timeout_s)
+            return min(self.deadline() - monotonic(), self.limits.request_timeout_s)

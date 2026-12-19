@@ -4,13 +4,14 @@ import json
 import re
 import shlex
 from base64 import b64encode
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import quote, unquote, urlencode
 
 from pydantic import BaseModel, Field
 
 from api_sentinel.contracts.config import AuthConfig
 from api_sentinel.contracts.results import CaseRecord, Data, Failure
+from api_sentinel.engine.capture import captured_metrics
 from api_sentinel.security.redact import MASK, clean_text, redact, sensitive
 from api_sentinel.store.capture import env_credentials, run_scope, safe_case
 from api_sentinel.store.spec_data import spec_data
@@ -21,32 +22,12 @@ class ReplayCase(BaseModel):
     failure: Failure
     base_url: str
     authorization_scheme: str | None = None
-    original_size: dict[str, int]
-    minimized_size: dict[str, int] | None = None
+    original_size: dict[str, int] | Literal["unavailable"]
+    minimized_size: dict[str, int] | Literal["unavailable"] | None = None
     expectation: Data = Field(default_factory=dict)
     specification: Data | None = None
     engine_versions: dict[str, str] = Field(default_factory=dict)
     limitations: list[str] = Field(default_factory=list)
-
-
-def body_metrics(value: Any) -> dict[str, int]:
-    def visit(item: Any) -> tuple[int, int]:
-        if isinstance(item, dict):
-            children = [visit(child) for child in item.values()]
-            return 1 + sum(n for n, _ in children), sum(map(len, item)) + sum(
-                n for _, n in children
-            )
-        if isinstance(item, list):
-            children = [visit(child) for child in item]
-            return 1 + sum(n for n, _ in children), sum(n for _, n in children)
-        return 1, len(item) if isinstance(item, str) else 0
-
-    nodes, string_length = visit(value)
-    return {
-        "json_bytes": len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()),
-        "node_count": nodes,
-        "string_length_sum": string_length,
-    }
 
 
 def build(
@@ -97,8 +78,8 @@ def build(
             failure=Failure.model_validate(redact(failure.model_dump(mode="json"))),
             base_url=clean_text(base_url),
             authorization_scheme="Basic" if auth.kind == "basic" else "Bearer",
-            original_size=body_metrics(safe_original.request.body),
-            minimized_size=body_metrics(safe_minimized.request.body) if safe_minimized else None,
+            original_size=captured_metrics(safe_original.request),
+            minimized_size=captured_metrics(safe_minimized.request) if safe_minimized else None,
             expectation=spec_data(expectation or {}),
         )
 

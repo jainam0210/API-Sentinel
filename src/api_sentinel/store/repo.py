@@ -356,7 +356,8 @@ class Repository:
     def create_run(self, config: c.RunConfig, *, identifier: str | None = None) -> r.RunSummary:
         try:
             regression.options(config)
-            perf_stats.thresholds(config)
+            if perf_stats.thresholds(config).p95_ms:
+                perf_stats.validate_keys(config, self.operations(config.spec_version_id))
         except ValueError:
             raise Conflict("Invalid regression or performance options") from None
         with run_scope(config.auth), self.session(write=True) as db:

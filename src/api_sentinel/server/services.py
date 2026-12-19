@@ -9,6 +9,19 @@ from api_sentinel.reports.reproduction import ReplayCase, build
 from api_sentinel.store.repo import ACTIVE, Conflict, Missing, Repository
 
 
+def complete_prefix(cases: list[r.CaseRecord], count: int) -> int:
+    # Never compare a prefix that splits a dependency chain.
+    count = max(0, count)
+    if count >= len(cases):
+        return len(cases)
+    incomplete = {case.sequence_id for case in cases[count:] if case.sequence_id}
+    for index in range(count - 1, -1, -1):
+        if cases[index].sequence_id in incomplete:
+            incomplete.update(case.sequence_id for case in cases[index:count] if case.sequence_id)
+            count = index
+    return count
+
+
 class Services:
     def __init__(self, repo: Repository, engine: Callable[[], Engine] | None = None) -> None:
         self.repo = repo
@@ -72,6 +85,7 @@ class Services:
             raise Conflict("Wait for both runs to finish before comparing")
         baseline, current = [self.repo.cases(run.id) for run in runs]
         replays = None
+        omitted = 0
         if body.kind == "replay":
             failures = self.repo.failures(run_id=body.run_a)
             selected = corpus(
@@ -86,6 +100,28 @@ class Services:
                     if case_id
                 ),
             )
+            # Admit whole sequences against two baseline passes and one candidate pass.
+            from collections import Counter
+
+            remaining = min(
+                runs[0].config.limits.max_requests_total // 2,
+                runs[1].config.limits.max_requests_total,
+            )
+            sizes = Counter(case.sequence_id for case in selected if case.sequence_id)
+            admitted = set()
+            bounded = []
+            for case in selected:
+                seq = case.sequence_id
+                if not seq or seq not in admitted:
+                    needed = sizes[seq] if seq else 1
+                    if needed > remaining:
+                        continue
+                    remaining -= needed
+                    if seq:
+                        admitted.add(seq)
+                bounded.append(case)
+            omitted = len(selected) - len(bounded)
+            selected = bounded
             if any(case.request.body_truncated for case in selected):
                 raise Conflict("Replay corpus contains truncated requests")
             adapter = self.engine()
@@ -97,21 +133,32 @@ class Services:
                 for case in selected
             ]
             old_samples = replay_cases(
-                adapter, runs[0].config, selected + second_observations, old_doc
+                adapter, runs[0].config, selected + second_observations, old_doc, partial=True
             )
-            replays = dict(
-                zip(
-                    (item.id for item in selected),
-                    zip(
-                        old_samples[: len(selected)],
-                        old_samples[len(selected) :],
-                        strict=True,
-                    ),
-                    strict=True,
+            split = len(selected)
+            count = complete_prefix(selected, len(old_samples) - split)
+            current = (
+                replay_cases(adapter, runs[1].config, selected[:count], new_doc, partial=True)
+                if count
+                else []
+            )
+            count = complete_prefix(selected, len(current))
+            omitted += split - count
+            selected = selected[:count]
+            current = current[:count]
+            replays = {
+                item.id: (old_samples[i], old_samples[split + i]) for i, item in enumerate(selected)
+            }
+            baseline = [
+                sample.model_copy(
+                    update={
+                        "id": source.id,
+                        "request": source.request,
+                        "step_index": source.step_index,
+                    }
                 )
-            )
-            baseline = selected
-            current = replay_cases(adapter, runs[1].config, selected, new_doc)
+                for source, sample in zip(selected, old_samples[: len(selected)], strict=True)
+            ]
             # The replay adapter may emit capture-specific IDs. Compare each replay with its input.
             current = [
                 result.model_copy(
@@ -123,13 +170,13 @@ class Services:
                 )
                 for source, result in zip(selected, current, strict=True)
             ]
-        return self.repo.save_comparison(
-            compare(
-                body,
-                baseline,
-                current,
-                baseline_replays=replays,
-                ignore_volatile=runs[0].config.checks.ignore_volatile,
-                relative_threshold=options(runs[1].config).relative_latency_threshold,
-            )
+        report = compare(
+            body,
+            baseline,
+            current,
+            baseline_replays=replays,
+            ignore_volatile=runs[0].config.checks.ignore_volatile,
+            relative_threshold=options(runs[1].config).relative_latency_threshold,
         )
+        report.replay_omitted = omitted
+        return self.repo.save_comparison(report)

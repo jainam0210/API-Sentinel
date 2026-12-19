@@ -729,7 +729,11 @@ def test_minimized_capture_replays(fixture):
     fixture.variant = "shrink"
     fixture.config.strategies.examples.enabled = False
     fixture.config.limits.max_examples_per_op = 100
+    from api_sentinel.reports.reproduction import build
+
+    events = []
     sink = Sink(fixture.config, shrink_document())
+    sink.emit = lambda kind, data: events.append((kind, data))
     report, cases = run_in_process(engine_adapter(), sink)
     failure = next(f for f in report.failures if f.category == "unexpected_server_error")
     first = next(c for c in cases if c.response.status == 500)
@@ -739,6 +743,23 @@ def test_minimized_capture_replays(fixture):
     assert final.request.body["trigger"] == ""
     assert [c.request.body for c in cases if c.phase == "replay"] == [final.request.body] * 3
     assert failure.reproducibility == "deterministic"
+    assert [c.response.status for c in cases if c.phase == "replay"] == [500] * 3
+    event = next(
+        data for kind, data in events if kind == "failure" and data["failure_id"] == failure.id
+    )
+    exported = build(
+        failure, first, final, str(fixture.config.target.base_url), fixture.config.auth
+    )
+    for key, item in (("original_size", first), ("minimized_size", final)):
+        value = item.request.body
+        expected = {
+            "json_bytes": len(json.dumps(value, separators=(",", ":")).encode()),
+            "nodes": 3 + len(value["items"]),
+            "string_length": 7 * len(value["items"]),
+        }
+        assert event[key] == expected == getattr(exported, key)
+    assert all(event["original_size"][k] > event["minimized_size"][k] for k in expected)
+    assert event["reproducibility"] == "deterministic"
 
 
 def shrink_document():
@@ -759,3 +780,147 @@ def shrink_document():
         }
     }
     return doc
+
+
+@pytest.mark.parametrize("limit,stop", [(20, 100), (3, 100), (20, 2), (4, 100)])
+def test_resource_lifecycle(limit, stop, tmp_path, monkeypatch):
+    from api_sentinel.contracts import RunConfig
+    from api_sentinel.contracts.results import CaseRecord
+    from api_sentinel.engine.orchestrator import replay_cases
+
+    doc = {"openapi": "3.0.3", "info": {"title": "Lifecycle", "version": "1"}, "paths": {}}
+    paths = doc["paths"]
+    ids = []
+    calls = []
+
+    def operation(method, path, name, status="200"):
+        item = paths.setdefault(path, {})
+        op = item[method] = {"operationId": name, "responses": {status: {"description": "ok"}}}
+        if "{" in path:
+            item["parameters"] = [
+                {"in": "path", "name": "id", "required": True, "schema": {"type": "integer"}}
+            ]
+        return op
+
+    operation("post", "/reset", "reset")
+    create = operation("post", "/items", "create", "201")
+    create["responses"]["201"]["links"] = {
+        "remove": {"operationId": "delete", "parameters": {"id": "$response.body#/id"}}
+    }
+    operation("get", "/items/{id}", "read")["responses"]["410"] = {"description": "gone"}
+    operation("delete", "/items/{id}", "delete")
+    operation("patch", "/items/{id}", "update")["requestBody"] = {
+        "content": {"application/json": {"schema": {"type": "object"}}}
+    }
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def handle_request(self):
+            calls.append((self.command, self.path))
+            status = 200
+            if self.path == "/items":
+                ids.append(len(calls))
+                status = 201
+            elif self.command == "DELETE":
+                assert self.path == f"/items/{ids[-1]}"
+                ids.pop()
+            elif self.command == "GET" and limit == 4:
+                status = 500
+            elif self.command == "GET" and not ids:
+                status = 410
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"id": ids[-1] if ids else None, "revision": 0}).encode())
+
+        do_GET = do_POST = do_DELETE = do_PATCH = handle_request
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{server.server_port}"
+        sink = Memory(url)
+        sink.document = lambda _: doc
+        sink.stop = stop
+        hits = []
+        sink.link = lambda op, label: hits.append(label)
+        cfg = sink.config
+        cfg.target.allowed_methods = ["POST", "PATCH", "GET", "DELETE"]
+        cfg.strategies.examples.enabled = cfg.strategies.positive.enabled = False
+        cfg.strategies.stateful.enabled = True
+        cfg.strategies.stateful.options = {
+            "reset_url": url + "/reset",
+            "crud": {
+                "create": "create",
+                "read": "read",
+                "update": "update",
+                "delete": "delete",
+                "changes": {"revision": 1},
+            },
+        }
+        cfg.limits.max_requests_total = limit
+        cfg = RunConfig.model_validate(cfg.model_dump())
+        links = "links:\n  - from: POST /items -> 201\n    to: GET /items/{id}\n    map: { path.id: '$response.body#/id' }"
+        result = run(cfg, sink, user_yaml=links)
+        assert result.status == ("cancelled" if stop == 2 else "completed")
+        assert calls[:2] == [("POST", "/reset"), ("POST", "/items")]
+        assert not ids and len(calls) <= limit
+        if limit == 4:
+            assert sink.failures and calls[-1] == ("DELETE", "/items/2")
+            return
+        if stop == 2 or limit == 3:
+            assert calls[2] == ("DELETE", "/items/2")
+            return
+        assert [v for v, _ in calls[1:7]] == ["POST", "GET", "PATCH", "GET", "DELETE", "GET"]
+        assert any(label.startswith("user ") for label in hits)
+        failed = next(
+            c for c in sink.cases if any(x.name == "stateful_inconsistency" for x in c.checks)
+        )
+        sequence = [
+            CaseRecord.model_validate_json(c.model_dump_json())
+            for c in sink.cases
+            if c.sequence_id == failed.sequence_id
+        ]
+        before = len(calls)
+        actual = replay_cases(result.config, sequence, doc)
+        assert len(actual) == 6 and not ids
+        assert all(path == f"/items/{before + 1}" for _, path in calls[before + 1 :])
+        assert any(check.name == "stateful_inconsistency" for check in actual[3].checks)
+        assert any(
+            a.id == failed.id and b and b.step_index < a.step_index for a, b in sink.failures
+        )
+
+        from fastapi.testclient import TestClient
+
+        from api_sentinel.server.app import create_app
+
+        monkeypatch.setenv("API_SENTINEL_DB", str(tmp_path / "state.db"))
+        with TestClient(create_app(), base_url="http://127.0.0.1/api/v1/") as client:
+            pid = client.post("projects", json={"name": "Lifecycle"}).json()["id"]
+            version = client.post(
+                "specs/import",
+                json={
+                    "project_id": pid,
+                    "name": "Fixture",
+                    "label": "1",
+                    "source_kind": "paste",
+                    "source": json.dumps(doc),
+                },
+            ).json()
+            config = result.config.model_dump(mode="json")
+            config.update(project_id=pid, spec_version_id=version["id"])
+            rid = client.post("runs", json=config).json()["id"]
+            assert "event: run_done" in client.get(f"runs/{rid}/events").text
+            failure = next(
+                f
+                for f in client.get(f"runs/{rid}/failures").json()
+                if f["category"] == "stateful_inconsistency"
+            )
+            assert failure["minimization"] == "succeeded"
+            before = len(calls)
+            response = client.post(f"failures/{failure['id']}/replay")
+            assert response.is_success and not ids
+            assert any(c["name"] == "stateful_inconsistency" for c in response.json()["checks"])
+            assert [v for v, _ in calls[before:]] == ["POST", "PATCH", "GET", "DELETE"]
+            assert all(path == f"/items/{before + 1}" for _, path in calls[before + 1 :])
