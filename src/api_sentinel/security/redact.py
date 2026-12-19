@@ -42,7 +42,7 @@ def reference(value: object) -> bool:
 
 
 def clean_text(value: str) -> str:
-    if reference(value):
+    if reference(value) and value not in _values.get():
         return value
     for secret in _values.get():
         value = value.replace(secret, MASK)
@@ -61,7 +61,7 @@ def contains_credential(value: Any) -> bool:
 
 
 def redact(value: Any, *, private: bool = False) -> Any:
-    if reference(value):
+    if reference(value) and value not in _values.get():
         return value
     if isinstance(value, dict):
         return {

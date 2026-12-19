@@ -93,3 +93,47 @@ was modified or purged. Use a fresh database for the revised scaffold.
 | Breaking-change detection | oasdiff | Normalized model, direction explanations, policy, eval |
 | Spec validation | openapi-spec-validator | Safe-ref policy, located errors, compatibility matrix |
 | Grouping, classification, regression, volatile detection, coverage, perf stats, reports, UI, CLI, security controls, eval harness | — | All ours |
+
+## D-log-06 — Step 2A transport and imports
+
+Schemathesis supplies request serialization and response checks. Requests prepares
+the wire representation. A direct HTTP connection to the pinned numeric address
+preserves the original Host, TLS SNI and certificate checks. The spike's default
+Session adapter would resolve the hostname again. A fresh socket costs connection
+setup time on every exchange, which elapsed time includes. The same exchange
+function handles spec downloads and OAuth. One capacity-one token bucket covers
+token calls, retries, generation and shrinking. Redirects remain observations.
+
+File paths use a realpath-confined root. Uploaded bytes and pasted text have no
+filesystem access. Remote references need an explicit host list, including
+relative references in URL imports. The entire bundle must fit the 5 MiB cap.
+Aliases, dynamic references, external examples, schema base changes and named
+anchors are rejected before handing data to validators. This sacrifices some
+3.1 inputs to keep resolution within the checked document.
+
+Negative and boundary traffic is limited to loopback fixtures. This restricts
+remote test coverage. Anonymous auth checks inspect secured operations on runs
+without credentials. The library's active auth check can make unbudgeted calls.
+To cover both paths, supply separate anonymous and authenticated configurations.
+Oversized bodies are omitted and marked truncated to avoid storing partial
+credentials. Size metrics describe captured JSON. Truncated bodies cannot be
+replayed or compared for size.
+
+## D-log-07 — Step 2A integration boundary
+
+This checkout has no shared sink protocol or repository module. The structural
+protocol in engine/events.py uses the frozen contracts. The worker expects
+store.repo.worker_repository() to provide the interface in worker.py. This
+keeps SQL and server lifecycle decisions in lane B. It requires coordination
+before the production worker can start. The server calls recover with a repository
+that selects orphaned running rows and preserves partial observations. The test
+adapter runs in memory. Failure pairs and environment observations go to the sink
+for classification and grouping. Event sequence numbers start at one per run.
+
+RunConfig has no user strategy field. The engine accepts a separate user_yaml
+argument with a cases list. Each entry names an operation by ID or method and path
+and may include path_parameters, query, headers, cookies, body and media_type.
+This avoids changing the frozen schema but requires the caller to supply the file
+again for a new run. The invariant interpreter allows JSON field lookup, boolean
+logic, comparisons and len with syntax, node and monotonic time limits. Local
+Python plugins are outside this round's built-in and declarative check interface.

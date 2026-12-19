@@ -1,0 +1,113 @@
+"""Per-run address pins. The socket connects to the checked numeric address only."""
+
+import ipaddress
+import socket
+from concurrent.futures import Future
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from fnmatch import fnmatchcase
+from threading import Thread
+from typing import Any
+from urllib.parse import urlsplit
+
+from api_sentinel.contracts.config import RunConfig
+
+type Origin = tuple[str, str, int]
+
+
+def origin(url: str) -> Origin:
+    p = urlsplit(url)
+    if (
+        p.scheme not in ("http", "https")
+        or not p.hostname
+        or p.username is not None
+        or p.fragment
+        or "\\" in url
+        or "%" in p.hostname
+        or p.port == 0
+        or any(ord(c) <= 32 or ord(c) == 127 for c in url)
+    ):
+        raise ValueError("Invalid HTTP origin")
+    host = p.hostname.encode("idna").decode().lower().rstrip(".")
+    if not host or host == "metadata.google.internal":
+        raise ValueError("Forbidden destination")
+    return p.scheme, host, p.port or (443 if p.scheme == "https" else 80)
+
+
+@dataclass(frozen=True)
+class Pin:
+    origin: Origin
+    address: str
+
+
+def resolve(host: str, port: int, timeout: float) -> list[Any]:
+    # getaddrinfo has no timeout argument. A late result must never populate a pin.
+    future: Future[list[Any]] = Future()
+
+    def lookup() -> None:
+        try:
+            future.set_result(socket.getaddrinfo(host, port, type=socket.SOCK_STREAM))
+        except (OSError, UnicodeError) as exc:
+            future.set_exception(exc)
+
+    Thread(target=lookup, daemon=True).start()
+    return future.result(timeout=timeout)
+
+
+class Pins:
+    def __init__(self, private: bool = False) -> None:
+        self.private = private
+        self.cache: dict[str, str] = {}
+
+    def pin(self, url: str, *, verify: bool = False, timeout: float = 10) -> Pin:
+        key = origin(url)
+        _, host, port = key
+        if host not in self.cache or verify:
+            answers = resolve(host, port, timeout)
+            addresses = []
+            for answer in answers:
+                ip = ipaddress.ip_address(str(answer[4][0]))
+                if isinstance(ip, ipaddress.IPv6Address):
+                    ip = ip.ipv4_mapped or ip
+                if (
+                    ip.is_link_local
+                    or ip.is_multicast
+                    or ip.is_unspecified
+                    or (ip.is_reserved and not ip.is_loopback)
+                    or str(ip) in {"fd00:ec2::254", "168.63.129.16", "100.100.100.200"}
+                    or (not ip.is_global and not self.private)
+                ):
+                    raise ValueError("Blocked IP address")
+                addresses.append(str(ip))
+            if not addresses or self.cache.setdefault(host, addresses[0]) != addresses[0]:
+                raise ValueError("Address changed or missing")
+        return Pin(key, self.cache[host])
+
+
+def authorize(config: RunConfig, pins: Pins) -> Pin:
+    RunConfig.model_validate(config)
+    t = config.target
+    pin = pins.pin(
+        str(t.base_url), timeout=min(config.limits.max_run_seconds, config.limits.request_timeout_s)
+    )
+    if not ipaddress.ip_address(pin.address).is_loopback and (
+        not t.authorized_by.strip() or t.authorized_at > datetime.now(UTC)
+    ):
+        raise ValueError("Named, timed authorization required")
+    return pin
+
+
+def selected(config: RunConfig, operation_id: str, method: str, path: str, tags: list[str]) -> bool:
+    s = config.selection
+    return (
+        method in config.target.allowed_methods
+        and (not s.methods or method in s.methods)
+        and (not s.operation_ids or operation_id in s.operation_ids)
+        and (not s.tags or bool(set(tags).intersection(s.tags)))
+        and fnmatchcase(path, s.path_glob)
+        and not any(
+            fnmatchcase(value, pattern)
+            for pattern in s.exclude
+            for value in (operation_id, path, f"{method} {path}")
+        )
+    )

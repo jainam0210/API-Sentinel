@@ -2,10 +2,30 @@
 name = "api-sentinel"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
-dependencies = ["schemathesis==4.36.3", "hypothesis==6.177.1", "fastapi==0.168.3", "uvicorn==0.58.0", "requests==2.34.2", "pydantic==2.14.4", "openapi-spec-validator==0.9.0", "pyyaml==6.0.5", "sqlalchemy==2.1.10", "alembic==1.20.1", "typer==0.29.4", "httpx==0.29.0"]
+dependencies = [
+    "schemathesis==4.36.3",
+    "hypothesis==6.177.1",
+    "fastapi==0.168.3",
+    "uvicorn==0.58.0",
+    "requests==2.34.2",
+    "pydantic==2.14.4",
+    "openapi-spec-validator==0.9.0",
+    "pyyaml==6.0.5",
+    "sqlalchemy==2.1.10",
+    "alembic==1.20.1",
+    "typer==0.29.4",
+    "httpx==0.29.0",
+    "simpleeval==1.0.8",
+]
 
 [dependency-groups]
-dev = ["pytest==9.2.0","ruff==0.17.8","mypy==2.5.0","types-pyyaml==6.0.12.20261217"]
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.8",
+    "mypy==2.5.0",
+    "types-pyyaml==6.0.12.20261217",
+    "psutil==7.2.2",
+]
 
 [project.scripts]
 api-sentinel = "api_sentinel.cli.main:app"
