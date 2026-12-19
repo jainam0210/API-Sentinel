@@ -74,3 +74,27 @@ The browser checks cover the desktop layout. Manual accessibility and narrow-scr
 - F-07 uses e2e/test_bookstore_flow.py for linked execution. F-16 memory acceptance uses `.venv/bin/pytest -q -s tests/e2e/test_bookstore_flow.py -m slow`. The single local trial samples worker RSS every 50 ms and can miss shorter peaks. Retain the JSON line under bench/results/raw/step2m-worker-rss.json. This measures the selected health operation only.
 - F-01, F-02 and F-16 use integration/test_round1.py::test_live_import_admission_and_killed_worker_recovery for URL denial and explicit origin permission, two simultaneous submissions, cancellation and recovery of partial data after process death. integration/server/test_live_api.py::test_typed_gc_preserves_summary_and_corpus verifies actual pruning and idempotence.
 - F-04–F-06, F-11, F-14, F-16, F-17, F-19 and F-21 use e2e/test_bookstore_flow.py::test_bookstore_cli and web/e2e/shell.spec.ts. Both exercise the defective bookstore with seed 42, authenticated requests, three strategies, policy failures, exports, replay and cancellation. The browser also compares the two saved runs.
+
+## Step 2M audit regressions
+
+The paths below are relative to tests/. Live fixtures bind to random
+loopback ports. Capture raw output in private temporary files.
+
+| Feature | Acceptance evidence | Fault that must fail |
+|---|---|---|
+| F-01, F-02, F-16 | integration/test_round1.py, live import and recovery test. URL denial, opt-in and refresh, deletion of a refreshed version, project, target and saved config operations, queue cancellation and recovery | Bypass URL policy or lose retained cases |
+| F-07, F-18 | integration/engine/test_run.py, test_resource_lifecycle. Same-origin reset, confirmed CRUD, user link, failed read, cancellation, exhausted request allowance, verified shorter sequence, stored worker failure replay | Skip pending deletes or reuse stale identifiers |
+| F-09, F-14, F-16, F-17, F-21 | integration/test_round1.py, test_real_credential_boundaries. Real CLI, reference-shaped session, worker OAuth refresh, persistence and output probes, WAL, logs, SSE, all formats, sidecars and regression. Frames include progress after classification and validate typed optional fields | Replace either redactor with identity independently, skip refresh, or accept invalid payload types |
+| F-11, F-21 | integration/engine/test_run.py, test_minimized_capture_replays and unit/reports/test_exports.py, test_incomplete_size. Three strict reductions, matching event and export, retained trigger, three replays, absent, null and truncated bodies | Count keys or assign metrics to missing bodies |
+| F-12 | integration/test_round1.py, test_two_target_replay. Two real HTTP origins, out-of-order completion, matched changes, two baseline observations, count and deadline omissions | Serialize all reads or discard the comparison on timeout |
+| F-15, F-19 | integration/test_round1.py, test_measured_threshold. Both threshold spellings, four passing samples, observed overlap and throughput, persisted failure ID, invalid key before traffic | Ignore the method/path spelling |
+| F-16 | integration/test_round1.py, test_stopped_worker_escalation. A stopped Linux worker cannot handle SIGTERM and the supervisor reaps it | Omit escalation to SIGKILL |
+| F-20 | e2e/test_bookstore_flow.py, test_demo_ci runs in make check. Runs the composite shell step for both variants and checks policy exits, JSON, JUnit, SARIF and breaking diff | Ignore the policy exit |
+
+Remaining release evidence includes the dialect and unsupported-constraint
+matrix, arbitrary reference error locations, query-only minimization metrics,
+failure timestamps after event retention, full regression and diff report
+composition, accessibility and responsive review, hosted Actions uploads,
+and measured benchmarks including multi-seed performance and grouping.
+Desktop route assertions and local workflow commands do not establish
+those results.

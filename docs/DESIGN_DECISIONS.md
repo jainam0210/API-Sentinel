@@ -431,3 +431,91 @@ costs space in the individual export and keeps the main report compact.
 Replay takes authentication from local configuration or `--auth`. A downloaded
 case cannot select a credential reference. Replaying writes requires the
 corresponding method in the target allowlist.
+
+## D-log-23 — Step 2M audit and contract 3.0.0
+
+The event envelope and resumable SSE framing from D-log-21 stay stable.
+Version 2 advertised optional payload properties in OpenAPI while accepting
+any JSON values at runtime. Version 3 validates those properties when present.
+Counters (cases, passed, failures, unique_groups, requests and total_cases)
+are nonnegative integers. elapsed_seconds is nonnegative numeric.
+allow_unsafe_production is boolean. operation_id, phase, failure_id, message,
+case_id, status, warning and reason are strings. Extra JSON fields remain
+valid for phase and failure detail. A closed union would reject extensions
+and older sparse events. Producers sending the wrong type for a known
+field must migrate. Case progress can precede classification, so the
+capture adapter sends corrected counts after a finding.
+
+RequestRecord.body_size records the redacted compact UTF-8 JSON byte count,
+value nodes including containers, and Unicode code points in string values.
+The same json_bytes, nodes and string_length names apply to failure events
+and reproduction JSON. Consumers of node_count and string_length_sum must
+migrate. Omitted and truncated bodies produce "unavailable". Explicit JSON
+null counts as four bytes and one node. New snapshots carry that distinction
+through storage. The inspector prefers stored metrics and can reconstruct
+legacy non-null bodies. Historical nulls may be ambiguous. Query and path
+parameters have no body-size surrogate.
+
+RegressionReport.replay_omitted counts input cases excluded by request and
+elapsed budgets. Old reports default to zero. The dashboard flags partial
+results. These changes share one contract release and generated client.
+
+## D-log-24 — Stateful cleanup and replay
+
+The automatic phase uses Schemathesis transitions. A CLI user YAML file can
+also declare links as in SPEC F-07. The saved stateful options retain their
+response JSON pointer to path parameter maps. Only the authorized indexed
+operations may execute. For a confirmed lifecycle, configure
+strategies.stateful.options.crud with create, read, update and delete
+operation IDs, a nonempty changes object and an optional JSON create body.
+The related read, update and delete operations must share the resource
+path, the 201 response must link deletion, and the read must document
+404 or 410. A selected same-origin POST reset_url can run before this
+phase on a test environment. No resource semantics are inferred from
+similar endpoint names.
+
+Reserve request slots and rate-limit time before creating resources.
+Teardown may finish pending linked deletes after cancellation, subject to
+the original absolute deadline, request count and target restrictions.
+A hard kill, unavailable identifier or unreachable target can prevent
+cleanup. A resettable disposable environment is still necessary. Replay
+binds recorded path identifiers to fresh responses in step order. For a
+failed update verification, try a new sequence without the initial read
+and final absence probe. Retain the shorter sequence only when its
+verification fails again. General state machine shrinking is not claimed.
+This trades additional authorized requests for a witnessed reduction.
+
+## D-log-25 — Bounded comparisons and performance thresholds
+
+Compare two observations of the baseline target with one of the candidate.
+The first live baseline observation supplies the comparison and the second
+is used to identify volatile fields. Concurrent safe reads use ordered
+asyncio batches with the shared pinned transport, semaphore, credentials
+and rate budget. Writes and sequence steps stay serial. Admit complete
+sequences within the smaller of half the baseline budget and the candidate
+budget. Only fully observed prefixes participate after a time stop. This
+can reduce the sample count. Standalone failure replay still requires a
+complete result.
+
+Performance p95 limits accept an operation ID or METHOD /template for a
+selected safe operation. Unknown, ambiguous, duplicate and excluded keys
+are configuration errors. This keeps older ID-based configurations and
+prevents a misspelled threshold from silently passing.
+
+## D-log-26 — Reproducible local and hosted checks
+
+Challenge each redaction boundary with an independent synthetic input as
+well as scanning the combined worker and CLI outputs. Upstream masking can
+otherwise conceal the removal of a downstream check.
+
+The composite action checks an exact policy exit, defaulting to zero.
+The demo matrix uses the same mixed strategies and response contract,
+authentication and server checks on both variants. Input acceptance
+heuristics are excluded from this example policy because generated IDs
+can identify absent resources. Their engine tests and the full mixed
+bookstore vertical remain enabled. Only the defective job expects exit 1.
+The correct job also requires a breaking diff. Jobs retain report artifacts.
+Code scanning receives SARIF on trusted pushes and manual runs. Pull
+requests can verify the policy without a code scanning write token.
+Local execution verifies the commands. Hosted publication requires a
+pushed revision with Actions and code scanning available.
