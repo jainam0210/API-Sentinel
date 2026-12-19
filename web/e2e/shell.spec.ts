@@ -1,18 +1,31 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type APIRequestContext } from '@playwright/test'
 
-test('stock mock projects and keyboard navigation', async ({ page }) => {
+async function project(request: APIRequestContext, name: string) {
+  const created = await request.post('/api/v1/projects', { data: { name } })
+  expect(created.ok()).toBeTruthy()
+  return (await created.json()).id as string
+}
+
+test('live projects and keyboard navigation', async ({ page, request }) => {
+  const id = await project(request, 'Bookstore')
+  const source = JSON.stringify({ openapi: '3.1.0', info: { title: 'Books', version: '1' },
+    paths: { '/books': { get: { summary: 'List books', description: 'Read **catalog**', responses: { '200': { description: 'OK' } } } } } })
+  const imported = await request.post('/api/v1/specs/import', { data: { project_id: id, name: 'Books', source_kind: 'paste', source, label: '1' } })
+  expect(imported.ok()).toBeTruthy()
   await page.goto('/')
   await expect(page.getByRole('link', { name: 'Bookstore' })).toBeVisible()
   const explorer = page.getByRole('link', { name: 'API Explorer' })
   await explorer.focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'API Explorer', level: 1 })).toBeFocused()
-  await page.getByLabel('Project', { exact: true }).selectOption('p')
+  await page.getByLabel('Project', { exact: true }).selectOption(id)
   await expect(page.getByRole('heading', { name: 'List books' })).toBeVisible()
+  await expect(page.locator('.markdown strong')).toHaveText('catalog')
 })
 
-test('file import posts contents to the stock mock API', async ({ page }) => {
-  await page.goto('/projects')
+test('file import posts contents to the live API', async ({ page, request }) => {
+  const id = await project(request, 'Upload')
+  await page.goto('/projects?project=' + id)
   await page.getByRole('button', { name: 'Import spec' }).click()
   const dialog = page.getByRole('dialog')
   const source = 'openapi: 3.1.0\ninfo: {title: Example, version: 1.0.0}\npaths: {}\n'
@@ -22,7 +35,68 @@ test('file import posts contents to the stock mock API', async ({ page }) => {
   const posted = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/api/v1/specs/import'))
   await dialog.getByRole('button', { name: 'Import version' }).click()
   expect((await posted).postDataJSON()).toEqual({
-    name: 'Uploaded catalog', project_id: 'p', label: 'v1', source_kind: 'file', source,
+    name: 'Uploaded catalog', project_id: id, label: 'v1', source_kind: 'file', source,
   })
   await expect(dialog).toHaveCount(0)
+})
+
+test('bookstore run, inspection, export, replay and cancellation', async ({ page, request }) => {
+  test.setTimeout(120000)
+  const id = await project(request, 'Vertical proof')
+  const url = 'http://127.0.0.1:' + process.env.PLAYWRIGHT_BOOKSTORE_PORT
+  await page.goto('/projects?project=' + id)
+  await page.getByRole('button', { name: 'Import spec' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Specification name').fill('Bookstore API')
+  await dialog.getByLabel('Version label').fill('v1')
+  await dialog.getByLabel('OpenAPI file').setInputFiles('../demo/specs/v1.yaml')
+  const imported = page.waitForResponse(r => r.url().endsWith('/specs/import'))
+  await dialog.getByRole('button', { name: 'Import version' }).click()
+  const version = await (await imported).json()
+  expect(version.id).toBeTruthy()
+  await page.getByRole('button', { name: 'Add target' }).click()
+  await dialog.getByLabel('Target name').fill('Local bookstore')
+  await dialog.getByLabel('Base URL').fill(url)
+  await dialog.getByLabel('Authorized by').fill('QA')
+  await dialog.getByLabel('I confirm').check()
+  await dialog.getByRole('button', { name: 'Save target' }).click()
+  await expect(dialog).toHaveCount(0)
+  async function start(rate: string) {
+    const params = new URLSearchParams({ project: id, spec: version.spec_id, version: version.id })
+    await page.goto('/runs/new?' + params)
+    await page.getByLabel('Target', { exact: true }).selectOption({ index: 1 })
+    await page.getByLabel('Authentication type').selectOption('api_key')
+    await page.getByLabel('Key reference').fill('env:BOOK_KEY')
+    await page.getByLabel('Key name').fill('X-API-Key')
+    await page.getByLabel('Spec examples').uncheck()
+    for (const name of ['Positive', 'Negative', 'Boundary']) await page.getByLabel(name, { exact: true }).check()
+    await page.getByLabel('Examples per operation').fill('12')
+    await page.getByLabel('Total requests').fill('160')
+    await page.getByLabel('Rate limit').fill(rate)
+    await page.getByLabel('Seed').fill('42')
+    await page.getByRole('button', { name: 'Start run' }).click()
+    await page.waitForURL('**/live')
+  }
+  await start('80')
+  await expect(page.getByText('completed', { exact: true })).toBeVisible({ timeout: 60000 })
+  await page.getByRole('link', { name: 'View results' }).click()
+  await page.getByRole('link', { name: /^Group / }).first().click()
+  await page.locator('table a[href^="/failures/"]').first().click()
+  await expect(page.getByRole('heading', { name: 'Failure inspector' })).toBeVisible()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Export cURL' }).click()
+  expect(await (await download).failure()).toBeNull()
+  await page.getByRole('button', { name: 'Replay case' }).click()
+  await expect(page.getByText('Replay result', { exact: true })).toBeVisible()
+  await start('1')
+  await page.getByRole('button', { name: 'Cancel run' }).click()
+  await dialog.getByRole('button', { name: 'Cancel run' }).click()
+  await expect(page.getByText('cancelled', { exact: true })).toBeVisible({ timeout: 15000 })
+  await page.getByRole('link', { name: 'View results' }).click()
+  await page.getByRole('link', { name: 'Compare run' }).click()
+  await page.getByRole('button', { name: 'Compare runs' }).click()
+  await expect(page.getByRole('heading', { name: 'Comparison results' })).toBeVisible()
+  await page.goto('/projects?project=' + id)
+  await expect(page.getByRole('heading', { name: 'Recent failures' })).toBeVisible()
+  await expect(page.locator('a[href^="/failures/"]').first()).toBeVisible()
 })
