@@ -29,3 +29,21 @@ Run `make check` for fast tests and `make e2e` for the smoke workflows. The
 existing Playwright shell expects a Bookstore project in the selected database.
 Lane B execution tests exercise the engine boundary with a fake until Lane A
 is integrated.
+
+## Lane B audit regression tests
+
+| Acceptance | Test |
+|---|---|
+| §9.5 / F-21 capture and export boundaries | `integration/cli/test_engine_commands.py::test_full_run_canary_covers_sqlite_logs_sse_and_every_export` scans the main DB, WAL, logs, SSE, all eight run renderers, all three failure exporters, `run.corpus.json` and `regression.json`. It injects raw data again after capture to exercise the file writers. |
+| F-03 explorer and selection | `integration/server/test_live_api.py::test_project_version_target_config_and_run_history` checks method, path, schemas, inherited and overridden security, and persisted selection. |
+| F-08 conflicting evidence | `unit/analysis/test_classification_grouping.py` tests explicitly invalid 5xx input and suppresses negative acceptance on positive cases. |
+| F-11 cURL and pytest | `integration/cli/test_engine_commands.py::test_include_secrets_resolves_current_env_for_confirmed_curl_stdout_only` covers interactive and explicit confirmation, destination rejection, env rotation and absence of the literal and shell-quoted credential from files. `unit/reports/test_exports.py` executes supported pytest assertions and checks explicit skip reasons. |
+| F-12 corpus and latency | `unit/analysis/test_regression.py` exercises unusable baseline pairs, volatile value/type/presence distinctions, 19 versus 20 samples, and a large median shift with p ≥ 0.01. `integration/server/test_live_api.py::test_api_regression_options_control_replay_corpus_retention_and_latency` checks API forwarding and `integration/cli/test_engine_commands.py::test_cli_regression_options_forward_to_corpus_and_offline_latency` exercises CLI flags, environment and offline archives. |
+| F-13 pinned diff and CLI policy | `unit/diff/test_oasdiff.py` runs both commands, checks directional consequences and both source schemas, and covers breaking, warn-only and unchanged exits. Install with `scripts/install_oasdiff.sh` before `make check`. Missing or incorrect oasdiff fails the suite. |
+| F-15 / F-19 thresholds and exits | `integration/cli/test_engine_commands.py` checks persisted and in-memory performance failures, explicit overrides of invalid env values, and normal entry-point exits 0–4. Controlled timing is synthetic until the engine integration. |
+| F-18 / F-21 counts and metadata | `unit/reports/test_exports.py` covers exact/range/default precedence, per-operation and run totals in Markdown, HTML and JSON, versions and limitations in all report formats and failure exports, and CSV formula escaping. |
+
+For offline comparison, export JSON from each run into a separate directory.
+Keep `run.json` with its matching `run.corpus.json`. Run
+`api-sentinel compare baseline/run.json current/run.json` from the parent
+directory. A missing or mismatched corpus is an input error.

@@ -10,13 +10,15 @@ from typing import Any, Literal
 
 from jinja2 import Environment, PackageLoader, select_autoescape
 
+from api_sentinel.analysis.coverage import documented_status_hits
 from api_sentinel.contracts.api import Export
 from api_sentinel.contracts.results import Failure, Report
 from api_sentinel.security.redact import clean_text, redact
+from api_sentinel.store.capture import run_scope
 from api_sentinel.store.spec_data import spec_data
 
 from . import pytest_export
-from .reproduction import ReplayCase, curl, payload
+from .reproduction import ReplayCase, curl
 
 type Format = Literal["json", "md", "html", "junit", "sarif", "csv", "curl", "pytest"]
 
@@ -42,15 +44,26 @@ def canonical(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False) + "\n"
 
 
+def script_metadata(versions: dict[str, str], limitations: list[str]) -> str:
+    # JSON strings keep control characters and multiline values inside one comment.
+    return (
+        "# Engine versions " + json.dumps(redact(versions), sort_keys=True) + "\n"
+        "# Limitations " + json.dumps(redact(limitations)) + "\n"
+    )
+
+
 def failure_export(item: ReplayCase, format: Literal["curl", "pytest", "json"]) -> Export:
     if format == "curl":
         content = curl(item)
     elif format == "pytest":
         content = pytest_export.render([item])
     else:
-        data = redact(item.model_dump(mode="json", exclude={"specification"}))
+        data = redact(item.model_dump(mode="json", exclude={"specification", "expectation"}))
+        data["expectation"] = spec_data(item.expectation)
         data["specification"] = spec_data(item.specification)
         content = canonical(data)
+    if format in {"curl", "pytest"}:
+        content = script_metadata(item.engine_versions, item.limitations) + content
     return Export(format=format, content=clean_text(content), media_type=MEDIA[format])
 
 
@@ -90,13 +103,15 @@ def markdown(data: dict[str, Any]) -> str:
             f"## {coverage['label']}",
             "",
             f"Operations tested {coverage['operations_tested']}/{coverage['operations_total']}",
+            f"Documented status hits {coverage['documented_status_hits']}/{coverage['documented_status_total']}",
             "",
         ]
     )
     for op in coverage["operations"]:
         lines.append(
             f"- {markdown_text(op['operation_id'])} · Positive {op['positive']} · Negative {op['negative']}"
-            f" · Documented statuses {', '.join(map(markdown_text, op['documented_statuses']))}"
+            f" · Documented status hits {op['documented_status_hits']}/{op['documented_status_total']}"
+            f" ({', '.join(map(markdown_text, op['documented_statuses']))})"
             f" · Observed statuses {', '.join(map(str, op['observed_statuses']))}"
             f" · Parameters {markdown_text(', '.join(op['parameters_exercised']))}"
             f" · Links {markdown_text(', '.join(op['links_exercised']))}"
@@ -110,9 +125,8 @@ def markdown(data: dict[str, Any]) -> str:
             f" · p95 {op['p95_ms']:.2f} ms · p99 {p99} · errors {op['error_rate']:.1%}"
             f" · timeouts {op['timeout_rate']:.1%} · {op['requests_per_second']:.2f} req/s"
         )
-    if data["limitations"]:
-        lines.extend(["", "## Limitations", ""])
-        lines.extend(f"- {markdown_text(item)}" for item in data["limitations"])
+    lines.extend(["", "## Limitations", ""])
+    lines.extend(f"- {markdown_text(item)}" for item in data["limitations"] or ["None recorded."])
     return "\n".join(lines) + "\n"
 
 
@@ -209,6 +223,11 @@ def tables(data: dict[str, Any]) -> str:
     stream = io.StringIO(newline="")
     writer = csv.writer(stream)
     writer.writerow(("table", "operation_id", "metric", "value"))
+    versions = data["run"]["config"]["engine_versions"]
+    for name, version in sorted(versions.items() or [("engine", "None recorded.")]):
+        writer.writerow(("engine_versions", "", csv_cell(name), csv_cell(version)))
+    for limitation in data["limitations"] or ["None recorded."]:
+        writer.writerow(("limitations", "", "limitation", csv_cell(limitation)))
     for operation in data["performance"]["operations"]:
         for key, value in operation.items():
             if key != "operation_id":
@@ -221,7 +240,12 @@ def tables(data: dict[str, Any]) -> str:
                     )
                 )
     label = data["coverage"]["label"]
-    for key in ("operations_tested", "operations_total"):
+    for key in (
+        "operations_tested",
+        "operations_total",
+        "documented_status_hits",
+        "documented_status_total",
+    ):
         writer.writerow((label, "", key, data["coverage"][key]))
     for operation in data["coverage"]["operations"]:
         for key, value in operation.items():
@@ -240,9 +264,28 @@ def tables(data: dict[str, Any]) -> str:
 def report_export(
     report: Report, format: Format, *, cases: list[ReplayCase] | None = None
 ) -> Export:
+    with run_scope(report.run.config.auth):
+        return _report_export(report, format, cases)
+
+
+def _report_export(report: Report, format: Format, cases: list[ReplayCase] | None) -> Export:
     raw = report.model_dump(mode="json", by_alias=True)
+    coverage = raw["coverage"]
+    for operation in coverage["operations"]:
+        operation["documented_status_hits"] = len(
+            documented_status_hits(operation["documented_statuses"], operation["observed_statuses"])
+        )
+        operation["documented_status_total"] = len(operation["documented_statuses"])
+    for key in ("documented_status_hits", "documented_status_total"):
+        coverage[key] = sum(operation[key] for operation in coverage["operations"])
     data = redact(raw)
-    token_url = raw["run"]["config"]["auth"]["token_url"]
+    auth = raw["run"]["config"]["auth"]
+    references = auth["values"]
+    if all(clean_text(key) == key and clean_text(ref) == ref for key, ref in references.items()):
+        data["run"]["config"]["auth"]["values"] = references
+    else:
+        data["run"]["config"]["auth"] = {"kind": "none"}
+    token_url = auth["token_url"] if data["run"]["config"]["auth"]["kind"] != "none" else None
     if token_url:
         from urllib.parse import urlsplit
 
@@ -260,21 +303,19 @@ def report_export(
             }
         )
     if format in {"curl", "pytest"}:
-        scripts = []
-        available = []
-        skipped = 0
-        for item in cases or []:
-            try:
-                if format == "curl":
+        metadata = script_metadata(data["run"]["config"]["engine_versions"], data["limitations"])
+        if format == "pytest":
+            content = metadata + pytest_export.render(cases or [])
+        else:
+            scripts = []
+            skipped = 0
+            for item in cases or []:
+                try:
                     scripts.append(curl(item))
-                else:
-                    payload(item)
-                    available.append(item)
-            except ValueError:
-                skipped += 1
-        content = "".join(scripts) if format == "curl" else pytest_export.render(available)
-        if skipped:
-            content = f"# Unavailable request captures: {skipped}\n" + content
+                except ValueError:
+                    skipped += 1
+            unavailable = f"# Unavailable request captures: {skipped}\n" if skipped else ""
+            content = metadata + unavailable + "".join(scripts)
     else:
         renderers = {
             "json": canonical,

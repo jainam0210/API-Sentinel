@@ -10,7 +10,8 @@ from uuid import uuid4
 from api_sentinel.analysis import coverage, perf_stats
 from api_sentinel.contracts import config as c
 from api_sentinel.contracts import results as r
-from api_sentinel.store.capture import safe_case
+from api_sentinel.security.redact import redact
+from api_sentinel.store.capture import run_scope, safe_case
 from api_sentinel.store.repo import Repository, environment, now, serializable
 
 
@@ -57,12 +58,10 @@ def replay_cases(
     method = getattr(adapter, "replay_cases", None)
     if method is None:
         raise EngineUnavailable("The Lane A replay adapter is unavailable in this build")
-    items = list(method(config, cases, document))
-    if len(items) != len(cases):
-        raise RuntimeError("Replay adapter returned a different number of cases")
-    from api_sentinel.security.redact import credential_scope
-
-    with credential_scope(headers=config.auth.credential_names()):
+    with run_scope(config.auth):
+        items = list(method(config, cases, document))
+        if len(items) != len(cases):
+            raise ExecutionFailed("Replay adapter returned a different number of cases")
         return [safe_case(item) for item in items]
 
 
@@ -86,9 +85,7 @@ class Sink:
             raise ValueError("Case belongs to a different run")
         if self.repository:
             return self.repository.save_case(case)
-        from api_sentinel.security.redact import credential_scope
-
-        with credential_scope(headers=self.config.auth.credential_names()):
+        with run_scope(self.config.auth):
             result = safe_case(case)
         self.cases.append(result)
         return result
@@ -98,16 +95,15 @@ class Sink:
             raise ValueError("Failure belongs to a different run")
         if self.repository:
             return self.repository.save_failure(failure)
-        from api_sentinel.security.redact import redact
-
-        result = r.Failure.model_validate(
-            redact(
-                {
-                    **failure.model_dump(),
-                    "group_id": f"{self.config.project_id}:{failure.fingerprint}",
-                }
+        with run_scope(self.config.auth):
+            result = r.Failure.model_validate(
+                redact(
+                    {
+                        **failure.model_dump(),
+                        "group_id": f"{self.config.project_id}:{failure.fingerprint}",
+                    }
+                )
             )
-        )
         self.failures.append(result)
         return result
 
@@ -127,7 +123,8 @@ class Sink:
         if self.repository:
             self.repository.record_link(self.run_id, operation_id, label)
         else:
-            self.link_hits.add((operation_id, label))
+            with run_scope(self.config.auth):
+                self.link_hits.add((redact(operation_id), redact(label)))
 
 
 def run_in_process(
@@ -160,6 +157,8 @@ def run_in_process(
         repo.finish_run(sink.run_id, "completed")
         return repo.report(sink.run_id), repo.cases(sink.run_id)
     finished = now()
+    for failure in perf_stats.threshold_failures(sink.run_id, sink.config, sink.cases):
+        sink.failure(failure)
     groups: dict[str, r.FailureGroup] = {}
     for failure in sink.failures:
         if failure.group_id not in groups:

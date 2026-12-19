@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 
-from api_sentinel.analysis.regression import compare, corpus
+from api_sentinel.analysis.regression import compare, corpus, options
 from api_sentinel.cli.execution import Engine, engine_adapter, replay_cases
 from api_sentinel.contracts import results as r
 from api_sentinel.reports.reproduction import ReplayCase, build
@@ -68,6 +68,7 @@ class Services:
             selected = corpus(
                 baseline,
                 runs[0].config.seed,
+                corpus_per_op=options(runs[0].config).corpus_per_op,
                 include_sequences=True,
                 failing_ids=(
                     case_id
@@ -120,5 +121,6 @@ class Services:
                 current,
                 baseline_replays=replays,
                 ignore_volatile=runs[0].config.checks.ignore_volatile,
+                relative_threshold=options(runs[1].config).relative_latency_threshold,
             )
         )

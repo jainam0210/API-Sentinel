@@ -16,10 +16,10 @@ from api_sentinel.analysis import coverage, perf_stats, regression
 from api_sentinel.contracts import api as a
 from api_sentinel.contracts import config as c
 from api_sentinel.contracts import results as r
-from api_sentinel.security.redact import credential_scope, redact
+from api_sentinel.security.redact import redact
 
 from . import models as m
-from .capture import safe_case
+from .capture import run_scope, safe_case
 from .database import database, migrate
 
 ACTIVE = ("queued", "running")
@@ -343,7 +343,12 @@ class Repository:
             return run_summary(db, require(db, m.Run, identifier))
 
     def create_run(self, config: c.RunConfig, *, identifier: str | None = None) -> r.RunSummary:
-        with self.session(write=True) as db:
+        try:
+            regression.options(config)
+            perf_stats.thresholds(config)
+        except ValueError:
+            raise Conflict("Invalid regression or performance options") from None
+        with run_scope(config.auth), self.session(write=True) as db:
             version = check_version(db, config)
             target = m.Target(
                 id=uuid4().hex, archived=True, **target_fields(config.project_id, config.target)
@@ -420,7 +425,7 @@ class Repository:
             if row.status not in ACTIVE:
                 raise Conflict("Run is already finished")
             config = c.RunConfig.model_validate(row.config_json)
-            with credential_scope(headers=config.auth.credential_names()):
+            with run_scope(config.auth):
                 return add_event(db, run_id, event_type, payload)
 
     def mark_running(self, run_id: str) -> r.RunSummary:
@@ -461,9 +466,11 @@ class Repository:
     def record_link(self, run_id: str, operation_id: str, label: str) -> None:
         with self.session(write=True) as db:
             row = require(db, m.Run, run_id)
-            hits = {tuple(hit) for hit in row.stats_json.get("link_hits", [])}
-            hits.add((operation_id, label))
-            row.stats_json = {**row.stats_json, "link_hits": sorted(hits)}
+            with run_scope(c.RunConfig.model_validate(row.config_json).auth):
+                hits = {tuple(hit) for hit in row.stats_json.get("link_hits", [])}
+                hits.add((redact(operation_id), redact(label)))
+                row.stats_json = {**row.stats_json, "link_hits": sorted(hits)}
+                db.flush()
 
     def cases(self, run_id: str) -> list[r.CaseRecord]:
         with self.session() as db:
@@ -476,40 +483,43 @@ class Repository:
             if row.status not in ACTIVE:
                 raise Conflict("Run is already finished")
             config = c.RunConfig.model_validate(row.config_json)
-            with credential_scope(headers=config.auth.credential_names()):
+            with run_scope(config.auth):
                 safe = safe_case(case)
-            existing = db.get(m.CaseRecord, safe.id)
-            if existing is not None:
-                if case_record(existing) != safe:
-                    raise Conflict("Case ID is already in use")
+                existing = db.get(m.CaseRecord, safe.id)
+                if existing is not None:
+                    if case_record(existing) != safe:
+                        raise Conflict("Case ID is already in use")
+                    return safe
+                db.add(
+                    m.CaseRecord(
+                        id=safe.id,
+                        run_id=safe.run_id,
+                        operation_id=safe.operation_id,
+                        phase=safe.phase,
+                        kind=safe.kind,
+                        request_json=safe.request.model_dump(mode="json"),
+                        response_json=safe.response.model_dump(mode="json")
+                        if safe.response
+                        else None,
+                        elapsed_ms=safe.elapsed_ms,
+                        checks_json=[item.model_dump(mode="json") for item in safe.checks],
+                        sequence_id=safe.sequence_id,
+                        step_index=safe.step_index,
+                        in_corpus=False,
+                    )
+                )
+                sample = perf_stats.sample(safe)
+                db.add(
+                    m.PerfSample(
+                        run_id=safe.run_id,
+                        operation_id=sample.operation_id,
+                        elapsed_ms=sample.elapsed_ms,
+                        ok=sample.ok,
+                        timeout=sample.timeout,
+                    )
+                )
+                db.flush()
                 return safe
-            db.add(
-                m.CaseRecord(
-                    id=safe.id,
-                    run_id=safe.run_id,
-                    operation_id=safe.operation_id,
-                    phase=safe.phase,
-                    kind=safe.kind,
-                    request_json=safe.request.model_dump(mode="json"),
-                    response_json=safe.response.model_dump(mode="json") if safe.response else None,
-                    elapsed_ms=safe.elapsed_ms,
-                    checks_json=[item.model_dump(mode="json") for item in safe.checks],
-                    sequence_id=safe.sequence_id,
-                    step_index=safe.step_index,
-                    in_corpus=False,
-                )
-            )
-            sample = perf_stats.sample(safe)
-            db.add(
-                m.PerfSample(
-                    run_id=safe.run_id,
-                    operation_id=sample.operation_id,
-                    elapsed_ms=sample.elapsed_ms,
-                    ok=sample.ok,
-                    timeout=sample.timeout,
-                )
-            )
-            return safe
 
     def failures(
         self, *, project_id: str | None = None, run_id: str | None = None
@@ -547,20 +557,21 @@ class Repository:
             row = require(db, m.Run, failure.run_id)
             if row.status not in ACTIVE:
                 raise Conflict("Run is already finished")
-            for case_id in filter(None, (failure.original_case_id, failure.minimized_case_id)):
-                case = require(db, m.CaseRecord, case_id)
-                if case.run_id != row.id or case.operation_id != failure.operation_id:
-                    raise Conflict("Failure case does not belong to the run and operation")
-            if existing := db.get(m.Failure, failure.id):
-                persisted = r.Failure.model_validate(existing, from_attributes=True)
-                if persisted.model_dump(exclude={"group_id"}) != redact(
-                    failure.model_dump(exclude={"group_id"})
-                ):
-                    raise Conflict("Failure ID is already in use")
-                return persisted
-            from .groups import save_grouped
+            with run_scope(c.RunConfig.model_validate(row.config_json).auth):
+                for case_id in filter(None, (failure.original_case_id, failure.minimized_case_id)):
+                    case = require(db, m.CaseRecord, case_id)
+                    if case.run_id != row.id or case.operation_id != failure.operation_id:
+                        raise Conflict("Failure case does not belong to the run and operation")
+                if existing := db.get(m.Failure, failure.id):
+                    persisted = r.Failure.model_validate(existing, from_attributes=True)
+                    if persisted.model_dump(exclude={"group_id"}) != redact(
+                        failure.model_dump(exclude={"group_id"})
+                    ):
+                        raise Conflict("Failure ID is already in use")
+                    return persisted
+                from .groups import save_grouped
 
-            return save_grouped(db, row, failure)
+                return save_grouped(db, row, failure)
 
     def groups(self, project_id: str | None) -> list[r.FailureGroup]:
         with self.session() as db:
@@ -638,20 +649,27 @@ class Repository:
 
     def save_comparison(self, report: r.RegressionReport) -> r.RegressionReport:
         with self.session(write=True) as db:
-            for identifier in (report.run_a, report.run_b):
-                if require(db, m.Run, identifier).project_id != report.project_id:
-                    raise Missing("Run does not belong to this project")
-            db.add(
-                m.Comparison(
-                    id=report.id,
-                    project_id=report.project_id,
-                    run_a=report.run_a,
-                    run_b=report.run_b,
-                    kind=report.kind,
-                    created_at=now(),
-                    result_json=report.model_dump(mode="json"),
+            old, new = [
+                require(db, m.Run, identifier) for identifier in (report.run_a, report.run_b)
+            ]
+            if old.project_id != report.project_id or new.project_id != report.project_id:
+                raise Missing("Run does not belong to this project")
+            with (
+                run_scope(c.RunConfig.model_validate(old.config_json).auth),
+                run_scope(c.RunConfig.model_validate(new.config_json).auth),
+            ):
+                db.add(
+                    m.Comparison(
+                        id=report.id,
+                        project_id=report.project_id,
+                        run_a=report.run_a,
+                        run_b=report.run_b,
+                        kind=report.kind,
+                        created_at=now(),
+                        result_json=redact(report.model_dump(mode="json")),
+                    )
                 )
-            )
+                db.flush()
         return self.comparison(report.id)
 
     def diffs(self, project_id: str | None) -> list[r.SpecDiffReport]:
@@ -687,13 +705,19 @@ class Repository:
 
     def record_exports(self, run_id: str, files: dict[str, str]) -> None:
         with self.session(write=True) as db:
-            require(db, m.Run, run_id)
-            db.add_all(
-                m.Report(
-                    id=uuid4().hex, run_id=run_id, format=fmt, path=redact(path), created_at=now()
+            row = require(db, m.Run, run_id)
+            with run_scope(c.RunConfig.model_validate(row.config_json).auth):
+                db.add_all(
+                    m.Report(
+                        id=uuid4().hex,
+                        run_id=run_id,
+                        format=fmt,
+                        path=redact(path),
+                        created_at=now(),
+                    )
+                    for fmt, path in files.items()
                 )
-                for fmt, path in files.items()
-            )
+                db.flush()
 
     def settings(self, body: a.Settings | None = None) -> a.Settings:
         with self.session(write=body is not None) as db:
@@ -919,17 +943,32 @@ def run_performance(
 
 
 def finish(db: Session, row: m.Run, status: str, reason: str | None) -> None:
-    row.status = status
-    row.finished_at = now()
-    snapshot(db, row)
-    add_event(
-        db, row.id, TERMINAL[status], {"status": status, **({"reason": reason} if reason else {})}
-    )
+    config = c.RunConfig.model_validate(row.config_json)
+    with run_scope(config.auth):
+        row.status = status
+        row.finished_at = now()
+        cases = run_cases(db, row.id)
+        if status == "completed":
+            from .groups import save_grouped
+
+            for failure in perf_stats.threshold_failures(row.id, config, cases):
+                result = save_grouped(db, row, failure)
+                add_event(db, row.id, "failure", result.model_dump(mode="json"))
+        snapshot(db, row, cases)
+        add_event(
+            db,
+            row.id,
+            TERMINAL[status],
+            {"status": status, **({"reason": reason} if reason else {})},
+        )
+        db.flush()
 
 
-def snapshot(db: Session, row: m.Run) -> None:
+def snapshot(db: Session, row: m.Run, cases: list[r.CaseRecord] | None = None) -> None:
+    config = c.RunConfig.model_validate(row.config_json)
+    if cases is None:
+        cases = run_cases(db, row.id)
     summary = run_summary(db, row)
-    cases = run_cases(db, row.id)
     report = run_coverage(db, row, cases)
     perf = run_performance(db, row, cases)
     row.stats_json = {
@@ -951,7 +990,15 @@ def snapshot(db: Session, row: m.Run) -> None:
         references.add(original)
         if minimal is not None:
             references.add(minimal)
-    selected = {case.id for case in regression.corpus(cases, row.seed, failing_ids=references)}
+    selected = {
+        case.id
+        for case in regression.corpus(
+            cases,
+            row.seed,
+            failing_ids=references,
+            corpus_per_op=regression.options(config).corpus_per_op,
+        )
+    }
     sequences = {
         case.sequence_id for case in cases if case.id in selected and case.sequence_id is not None
     }

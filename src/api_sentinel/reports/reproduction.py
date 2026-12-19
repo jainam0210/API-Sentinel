@@ -3,6 +3,7 @@
 import json
 import re
 import shlex
+from base64 import b64encode
 from typing import Any
 from urllib.parse import quote, unquote, urlencode
 
@@ -10,8 +11,8 @@ from pydantic import BaseModel, Field
 
 from api_sentinel.contracts.config import AuthConfig
 from api_sentinel.contracts.results import CaseRecord, Data, Failure
-from api_sentinel.security.redact import MASK, clean_text, credential_scope, redact, sensitive
-from api_sentinel.store.capture import safe_case
+from api_sentinel.security.redact import MASK, clean_text, redact, sensitive
+from api_sentinel.store.capture import env_credentials, run_scope, safe_case
 from api_sentinel.store.spec_data import spec_data
 
 
@@ -24,6 +25,8 @@ class ReplayCase(BaseModel):
     minimized_size: dict[str, int] | None = None
     expectation: Data = Field(default_factory=dict)
     specification: Data | None = None
+    engine_versions: dict[str, str] = Field(default_factory=dict)
+    limitations: list[str] = Field(default_factory=list)
 
 
 def body_metrics(value: Any) -> dict[str, int]:
@@ -54,7 +57,7 @@ def build(
     auth: AuthConfig,
     expectation: Data | None = None,
 ) -> ReplayCase:
-    with credential_scope(headers=auth.credential_names()):
+    with run_scope(auth):
         safe_original = safe_case(original)
         safe_minimized = safe_case(minimized) if minimized else None
         case = safe_minimized or safe_original
@@ -73,7 +76,8 @@ def build(
                     headers[name] = MASK
         if failure.check_name != "ignored_auth" and auth.kind == "api_key" and auth.name:
             if auth.location == "header":
-                headers[auth.name] = MASK
+                if not any(key.casefold() == auth.name.casefold() for key in headers):
+                    headers[auth.name] = MASK
             elif auth.location == "cookie":
                 cookies[auth.name] = MASK
             else:
@@ -131,7 +135,8 @@ def key_value_pairs(data: dict[str, Any]) -> list[tuple[str, str]]:
 
 
 def payload(item: ReplayCase) -> dict[str, Any]:
-    request = item.case.request
+    case = safe_case(item.case)
+    request = case.request
     if request.body_truncated:
         raise ValueError("The captured request body was truncated")
     if not _HTTP_TOKEN.fullmatch(request.method):
@@ -160,16 +165,16 @@ def payload(item: ReplayCase) -> dict[str, Any]:
         body = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
     return {
         "method": request.method,
-        "base_url": item.base_url,
-        "path": request_path(item.case),
+        "base_url": clean_text(item.base_url),
+        "path": request_path(case),
         "headers": headers,
         "authorization_scheme": item.authorization_scheme,
         "body": body,
         "query": key_value_pairs(request.query),
         "cookies": key_value_pairs(request.cookies),
         "check": item.failure.check_name,
-        "expectation": item.expectation,
-        "id": item.failure.id,
+        "expectation": spec_data(item.expectation),
+        "id": clean_text(item.failure.id),
     }
 
 
@@ -180,11 +185,42 @@ def credential_variable(name: str) -> str:
 
 
 def curl(item: ReplayCase) -> str:
+    return _curl(item, {})
+
+
+def confirmed_curl(items: list[ReplayCase], auth: AuthConfig) -> str:
+    """Resolve only configured HTTP credentials for the CLI stdout path."""
+    resolved = env_credentials(auth)
+    if len(resolved) != len(auth.values) or not resolved or auth.kind == "oauth2_cc":
+        raise ValueError("This export requires configured environment-backed HTTP credentials")
+    credentials = {}
+    if auth.kind == "headers":
+        credentials = {("header", name.casefold()): value for name, value in resolved.items()}
+    elif auth.kind == "api_key" and auth.location and auth.name and len(resolved) == 1:
+        name = auth.name.casefold() if auth.location == "header" else auth.name
+        credentials[auth.location, name] = next(iter(resolved.values()))
+    elif auth.kind == "bearer" and "token" in resolved:
+        credentials["header", "authorization"] = "Bearer " + resolved["token"]
+    elif auth.kind == "basic" and {"username", "password"} <= resolved.keys():
+        pair = f"{resolved['username']}:{resolved['password']}"
+        credentials["header", "authorization"] = "Basic " + b64encode(pair.encode()).decode()
+    else:
+        raise ValueError("Missing credential for the configured HTTP authentication scheme")
+    if any(any(char in value for char in "\r\n\0") for value in credentials.values()):
+        raise ValueError("Credential contains unsupported control characters")
+    with run_scope(auth):
+        return "".join(_curl(item, credentials) for item in items)
+
+
+def _curl(item: ReplayCase, credentials: dict[tuple[str, str], str]) -> str:
     request = payload(item)
     parts = ["curl", "--disable", "--globoff", "--request", shlex.quote(request["method"])]
     for name, value in request["headers"].items():
         argument = shlex.quote(f"{name}: {value}")
-        if value == MASK:
+        resolved = credentials.get(("header", name.casefold()))
+        if value == MASK and resolved is not None and item.failure.check_name != "ignored_auth":
+            argument = shlex.quote(f"{name}: {resolved}")
+        elif value == MASK:
             scheme = (
                 (request["authorization_scheme"] or "Bearer") + " "
                 if name.casefold() == "authorization"
@@ -195,12 +231,18 @@ def curl(item: ReplayCase) -> str:
         parts.extend(("--header", argument))
     for name, value in request["cookies"]:
         argument = shlex.quote(f"{name}={value}")
-        if value == MASK:
+        resolved = credentials.get(("cookie", name))
+        if value == MASK and resolved is not None and item.failure.check_name != "ignored_auth":
+            argument = shlex.quote(f"{name}={resolved}")
+        elif value == MASK:
             variable = credential_variable(name)
             argument = f'{shlex.quote(f"{name}=")}"${{{variable}:?Set {variable}}}"'
         parts.extend(("--cookie", argument))
     for name, value in request["query"]:
-        if value == MASK:
+        resolved = credentials.get(("query", name))
+        if value == MASK and resolved is not None and item.failure.check_name != "ignored_auth":
+            parts.extend(("--url-query", shlex.quote("+" + urlencode([(name, resolved)]))))
+        elif value == MASK:
             variable = credential_variable(name)
             parts.extend(
                 ("--url-query", f'{shlex.quote(f"{name}=")}"${{{variable}:?Set {variable}}}"')

@@ -149,3 +149,112 @@ launches `python -m api_sentinel.worker <run_id>` and reads its event table.
 The replay and URL import boundaries use the Lane A loader/engine once
 integrated. Tests inject a loader, engine and processes, which verify Lane B
 behaviour while keeping transport, HTTP generation and policy in Lane A.
+
+## D-log-10 — Run credential scope at output boundaries
+
+Resolve configured environment references for the lifetime of capture, persistence
+and rendering. The shared redactor also receives custom credential names. Worker
+and replay adapters supply resolved session values and refreshed OAuth access
+tokens through the active credential scope. A file renderer receives only
+redacted data. JSON sidecars get their own structured redaction pass before
+serialization. Using a bind processor alone would still leave stdout, SSE
+payload construction and file serialization exposed. The application stores
+validated references in authentication settings so a later export can resolve
+the current environment value.
+
+Lane A owns the shared redactor change that masks a resolved value when the
+value itself resembles a reference. The redactor must distinguish validated
+authentication configuration from captured data.
+
+## D-log-11 — Regression settings and replay evidence
+
+Use `[regression]` in CLI TOML, `API_SENTINEL_CORPUS_PER_OP` and
+`API_SENTINEL_RELATIVE_LATENCY_THRESHOLD` in the environment, and
+`--corpus-per-op` and `--relative-latency-threshold` on `test`. The API
+accepts both settings under `strategies.positive.options.regression` in a
+run configuration. The default is 25 passing captures per operation and a
+0.25 relative median increase. The baseline's corpus cap applies to retention
+and replay sampling. The current run's latency setting applies to the comparison.
+This placement reuses the frozen extensible run options. Dedicated fields would
+improve schema discovery and require a shared contract and client change.
+
+A comparison reports changes to type and presence at every path. A scalar
+value can also change behaviour at a stable path. Configured, detected and
+heuristic volatile paths suppress scalar value changes. Two usable baseline
+observations are required for detection. Missing and truncated responses,
+failed checks, negative inputs and environment errors provide no evidence for
+volatility. Identifier values may vary while their type remains part of the
+response contract. Latency requires at least 20 usable observations per side,
+the configured effect size and a two-sided p-value below 0.01.
+
+The offline workflow uses `api-sentinel compare baseline/run.json current/run.json`
+with a `run.corpus.json` next to each report. `test --baseline baseline/run.json`
+compares the saved baseline corpus with the full current run. Two archived
+corpora can have different sample counts from this comparison and yield a
+different p-value.
+
+## D-log-12 — Diff explanations and verification
+
+Keep compatibility severity from pinned oasdiff. Use both `breaking` and
+`changelog` in CI and local verification. Source locations for requiredness
+changes are lifted to the containing object schema, so both revisions show
+the field and the required list. Returning the source node directly would
+show a string entry or an empty fragment. Client consequences depend on the
+request or response direction and the reported severity. CI installs the
+verified binary before `make check`. The mandatory binary tests fail when
+the binary is unavailable.
+
+## D-log-13 — Controlled performance failures
+
+Use `[strategies.performance.options.p95_ms]` in CLI TOML and the same
+`p95_ms` operation map in API run configuration. Completed runs compare p95
+against each configured limit using the cases captured during the performance
+phase. A violation creates one `performance_regression` observation per
+operation and references the slowest sampled case. The aggregate is computed
+once at finalization and uses the same failure, grouping and export pipeline
+as other observations. Evaluating each individual request would measure
+maximum latency instead of p95. Interrupted measurements retain samples.
+Explicit `perf` limit flags take precedence over environment and TOML before
+run-policy validation.
+
+## D-log-14 — Confirmed cURL and generated pytest
+
+`api-sentinel report RUN_ID --format curl --include-secrets` and
+`api-sentinel test SPEC --format curl --include-secrets` require an
+interactive confirmation or `--yes-include-secrets`. The command reads
+environment-backed bearer, Basic, API-key and custom-header credentials at
+export time. It sends the resolved command to stdout. The opt-in is
+incompatible with a report directory and unavailable for session references and
+OAuth client credentials. Those credentials cannot supply a replayable HTTP
+authorization value through this export. Reports and API exports keep
+placeholders. Supporting a file destination for the opt-in would persist the
+value outside the credential boundary.
+
+Generated pytest emits a specific skip reason for unavailable requests and
+checks that need the engine or unsupported deserialization. Standalone code
+asserts the checks it can reproduce. Explicit skips expose the limits in
+pytest results without embedding the engine.
+
+## D-log-15 — Classification evidence and coverage exports
+
+A 5xx with explicit invalid-input evidence remains an unexpected server error
+and its explanation labels the input invalid. An invalid request can expose an
+error in the server's rejection path. A negative-data rejection check only
+produces an acceptance finding when invalid-input evidence and a 2xx agree.
+Positive cases, explicitly valid input and non-2xx responses cannot produce that
+finding. Temporary Retry-After outcomes retain their environment classification
+for applicable checks.
+
+Status coverage counts documented response slots. Each observed status matches
+the exact code first, then its class range, then `default`. Repeated responses
+hit a slot once per operation. Markdown, HTML and rendered JSON include the
+per-operation and run totals. JSON adds the counts to the coverage object.
+The CLI archive reader accepts previous reports and the enriched JSON. The
+frozen typed REST model continues to provide the documented and observed
+statuses used to derive those counts.
+
+CSV keeps its existing four columns and adds `engine_versions` and
+`limitations` rows. Using regular rows preserves one parseable table and applies
+the same spreadsheet formula escaping. Separate sidecars or comment records
+would require special handling by CSV readers. Runnable exports carry versions
+and limitations in comments so the script is self-contained.

@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from api_sentinel.analysis.perf_stats import thresholds
+from api_sentinel.analysis.regression import options as regression_options
 from api_sentinel.contracts.config import RunConfig
 from api_sentinel.store.repo import now
 
@@ -62,6 +64,9 @@ def config_for(
     auth: str | None = None,
     authorized: bool | None = None,
     unsafe: bool | None = None,
+    corpus_per_op: int | None = None,
+    relative_latency_threshold: float | None = None,
+    limit_flags: dict[str, int] | None = None,
 ) -> RunConfig:
     target = dict(settings.get("target", {}))
     url = choose(base_url, "base_url", target.get("base_url", settings.get("base_url")))
@@ -96,7 +101,7 @@ def config_for(
         "max_response_bytes",
         "max_stateful_steps",
     ):
-        if (value := os.getenv("API_SENTINEL_" + name.upper())) is not None:
+        if (value := choose((limit_flags or {}).get(name), name, limits.get(name))) is not None:
             limits[name] = value
 
     phase_flags = choose(strategies, "strategies", settings.get("strategies"))
@@ -142,4 +147,23 @@ def config_for(
     }
     if (chosen_seed := choose(seed, "seed", settings.get("seed"))) is not None:
         data["seed"] = chosen_seed
-    return RunConfig.model_validate(data)
+    regression = settings.get("regression", {})
+    if not isinstance(regression, dict):
+        raise TypeError("Expected a regression settings table")
+    run = RunConfig.model_validate(data)
+    stored = run.strategies.positive.options
+    configured = stored.get("regression", {})
+    if not isinstance(configured, dict):
+        raise TypeError("Expected regression options")
+    configured = {**configured, **regression}
+    for key, flag in (
+        ("corpus_per_op", corpus_per_op),
+        ("relative_latency_threshold", relative_latency_threshold),
+    ):
+        if (chosen := choose(flag, key, configured.get(key))) is not None:
+            configured[key] = chosen
+    if configured:
+        stored["regression"] = configured
+        stored["regression"] = regression_options(run).model_dump(mode="json", exclude_unset=True)
+    thresholds(run)
+    return RunConfig.model_validate(run)

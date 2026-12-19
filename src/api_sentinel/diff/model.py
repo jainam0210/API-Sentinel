@@ -92,9 +92,9 @@ def normalize(raw: dict[str, Any], old: Source, new: Source) -> SpecChange:
         operation_id=operation_id,
         severity=severity,
         direction=flow,
-        explanation=redact(explain(raw["text"], flow, severity)),
-        old=old.fragment(old_pointer or new_pointer or fallback),
-        new=new.fragment(new_pointer or old_pointer or fallback),
+        explanation=redact(explain(change_id, raw["text"], flow, severity)),
+        old=old.fragment(old_pointer if old_pointer is not None else new_pointer or fallback),
+        new=new.fragment(new_pointer if new_pointer is not None else old_pointer or fallback),
     )
 
 
@@ -102,6 +102,11 @@ def change_pointer(pointer: Pointer | None, change_id: str) -> Pointer | None:
     if pointer and "parameter" in change_id.split("-") and "parameters" in pointer:
         position = pointer.index("parameters") + 2
         return pointer[:position]
+    if pointer and change_id.endswith(("property-became-required", "property-became-optional")):
+        if pointer[-1] == "required":
+            return pointer[:-1]
+        if len(pointer) >= 2 and isinstance(pointer[-1], int) and pointer[-2] == "required":
+            return pointer[:-2]
     return pointer
 
 

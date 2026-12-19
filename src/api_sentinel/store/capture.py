@@ -1,13 +1,41 @@
 """Redact and bound case payloads before persistent capture or export."""
 
 import json
+import os
+from base64 import b64encode
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 from urllib.parse import parse_qsl, urlencode
 
+from api_sentinel.contracts.config import AuthConfig
 from api_sentinel.contracts.results import CaseRecord
-from api_sentinel.security.redact import MASK, redact, sensitive
+from api_sentinel.security.redact import MASK, credential_scope, redact, sensitive
 
 BODY_BYTES = 64 * 1024
+
+
+def env_credentials(auth: AuthConfig) -> dict[str, str]:
+    if auth.kind == "none":
+        return {}
+    return {
+        name: value
+        for name, ref in auth.values.items()
+        if ref.startswith("env:") and (value := os.getenv(ref[4:]))
+    }
+
+
+@contextmanager
+def run_scope(auth: AuthConfig) -> Iterator[None]:
+    resolved = env_credentials(auth)
+    values = list(resolved.values())
+    if auth.kind == "basic" and {"username", "password"} <= resolved.keys():
+        pair = f"{resolved['username']}:{resolved['password']}"
+        values.append(b64encode(pair.encode()).decode())
+    # Worker and replay integrations may supply session values and refreshed OAuth tokens
+    # in an outer credential_scope. The shared redactor combines both scopes.
+    with credential_scope(values=values, headers=auth.credential_names()):
+        yield
 
 
 def bounded_payload(payload: dict[str, Any]) -> dict[str, Any]:

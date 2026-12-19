@@ -1,3 +1,7 @@
+from statistics import median
+
+import pytest
+
 from api_sentinel.analysis.regression import compare, corpus, mann_whitney, volatile_paths
 from api_sentinel.contracts.results import CheckResult, Comparison
 
@@ -67,19 +71,29 @@ def test_comparison_outputs_and_latency_injection():
     assert abs(mann_whitney(list(range(20)), list(range(5, 25))) - 0.022) < 0.01
 
 
-def test_volatile_detection_uses_two_baseline_replays_and_labels_provenance():
-    first = case(0, body={"timestamp": "old", "id": 1, "listed": [{"value": 1}], "stable": "a"})
-    second = case(
-        0, body={"timestamp": "new", "id": "new-id", "listed": [{"value": 2}], "stable": "a"}
+def test_volatile_values_are_ignored_but_type_and_presence_changes_are_reported():
+    first = case(
+        0, body={"timestamp": "old", "nonce": 1, "id": 1, "listed": [{"value": 1}], "stable": "a"}
     )
-    present = case(
-        0, body={"timestamp": None, "id": {"now": 2}, "listed": [{"value": "three"}], "stable": "x"}
+    second = case(
+        0, body={"timestamp": "new", "nonce": 2, "id": 2, "listed": [{"value": 2}], "stable": "a"}
     )
     configured = ["$.listed[*].value"]
     paths = volatile_paths(first, second, configured)
-    assert paths["/timestamp"] == "heuristic"
-    assert paths["/id"] == "detected"
+    assert paths["/timestamp"] == paths["/id"] == "heuristic"
+    assert paths["/nonce"] == "detected"
     assert paths["/listed/*/value"] == "configured"
+    value_only = compare(
+        request("replay"),
+        [first],
+        [second],
+        ignore_volatile=configured,
+        baseline_replays={first.id: (first, second)},
+    )
+    assert not value_only.behaviour_changed
+    present = case(
+        0, body={"timestamp": None, "id": "new", "listed": [{"value": "three"}], "stable": "b"}
+    )
     result = compare(
         request("replay"),
         [first],
@@ -87,9 +101,64 @@ def test_volatile_detection_uses_two_baseline_replays_and_labels_provenance():
         ignore_volatile=configured,
         baseline_replays={first.id: (first, second)},
     )
-    assert not result.behaviour_changed
-    changed = compare(request(), [first], [present], ignore_volatile=configured)
-    assert "/body/id" in changed.behaviour_changed[0].fields
+    assert result.behaviour_changed[0].fields == {
+        "/body/id": {"old": "integer", "new": "string"},
+        "/body/listed/0/value": {"old": "integer", "new": "string"},
+        "/body/nonce": {"removed": "integer"},
+        "/body/stable": {"old": "a", "new": "b"},
+        "/body/timestamp": {"old": "string", "new": "null"},
+    }
+
+
+@pytest.mark.parametrize("invalid", ["missing", "failed", "environment", "negative"])
+def test_invalid_baseline_observation_does_not_supply_volatile_evidence(invalid):
+    first = case(0, body={"stable": 1, "other": "initial"})
+    second = case(0, body={"stable": 2, "other": "bad observation"})
+    if invalid == "missing":
+        second.response = None
+    elif invalid == "failed":
+        second.checks[0].result = "fail"
+    elif invalid == "environment":
+        second.response.status = 429
+        second.response.headers["Retry-After"] = "5"
+    else:
+        second.kind = "negative"
+    assert volatile_paths(first, second) == {}
+    result = compare(
+        request("replay"),
+        [first],
+        [case(0, body={"stable": "changed", "other": "now"})],
+        baseline_replays={first.id: (first, second)},
+    )
+    assert result.behaviour_changed[0].fields == {
+        "/body/stable": {"old": "integer", "new": "string"},
+        "/body/other": {"old": "initial", "new": "now"},
+    }
+
+
+def test_latency_requires_at_least_twenty_samples_per_side():
+    baseline = [case(i, time=10) for i in range(20)]
+    current = [case(i, time=310) for i in range(20)]
+    for old, new in ((baseline[:-1], current), (baseline, current[:-1])):
+        result = compare(request(), old, new)
+        assert result.insufficient_samples == ["catalog"]
+        assert not result.latency_changed
+    result = compare(request(), baseline, current)
+    assert not result.insufficient_samples
+    assert result.latency_changed[0].fields["new_median_ms"] == 310
+
+
+def test_latency_effect_without_significance_is_not_reported():
+    old, new = list(range(1, 21)), list(range(6, 26))
+    assert median(new) > median(old) * 1.25
+    assert 0.01 <= mann_whitney(old, new) < 0.05
+    result = compare(
+        request(),
+        [case(i, time=t) for i, t in enumerate(old)],
+        [case(i, time=t) for i, t in enumerate(new)],
+    )
+    assert not result.insufficient_samples
+    assert not result.latency_changed
 
 
 def test_corpus_retains_sequence_steps_when_requested():

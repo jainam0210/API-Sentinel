@@ -189,11 +189,16 @@ def replay(failure_id: str, services: UseCases) -> r.CaseRecord:
 def failure_export(
     failure_id: str, format: Literal["curl", "pytest", "json"], repo: Repo, services: UseCases
 ) -> a.Export:
-    item = services.example(
-        repo.failure(failure_id), include_specification=format in {"json", "pytest"}
-    )
+    from api_sentinel.store.capture import run_scope
+
+    failure = repo.failure(failure_id)
     try:
-        return render.failure_export(item, format)
+        report = repo.report(failure.run_id)
+        with run_scope(report.run.config.auth):
+            item = services.example(failure, include_specification=format in {"json", "pytest"})
+            item.engine_versions = report.run.config.engine_versions
+            item.limitations = report.limitations
+            return render.failure_export(item, format)
     except ValueError as exc:
         raise Conflict(str(exc)) from None
 

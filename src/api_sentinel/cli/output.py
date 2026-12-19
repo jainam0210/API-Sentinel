@@ -6,7 +6,7 @@ from typing import Any, cast
 
 from pydantic import BaseModel
 
-from api_sentinel.analysis.regression import compare, corpus
+from api_sentinel.analysis.regression import compare, corpus, options
 from api_sentinel.contracts.results import CaseRecord, Comparison, RegressionReport, Report
 from api_sentinel.reports.render import (
     EXTENSIONS,
@@ -17,11 +17,19 @@ from api_sentinel.reports.render import (
     report_export,
 )
 from api_sentinel.reports.reproduction import ReplayCase
+from api_sentinel.security.redact import redact
+from api_sentinel.store.capture import run_scope
+
+_STATUS_TOTALS = ("documented_status_hits", "documented_status_total")
 
 
 class Archive(BaseModel):
     run_id: str
     cases: list[CaseRecord]
+
+
+def artifact_json(data: Any) -> str:
+    return canonical(redact(data))
 
 
 def formats(value: list[str]) -> list[Format]:
@@ -37,28 +45,40 @@ def policy_tokens(tokens: list[str]) -> set[str]:
     return policies
 
 
+def read_report(path: Path) -> Report:
+    data = json.loads(path.read_bytes())
+    if not isinstance(data, dict):
+        raise TypeError("Expected a run report")
+    # The rendered coverage totals are derived from these existing contract fields.
+    coverage = data.get("coverage")
+    if isinstance(coverage, dict):
+        entries = coverage.get("operations")
+        for entry in [coverage, *(entries if isinstance(entries, list) else [])]:
+            if isinstance(entry, dict):
+                for key in _STATUS_TOTALS:
+                    entry.pop(key, None)
+    return Report.model_validate(data)
+
+
 def compare_archive(
     baseline: Path,
     current: Report,
     cases: list[CaseRecord],
 ) -> RegressionReport:
-    old = Report.model_validate_json(baseline.read_bytes())
-    path = baseline.with_suffix(".corpus.json")
-    archive = Archive.model_validate_json(path.read_bytes())
-    if old.run.id != archive.run_id:
-        raise ValueError("Baseline corpus belongs to a different run")
+    old, baseline_cases = load_archive(baseline)
     return compare(
         Comparison(
             project_id=current.run.config.project_id, run_a=old.run.id, run_b=current.run.id
         ),
-        archive.cases,
+        baseline_cases,
         cases,
         ignore_volatile=old.run.config.checks.ignore_volatile,
+        relative_threshold=options(current.run.config).relative_latency_threshold,
     )
 
 
 def load_archive(path: Path) -> tuple[Report, list[CaseRecord]]:
-    report = Report.model_validate_json(path.read_bytes())
+    report = read_report(path)
     archive = Archive.model_validate_json(path.with_suffix(".corpus.json").read_bytes())
     if report.run.id != archive.run_id:
         raise ValueError("Replay corpus belongs to a different run")
@@ -82,6 +102,7 @@ def write_reports(
         selected = corpus(
             cases,
             report.run.config.seed,
+            corpus_per_op=options(report.run.config).corpus_per_op,
             include_sequences=True,
             failing_ids=(
                 case_id
@@ -91,9 +112,10 @@ def write_reports(
             ),
         )
         archive = Archive(run_id=report.run.id, cases=selected)
-        (destination / "run.corpus.json").write_text(
-            canonical(json.loads(archive.model_dump_json())), encoding="utf-8"
-        )
+        with run_scope(report.run.config.auth):
+            (destination / "run.corpus.json").write_text(
+                artifact_json(archive.model_dump(mode="json")), encoding="utf-8"
+            )
     return files
 
 
@@ -135,5 +157,6 @@ def exit_code(
 def run_json(report: Report, comparison: RegressionReport | None) -> str:
     data: dict[str, Any] = json.loads(report_export(report, "json").content)
     if comparison is not None:
-        data["regression"] = comparison.model_dump(mode="json")
+        with run_scope(report.run.config.auth):
+            data["regression"] = redact(comparison.model_dump(mode="json"))
     return canonical(data)

@@ -4,7 +4,22 @@ from collections import defaultdict
 from dataclasses import dataclass
 from statistics import fmean, median
 
-from api_sentinel.contracts.results import CaseRecord, OperationPerf, PerfSummary
+from pydantic import BaseModel, ConfigDict, NonNegativeFloat
+
+from api_sentinel.contracts.config import RunConfig
+from api_sentinel.contracts.results import CaseRecord, Failure, OperationPerf, PerfSummary
+
+from .classify import RULES, Finding
+from .grouping import failure_record
+
+
+class PerformanceThresholds(BaseModel):
+    model_config = ConfigDict(hide_input_in_errors=True, allow_inf_nan=False)
+    p95_ms: dict[str, NonNegativeFloat] = {}
+
+
+def thresholds(config: RunConfig) -> PerformanceThresholds:
+    return PerformanceThresholds.model_validate(config.strategies.performance.options)
 
 
 @dataclass(frozen=True)
@@ -66,3 +81,30 @@ def threshold_violations(summary: PerfSummary, p95_ms: dict[str, float]) -> list
         for operation in summary.operations
         if operation.operation_id in p95_ms and operation.p95_ms > p95_ms[operation.operation_id]
     ]
+
+
+def threshold_failures(run_id: str, config: RunConfig, cases: list[CaseRecord]) -> list[Failure]:
+    limits = thresholds(config).p95_ms
+    if not config.strategies.performance.enabled or not limits:
+        return []
+    samples = [case for case in cases if case.phase == "performance"]
+    measured = summarize(run_id, [sample(case) for case in samples], duration_s=0)
+    failures = []
+    name = "performance_regression"
+    rule = RULES[name]
+    for violation in threshold_violations(measured, limits):
+        operation = violation.operation_id
+        threshold = limits[operation]
+        representative = max(
+            (case for case in samples if case.operation_id == operation),
+            key=lambda case: (case.elapsed_ms, case.id),
+        )
+        finding = Finding(
+            rule.category,
+            rule.classification,
+            f"p95 latency {violation.p95_ms:.2f} ms exceeded the {threshold:.2f} ms threshold "
+            f"across {violation.n} performance samples.",
+        )
+        failure = failure_record(representative, finding, name, config.seed)
+        failures.append(failure.model_copy(update={"minimization": "not_applicable"}))
+    return failures

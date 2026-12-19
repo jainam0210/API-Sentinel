@@ -15,7 +15,7 @@ def direction(change_id: str) -> Direction:
     return "both"
 
 
-def explain(message: str, flow: Direction, severity: Severity) -> str:
+def explain(change_id: str, message: str, flow: Direction, severity: Severity) -> str:
     source = {
         "request": "Request (client → server)",
         "response": "Response (server → client)",
@@ -27,7 +27,24 @@ def explain(message: str, flow: Direction, severity: Severity) -> str:
         "both": "Existing clients may rely on the prior operation or contract.",
     }
     if severity == "non_breaking":
-        consequence = "oasdiff rates this change as compatible."
+        consequence = {
+            "response-property-became-required": (
+                "Existing clients already accept this property when it is present."
+            ),
+            "response-optional-property-added": (
+                "Existing clients can continue using the previously documented response fields."
+            ),
+            "response-optional-property-removed": (
+                "Existing clients already handle responses where this field is absent."
+            ),
+        }.get(
+            change_id,
+            {
+                "request": "Existing clients can continue sending requests allowed by the previous contract.",
+                "response": "Existing clients can still process responses under the previous contract.",
+                "both": "Existing clients can continue using the previously documented operations.",
+            }[flow],
+        )
     else:
         consequence = consequences[flow]
     return f"{source}: {message.strip().rstrip('.')}. {consequence}"

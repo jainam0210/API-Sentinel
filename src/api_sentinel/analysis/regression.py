@@ -9,11 +9,24 @@ from collections.abc import Iterable, Sequence
 from statistics import median
 from uuid import uuid4
 
-from pydantic import JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from api_sentinel.contracts.config import RunConfig
 from api_sentinel.contracts.results import CaseRecord, Change, Comparison, RegressionReport
 
-from .classify import temporary_response
+from .classify import TRANSPORT, temporary_response
+
+
+class RegressionOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True, allow_inf_nan=False)
+    corpus_per_op: int = Field(default=25, ge=0)
+    relative_latency_threshold: float = Field(default=0.25, ge=0)
+
+
+def options(config: RunConfig) -> RegressionOptions:
+    return RegressionOptions.model_validate(
+        config.strategies.positive.options.get("regression", {})
+    )
 
 
 def failed(case: CaseRecord) -> bool:
@@ -82,7 +95,7 @@ def path_parts(path: str) -> tuple[str, ...]:
 
 type Path = tuple[str, ...]
 _HEURISTIC = re.compile(
-    r"^(?:timestamp|created_?at|updated_?at|uuid|request[-_]?id|trace[-_]?id|(?:.*[-_])?token)$",
+    r"^(?:timestamp|created_?at|updated_?at|uuid|id|request[-_]?id|trace[-_]?id|(?:.*[-_])?token)$",
     re.IGNORECASE,
 )
 _UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
@@ -124,8 +137,18 @@ def volatile_paths(
     second: CaseRecord,
     configured: Iterable[str] = (),
 ) -> dict[str, str]:
-    left, right = leaves(body(first)), leaves(body(second))
     result = {pointer(path_parts(path)): "configured" for path in configured}
+    if any(
+        case.response is None
+        or case.response.body_truncated
+        or case.response.status >= 500
+        or case.kind == "negative"
+        or failed(case)
+        or environment_case(case)
+        for case in (first, second)
+    ):
+        return result
+    left, right = leaves(body(first)), leaves(body(second))
     for path in sorted(left.keys() | right.keys()):
         location = pointer(path)
         if location in result:
@@ -142,44 +165,24 @@ def volatile_paths(
     return result
 
 
-def skeleton(value: JsonValue, ignored: set[Path], path: Path = ()) -> JsonValue:
-    def excluded(child: Path) -> bool:
-        return any(
-            len(pattern) == len(child)
-            and all(
-                part == "*" or part == actual for part, actual in zip(pattern, child, strict=True)
-            )
-            for pattern in ignored
-        )
-
-    if excluded(path):
-        return None
+def skeleton(value: JsonValue) -> JsonValue:
     if isinstance(value, dict):
-        return {
-            key: skeleton(child, ignored, (*path, key))
-            for key, child in sorted(value.items())
-            if not excluded((*path, key))
-        }
+        return {key: skeleton(child) for key, child in sorted(value.items())}
     if isinstance(value, list):
-        shapes = {
-            json.dumps(skeleton(child, ignored, (*path, str(i))), sort_keys=True)
-            for i, child in enumerate(value)
-            if not excluded((*path, str(i)))
-        }
-        return [json.loads(shape) for shape in sorted(shapes)]
+        return [skeleton(child) for child in value]
     return {type(None): "null", bool: "boolean", int: "integer", float: "number", str: "string"}[
         type(value)
     ]
 
 
-def signature(case: CaseRecord, ignored: set[Path]) -> dict[str, JsonValue]:
+def signature(case: CaseRecord) -> dict[str, JsonValue]:
     response = case.response
     return {
         "status": response.status if response else None,
         "content_type": (response.content_type or "").partition(";")[0].strip().lower()
         if response
         else None,
-        "body": skeleton(body(case), ignored),
+        "body": skeleton(body(case)),
         "body_truncated": response.body_truncated if response else None,
         "checks": {check.name: check.result for check in case.checks},
     }
@@ -197,7 +200,35 @@ def field_diff(old: JsonValue, new: JsonValue, path: Path = ()) -> dict[str, Jso
             else:
                 result.update(field_diff(old[key], new[key], child))
         return result
+    if isinstance(old, list) and isinstance(new, list):
+        return field_diff(
+            {str(i): value for i, value in enumerate(old)},
+            {str(i): value for i, value in enumerate(new)},
+            path,
+        )
     return {pointer(path): {"old": old, "new": new}} if old != new else {}
+
+
+def environment_case(case: CaseRecord) -> bool:
+    return temporary_response(case) or any(
+        check.name in TRANSPORT and check.result == "fail" for check in case.checks
+    )
+
+
+def scalar_changes(old: JsonValue, new: JsonValue, ignored: set[Path]) -> dict[str, JsonValue]:
+    left, right = leaves(old), leaves(new)
+    changes: dict[str, JsonValue] = {}
+    for path in sorted(left.keys() & right.keys()):
+        if left[path] == right[path] or any(
+            len(pattern) <= len(path)
+            and all(part == "*" or part == actual for part, actual in zip(pattern, path))
+            for pattern in ignored
+        ):
+            continue
+        before, after = json.loads(left[path]), json.loads(right[path])
+        if type(before) is type(after) and not isinstance(before, (dict, list)):
+            changes[pointer(("body", *path))] = {"old": before, "new": after}
+    return changes
 
 
 def mann_whitney(left: Sequence[float], right: Sequence[float]) -> float:
@@ -253,8 +284,8 @@ def compare(
         if (
             old.response is None
             or new.response is None
-            or temporary_response(old)
-            or temporary_response(new)
+            or environment_case(old)
+            or environment_case(new)
         ):
             continue
         if failed(new):
@@ -264,7 +295,7 @@ def compare(
         first, second = baseline_replays.get(old.id, (old, old))
         volatile = volatile_paths(first, second, configured)
         ignored = {path_parts(path) if path else () for path in volatile}
-        old_sig, new_sig = signature(old, ignored), signature(new, ignored)
+        old_sig, new_sig = signature(old), signature(new)
         if old_sig["status"] != new_sig["status"]:
             report.status_changed.append(
                 change.model_copy(
@@ -273,13 +304,16 @@ def compare(
                     }
                 )
             )
-        if fields := field_diff(old_sig, new_sig):
+        fields = field_diff(old_sig, new_sig)
+        if not old.response.body_truncated and not new.response.body_truncated:
+            fields.update(scalar_changes(body(old), body(new), ignored))
+        if fields:
             report.behaviour_changed.append(change.model_copy(update={"fields": fields}))
 
     elapsed: list[dict[str, list[float]]] = [defaultdict(list), defaultdict(list)]
     for cases, side in zip((baseline, current), elapsed, strict=True):
         for case in cases:
-            if case.response is not None and not temporary_response(case):
+            if case.response is not None and not environment_case(case):
                 side[case.operation_id].append(case.elapsed_ms)
             else:
                 side.setdefault(case.operation_id, [])

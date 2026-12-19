@@ -1,6 +1,7 @@
 """Generate standalone pytest checks for captured requests."""
 
 import json
+from typing import Any
 
 from api_sentinel.store.spec_data import spec_data
 
@@ -19,6 +20,8 @@ def credential(name, value, authorization_scheme=None):
 def validate_schema(value, schema, document):
     from referencing import Registry
 
+    if not document and '"$ref"' in json.dumps(schema):
+        pytest.skip("Replay with the original specification to resolve schema references")
     root = {**document, "x-api-sentinel-exported-schema": schema}
     root["$ref"] = "#/x-api-sentinel-exported-schema"
     if str(document.get("openapi", "")).startswith("3.0."):
@@ -34,6 +37,8 @@ def validate_schema(value, schema, document):
 
 @pytest.mark.parametrize("case", CASES, ids=[case["id"] for case in CASES])
 def test_api_regression(case):
+    if case.get("skip"):
+        pytest.skip(case["skip"])
     expected = case["expectation"]
     document = SPECS[case["specification"]]
     check = case["check"]
@@ -42,7 +47,7 @@ def test_api_regression(case):
         "response_schema_conformance", "response_headers_conformance",
         "negative_data_rejection", "positive_data_acceptance", "ignored_auth",
     }:
-        pytest.skip("This check requires API Sentinel's replay engine")
+        pytest.skip(f"Check {check} requires API Sentinel's replay engine")
 
     base = os.environ.get("API_SENTINEL_BASE_URL", case["base_url"]).rstrip("/")
     if urlsplit(base).hostname not in {"127.0.0.1", "::1", "localhost"}:
@@ -58,10 +63,9 @@ def test_api_regression(case):
 
     status = response.status_code
     responses = expected.get("responses", {})
-    documented = (
-        responses.get(str(status))
-        or responses.get(f"{status // 100}XX")
-        or responses.get("default")
+    documented = next(
+        (responses[key] for key in (str(status), f"{status // 100}XX", "default") if key in responses),
+        None,
     )
     if check == "not_a_server_error":
         assert status < 500, status
@@ -82,34 +86,52 @@ def test_api_regression(case):
             None,
         )
         if check == "content_type_conformance":
+            if not media:
+                pytest.skip("No response media type is documented")
             assert matching_type is not None, media_type
         elif check == "response_headers_conformance":
-            for name, header in documented.get("headers", {}).items():
+            headers = documented.get("headers", {})
+            if not headers:
+                pytest.skip("No response headers are documented")
+            for name, header in headers.items():
+                if "$ref" in header:
+                    pytest.skip(f"Response header {name} uses a referenced Header Object")
                 if header.get("required"):
                     assert name in response.headers, name
-                if name in response.headers and header.get("schema", {}).get("type") == "string":
-                    validate_schema(response.headers[name], header["schema"], document)
+                if name not in response.headers:
+                    continue
+                schema = header.get("schema", {})
+                if schema.get("type") != "string":
+                    pytest.skip(f"Response header {name} requires non-string deserialization")
+                validate_schema(response.headers[name], schema, document)
         else:
+            if not media:
+                pytest.skip("No response content schema is documented")
             assert matching_type is not None, media_type
             schema = media[matching_type].get("schema")
             if schema is None:
                 pytest.skip("No response schema is documented")
-            if not document and "$ref" in json.dumps(schema):
-                pytest.skip("Replay with the original specification to resolve schema references")
+            if media_type != "application/json" and not media_type.endswith("+json"):
+                pytest.skip(f"Response media type {media_type} requires non-JSON deserialization")
             validate_schema(response.json(), schema, document)
 """
 
 
 def render(cases: list[ReplayCase]) -> str:
     specs: list[str] = []
-    requests = []
+    requests: list[dict[str, Any]] = []
     for item in cases:
+        try:
+            request = payload(item)
+        except ValueError as exc:
+            requests.append({"id": item.failure.id, "skip": str(exc)})
+            continue
         reference = json.dumps(
             spec_data(item.specification or {}), ensure_ascii=True, sort_keys=True
         )
         if reference not in specs:
             specs.append(reference)
-        requests.append({**payload(item), "specification": specs.index(reference)})
+        requests.append({**request, "specification": specs.index(reference)})
     source = json.dumps(requests, ensure_ascii=True, sort_keys=True)
     return (
         '"""API regressions. Requires pytest, httpx, and OpenAPI schema validators."""\n'

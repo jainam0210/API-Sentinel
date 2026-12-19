@@ -1,12 +1,12 @@
 import ast
 import json
+import runpy
 import shlex
 import xml.etree.ElementTree as xml
 
 import pytest
 
 from api_sentinel.contracts.config import AuthConfig
-from api_sentinel.contracts.results import Report
 from api_sentinel.reports.render import failure_export, report_export
 from api_sentinel.reports.reproduction import ReplayCase, build
 from api_sentinel.security.redact import credential_scope
@@ -46,10 +46,11 @@ def test_every_report_format_redacts_canaries(fmt):
         exported = report_export(raw, fmt, cases=[example()])
     assert all(value not in exported.content for value in (SECRET, PRIVATE, CUSTOM))
     assert exported.media_type
+    assert "pinned" in exported.content and "Limited to fixtures" in exported.content
     if fmt == "json":
-        safe = Report.model_validate_json(exported.content)
-        assert safe.run.id == report.run.id
-        assert safe.run.config.engine_versions == {"hypothesis": "pinned"}
+        safe = json.loads(exported.content)
+        assert safe["run"]["id"] == report.run.id
+        assert safe["run"]["config"]["engine_versions"] == {"hypothesis": "pinned"}
     elif fmt == "html":
         assert SCRIPT not in exported.content
         assert "&lt;script&gt;" in exported.content
@@ -70,8 +71,11 @@ def test_every_report_format_redacts_canaries(fmt):
 def test_failure_formats_redact_standard_custom_and_configured_secrets(fmt):
     with credential_scope(values=[SECRET]):
         item = example()
+        item.engine_versions = {"hypothesis": "pinned"}
+        item.limitations = ["Standalone fixture"]
         output = failure_export(item, fmt).content
     assert all(value not in output for value in (SECRET, PRIVATE, CUSTOM))
+    assert "pinned" in output and "Standalone fixture" in output
     if fmt == "json":
         payload = ReplayCase.model_validate_json(output)
         assert payload.minimized_size["json_bytes"] < payload.original_size["json_bytes"]
@@ -95,31 +99,37 @@ def test_curl_literal_at_sign_and_shell_metacharacters():
     assert "--data-binary" not in parts
 
 
-def test_truncated_case_is_descriptive_only():
+def test_truncated_case_is_descriptive_only(tmp_path):
     item = example()
     item.case.request.body_truncated = True
     assert '"body_truncated": true' in failure_export(item, "json").content
     with pytest.raises(ValueError, match="truncated"):
         failure_export(item, "curl")
-    for fmt in ("curl", "pytest"):
-        assert report_export(report, fmt, cases=[item]).content.startswith(
-            "# Unavailable request captures: 1"
-        )
+    assert (
+        "# Unavailable request captures: 1" in report_export(report, "curl", cases=[item]).content
+    )
+    file = tmp_path / "test_repro.py"
+    file.write_text(report_export(report, "pytest", cases=[item]).content)
+    namespace = runpy.run_path(str(file))
+    with pytest.raises(pytest.skip.Exception, match="truncated"):
+        namespace["test_api_regression"](namespace["CASES"][0])
 
 
 def test_generated_pytest_asserts_the_captured_check_on_loopback(tmp_path):
     import http.server
     import os
-    import runpy
     from threading import Thread
 
     from jsonschema.exceptions import ValidationError
 
     class Fixture(http.server.BaseHTTPRequestHandler):
         status = 500
+        count = None
 
         def do_GET(self):
             self.send_response(self.status)
+            if self.count is not None:
+                self.send_header("X-Count", self.count)
             self.end_headers()
 
         def log_message(self, *_):
@@ -152,9 +162,50 @@ def test_generated_pytest_asserts_the_captured_check_on_loopback(tmp_path):
                 generated["validate_schema"]("a value", schema, document)
                 with pytest.raises(ValidationError):
                     generated["validate_schema"](123, schema, document)
+
+                item.failure.check_name = "response_headers_conformance"
+                item.expectation = {
+                    "responses": {
+                        "200": {
+                            "headers": {
+                                "X-Count": {"required": True, "schema": {"type": "integer"}},
+                            }
+                        }
+                    }
+                }
+                file.write_text(failure_export(item, "pytest").content)
+                generated = runpy.run_path(str(file))
+                with pytest.raises(AssertionError, match="X-Count"):
+                    generated["test_api_regression"](generated["CASES"][0])
+                Fixture.count = "3"
+                with pytest.raises(pytest.skip.Exception, match="X-Count requires non-string"):
+                    generated["test_api_regression"](generated["CASES"][0])
+
+                item.failure.check_name = "invariant:fixture"
+                file.write_text(failure_export(item, "pytest").content)
+                generated = runpy.run_path(str(file))
+                with pytest.raises(pytest.skip.Exception, match="invariant:fixture requires"):
+                    generated["test_api_regression"](generated["CASES"][0])
             finally:
                 server.shutdown()
                 thread.join()
     finally:
         if previous is not None:
             os.environ["API_SENTINEL_BASE_URL"] = previous
+
+
+@pytest.mark.parametrize(
+    ("statuses", "hits"),
+    [([404, 404], 1), ([404, 405], 2), ([404, 405, 503], 3)],
+)
+def test_documented_status_hit_counts_in_report_formats(statuses, hits):
+    raw = report.model_copy(deep=True)
+    (operation,) = raw.coverage.operations
+    operation.documented_statuses = ["200", "404", "4XX", "default"]
+    operation.observed_statuses = statuses
+    coverage = json.loads(report_export(raw, "json").content)["coverage"]
+    for item in (coverage, coverage["operations"][0]):
+        assert (item["documented_status_hits"], item["documented_status_total"]) == (hits, 4)
+    assert f"Documented status hits {hits}/4" in report_export(raw, "md").content
+    assert f"<td>{hits}/4 (" in report_export(raw, "html").content
+    assert "API specification coverage" in report_export(raw, "json").content

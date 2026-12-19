@@ -65,6 +65,15 @@ def test_project_version_target_config_and_run_history(live, repo, monkeypatch):
     assert client.get("/api/v1/specs", params={"project_id": pid}).json()[0]["id"] == sid
     updated = deepcopy(DOC)
     updated["paths"]["/items/{id}"]["get"]["summary"] = "Find an item"
+    updated["components"] = {"securitySchemes": {"Bearer": {"type": "http", "scheme": "bearer"}}}
+    updated["security"] = [{"Bearer": []}]
+    request_schema = {"type": "object", "properties": {"name": {"type": "string"}}}
+    updated["paths"]["/items/{id}"]["post"] = {
+        **updated["paths"]["/items/{id}"]["get"],
+        "operationId": "updateItem",
+        "security": [],
+        "requestBody": {"content": {"application/json": {"schema": request_schema}}},
+    }
     second = client.post(
         f"/api/v1/specs/{sid}/versions", json={**body, "source": json.dumps(updated), "label": "v2"}
     ).json()
@@ -76,7 +85,13 @@ def test_project_version_target_config_and_run_history(live, repo, monkeypatch):
         "v3",
     ]
     ops = client.get(f"/api/v1/specs/{sid}/versions/{second['id']}/operations").json()
-    (op,) = ops
+    assert len(ops) == 2
+    op = next(item for item in ops if item["method"] == "GET")
+    override = next(item for item in ops if item["method"] == "POST")
+    assert op["path"] == override["path"] == "/items/{id}"
+    assert op["security"] == [{"Bearer": []}]
+    assert override["security"] == []
+    assert override["request"]["content"]["application/json"]["schema"] == request_schema
     assert op["summary"] == "Find an item" and op["tags"] == ["Items"]
     assert [item["name"] for item in op["parameters"]] == ["id", "include"]
     assert op["responses"]["200"]["content"]["application/json"]["schema"]["type"] == "object"
@@ -97,7 +112,15 @@ def test_project_version_target_config_and_run_history(live, repo, monkeypatch):
     assert remote.json()["source_ref"] == "https://catalog.example.test/spec.yml"
 
     cfg = config.model_dump(mode="json", by_alias=True)
-    cfg.update(project_id=pid, spec_version_id=first["id"])
+    cfg.update(project_id=pid, spec_version_id=second["id"])
+    cfg["selection"] = {
+        "operation_ids": ["updateItem"],
+        "tags": ["Items"],
+        "methods": ["POST"],
+        "path_glob": "/items/*",
+        "exclude": ["catalog"],
+    }
+    cfg["target"]["allowed_methods"] = ["GET", "POST"]
     target = client.post("/api/v1/targets", json={**cfg["target"], "project_id": pid}).json()
     tid = target["id"]
     assert client.get(f"/api/v1/targets/{tid}").json() == target
@@ -116,10 +139,12 @@ def test_project_version_target_config_and_run_history(live, repo, monkeypatch):
     run = client.post("/api/v1/runs", json=cfg).json()
     rid = run["id"]
     assert run["status"] == "running"
+    assert run["config"]["selection"] == cfg["selection"]
+    assert repo.run(rid).config.selection.model_dump(mode="json") == cfg["selection"]
     assert client.delete(f"/api/v1/runs/{rid}").status_code == 409
     repo.finish_run(rid, "completed")
     processes[rid].done.set()
-    assert client.delete(f"/api/v1/specs/{sid}/versions/{second['id']}").status_code == 200
+    assert client.delete(f"/api/v1/specs/{sid}/versions/{first['id']}").status_code == 200
     assert client.get("/api/v1/runs", params={"project_id": pid}).json()[0]["id"] == rid
     assert client.get(f"/api/v1/runs/{rid}").json()["status"] == "completed"
     assert client.delete(f"/api/v1/runs/{rid}").status_code == 200
@@ -214,13 +239,8 @@ def test_failure_analysis_exports_replay_comparison_and_sse(live, repo, monkeypa
         == 2
     )
 
-    from api_sentinel.diff.oasdiff_runner import DiffError, binary
     from tests.unit.store.test_repository import version as save_version
 
-    try:
-        binary()
-    except DiffError:
-        return
     revised = deepcopy(DOC)
     revised["paths"].pop("/items/{id}")
     new = save_version(repo, project, revised, spec_id=version.spec_id, label="2")
@@ -235,3 +255,70 @@ def test_failure_analysis_exports_replay_comparison_and_sse(live, repo, monkeypa
     assert diff["changes"][0]["severity"] == "breaking"
     assert client.get(f"/api/v1/diffs/{diff['id']}").json() == diff
     assert client.get("/api/v1/diffs").json() == [diff]
+
+
+def test_api_regression_options_control_replay_corpus_retention_and_latency(
+    live, repo, monkeypatch
+):
+    from sqlalchemy import func, select
+
+    from api_sentinel.store.models import CaseRecord
+
+    client, processes, engine = live
+    project, _, cfg = configured(repo)
+
+    def replay(config, cases, document):
+        engine.calls.append(len(cases))
+        elapsed = 10 if config.target.name == "baseline" else 14
+        return [case.model_copy(update={"elapsed_ms": elapsed}) for case in cases]
+
+    monkeypatch.setattr(engine, "replay_cases", replay)
+
+    def submit(name, threshold):
+        body = cfg.model_dump(mode="json")
+        body["target"]["name"] = name
+        body["strategies"]["positive"]["options"]["regression"] = {
+            "corpus_per_op": 20,
+            "relative_latency_threshold": threshold,
+        }
+        response = client.post("/api/v1/runs", json=body)
+        assert response.status_code == 200, response.text
+        run = response.json()
+        assert run["status"] == "running"
+        assert run["config"]["strategies"] == body["strategies"]
+        rid = run["id"]
+        supervisor = client.app.state.supervisor
+        with supervisor.lock:
+            monitor = supervisor.workers[rid].thread
+        assert monitor is not None
+        for i in range(25):
+            case = record(rid, f"{rid}-{i}")
+            case.elapsed_ms = 10
+            repo.save_case(case)
+        repo.finish_run(rid, "completed")
+        processes[rid].done.set()
+        monitor.join(timeout=3)
+        assert not monitor.is_alive()
+        return rid
+
+    old = submit("baseline", 0.25)
+    high = submit("current", 0.5)
+    low = submit("current", 0.2)
+    with repo.session() as db:
+        assert (
+            db.scalar(
+                select(func.count())
+                .select_from(CaseRecord)
+                .where(CaseRecord.run_id == old, CaseRecord.in_corpus)
+            )
+            == 20
+        )
+    for rid, expected in ((high, False), (low, True)):
+        response = client.post(
+            "/api/v1/compare",
+            json={"project_id": project.id, "run_a": old, "run_b": rid, "kind": "replay"},
+        )
+        assert response.status_code == 200, response.text
+        assert bool(response.json()["latency_changed"]) is expected
+        assert not response.json()["insufficient_samples"]
+    assert engine.calls == [40, 20, 40, 20]

@@ -7,6 +7,19 @@ from api_sentinel.contracts.api import Operation
 from api_sentinel.contracts.results import CaseRecord, CoverageReport, OperationCoverage
 
 
+def documented_status_hits(documented: Iterable[str], observed: Iterable[int]) -> set[str]:
+    codes = {code.upper() for code in documented}
+    hits = set()
+    for status in observed:
+        match = next(
+            (code for code in (str(status), f"{status // 100}XX", "DEFAULT") if code in codes),
+            None,
+        )
+        if match is not None:
+            hits.add(match)
+    return hits
+
+
 def summarize(
     run_id: str,
     operations: Iterable[Operation],

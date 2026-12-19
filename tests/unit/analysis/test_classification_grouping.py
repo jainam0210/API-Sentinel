@@ -288,3 +288,34 @@ def test_failure_retains_capture_metadata(outcomes, label):
     assert failure.minimization == "succeeded"
     assert failure.reproducibility == label
     assert failure.seed == 42
+
+
+def test_explicitly_invalid_input_with_5xx_is_labelled_and_never_counted_as_accepted():
+    case = observation(500, kind="positive")
+    finding = classify(case, "not_a_server_error", request_valid=False)
+    assert (finding.category, finding.classification) == (
+        "unexpected_server_error",
+        "potential_implementation_defect",
+    )
+    assert finding.explanation == "The server returned a 5xx response to invalid input."
+    assert classify(observation(500, kind="negative"), "negative_data_rejection") is None
+
+
+@pytest.mark.parametrize("request_valid", [None, True, False])
+def test_positive_case_never_produces_a_negative_rejection_finding(request_valid):
+    assert (
+        classify(
+            observation(200, kind="positive"),
+            "negative_data_rejection",
+            request_valid=request_valid,
+        )
+        is None
+    )
+    assert (
+        classify(
+            observation(200, kind="negative"),
+            "negative_data_rejection",
+            request_valid=True,
+        )
+        is None
+    )

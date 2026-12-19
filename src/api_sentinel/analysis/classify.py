@@ -117,7 +117,13 @@ def classify(
     documented_statuses: tuple[str, ...] = (),
     unsupported: bool = False,
     request_valid: bool | None = None,
-) -> Finding:
+) -> Finding | None:
+    if check_name == "negative_data_rejection" and (
+        case.kind == "positive"
+        or request_valid is True
+        or (request_valid is None and case.kind != "negative")
+    ):
+        return None
     response = case.response
     if response is None:
         return Finding(
@@ -139,15 +145,19 @@ def classify(
             "spec_error", "unsupported_validation", "An unsupported construct prevented validation."
         )
     if check_name == "not_a_server_error":
-        valid = (
-            request_valid if request_valid is not None else case.kind in {"positive", "performance"}
+        if status_class != "5":
+            return None
+        if request_valid is None and case.kind in {"positive", "performance", "negative"}:
+            request_valid = case.kind != "negative"
+        if request_valid is True:
+            evidence = "valid input"
+        else:
+            evidence = "invalid input" if request_valid is False else "input of unverified validity"
+        return Finding(
+            "unexpected_server_error",
+            POTENTIAL,
+            f"The server returned a 5xx response to {evidence}.",
         )
-        if status_class == "5" and valid:
-            return Finding(
-                "unexpected_server_error",
-                POTENTIAL,
-                "The server returned a 5xx response to valid input.",
-            )
     if check_name == "status_code_conformance" and not (
         "default" in documented or any(value.startswith(status_class) for value in documented)
     ):
@@ -157,11 +167,7 @@ def classify(
             "The specification documents no responses in this status class.",
         )
     if check_name == "negative_data_rejection" and status_class != "2":
-        return Finding(
-            "invalid_input_accepted",
-            POTENTIAL,
-            "The response did not establish rejection of invalid input.",
-        )
+        return None
     return RULES.get(
         check_name,
         Finding("invariant_violation", POTENTIAL, "The response violated a configured invariant."),
