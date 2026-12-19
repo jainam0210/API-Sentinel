@@ -93,3 +93,59 @@ was modified or purged. Use a fresh database for the revised scaffold.
 | Breaking-change detection | oasdiff | Normalized model, direction explanations, policy, eval |
 | Spec validation | openapi-spec-validator | Safe-ref policy, located errors, compatibility matrix |
 | Grouping, classification, regression, volatile detection, coverage, perf stats, reports, UI, CLI, security controls, eval harness | — | All ours |
+
+## D-log-06 — Run history and retention
+
+Revision 0002 adds settings, run creation time, target archival and sample
+timeout outcomes. A run owns a target snapshot. This costs one target row per
+run and lets saved targets change or be deleted while run history keeps its
+original configuration. Deleting a spec version referenced by a run returns
+409. The alternative, a cascading version delete, would remove run history.
+
+The retention pass ranks finished runs within their project. Finishing a run
+stores the full coverage, performance and observation counts. Cleanup keeps its
+seeded corpus, referenced original and minimized cases, and their complete
+sequences. It removes excess cases, individual performance samples and
+high-volume progress events. Recomputing totals from the retained cases would
+under-count the original run. Event cursors are ordered sequence numbers and
+can skip removed rows. A SQLite write transaction keeps group observations and
+their representatives consistent across concurrent workers and deletions.
+
+## D-log-07 — Comparison and performance statistics
+
+Stored-run behaviour comparisons pair matching normalized requests in capture
+order. Corpus replay sends two batches to the baseline and one to the current
+target through Lane A's replay interface. Behaviour signatures compare type and
+key structure, documented check outcomes, content type and status. Explicit
+paths, changed leaves across baseline replays and heuristic timestamp, UUID and
+identifier fields carry separate provenance in the detector. Ignoring every
+field with a different value between baseline and current would also suppress
+changes introduced by the current target.
+
+Latency uses a two-sided, tie-corrected Mann–Whitney normal approximation with
+continuity correction, a 20-sample minimum and the configured median increase.
+The normal approximation keeps the implementation local and handles tied
+latencies. Quantiles use linear interpolation and throughput divides by the
+recorded run duration.
+
+## D-log-08 — Imports, exports and CLI files
+
+The frozen API accepts uploaded file contents and pasted text. Refresh can
+re-fetch a URL through the safe importer. For an upload or paste, it versions
+the saved source content. The API has no server-side file path for an upload.
+
+CLI JSON exports keep the report contract and write a sibling
+`run.corpus.json` for offline comparison. Embedding captures in every JSON
+report would change the report shape and increase the export size. The CLI
+checks the corpus run ID before use. Credential placeholders refer to shell
+environment variables and standalone pytest executes against loopback fixtures.
+Tests scan the JSON, Markdown, HTML, JUnit, SARIF, CSV, cURL and pytest outputs.
+Jainam approved the pinned Jinja2 dependency for D13 autoescaping.
+
+## D-log-09 — Execution integration
+
+CLI runs call `engine.orchestrator.run(config, sink)` in-process. The server
+launches `python -m api_sentinel.worker <run_id>` and reads its event table.
+The replay and URL import boundaries use the Lane A loader/engine once
+integrated. Tests inject a loader, engine and processes, which verify Lane B
+behaviour while keeping transport, HTTP generation and policy in Lane A.

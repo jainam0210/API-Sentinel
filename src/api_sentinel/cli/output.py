@@ -1,0 +1,139 @@
+"""Report files and policy evaluation for CLI execution."""
+
+import json
+from pathlib import Path
+from typing import Any, cast
+
+from pydantic import BaseModel
+
+from api_sentinel.analysis.regression import compare, corpus
+from api_sentinel.contracts.results import CaseRecord, Comparison, RegressionReport, Report
+from api_sentinel.reports.render import (
+    EXTENSIONS,
+    MEDIA,
+    Format,
+    actionable,
+    canonical,
+    report_export,
+)
+from api_sentinel.reports.reproduction import ReplayCase
+
+
+class Archive(BaseModel):
+    run_id: str
+    cases: list[CaseRecord]
+
+
+def formats(value: list[str]) -> list[Format]:
+    if not value or any(item not in MEDIA for item in value):
+        raise ValueError("Unknown report format")
+    return [cast(Format, item) for item in dict.fromkeys(value)]
+
+
+def policy_tokens(tokens: list[str]) -> set[str]:
+    policies = set(tokens)
+    if policies - {"server-error", "contract", "regression", "perf"}:
+        raise ValueError("Unknown run failure policy")
+    return policies
+
+
+def compare_archive(
+    baseline: Path,
+    current: Report,
+    cases: list[CaseRecord],
+) -> RegressionReport:
+    old = Report.model_validate_json(baseline.read_bytes())
+    path = baseline.with_suffix(".corpus.json")
+    archive = Archive.model_validate_json(path.read_bytes())
+    if old.run.id != archive.run_id:
+        raise ValueError("Baseline corpus belongs to a different run")
+    return compare(
+        Comparison(
+            project_id=current.run.config.project_id, run_a=old.run.id, run_b=current.run.id
+        ),
+        archive.cases,
+        cases,
+        ignore_volatile=old.run.config.checks.ignore_volatile,
+    )
+
+
+def load_archive(path: Path) -> tuple[Report, list[CaseRecord]]:
+    report = Report.model_validate_json(path.read_bytes())
+    archive = Archive.model_validate_json(path.with_suffix(".corpus.json").read_bytes())
+    if report.run.id != archive.run_id:
+        raise ValueError("Replay corpus belongs to a different run")
+    return report, archive.cases
+
+
+def write_reports(
+    destination: Path,
+    report: Report,
+    cases: list[CaseRecord],
+    requested: list[Format],
+    examples: list[ReplayCase],
+) -> dict[str, str]:
+    files: dict[str, str] = {}
+    destination.mkdir(parents=True, exist_ok=True)
+    for fmt in requested:
+        path = destination / f"run.{EXTENSIONS.get(fmt, fmt)}"
+        path.write_text(report_export(report, fmt, cases=examples).content, encoding="utf-8")
+        files[fmt] = str(path.resolve())
+    if "json" in requested:
+        selected = corpus(
+            cases,
+            report.run.config.seed,
+            include_sequences=True,
+            failing_ids=(
+                case_id
+                for item in report.failures
+                for case_id in (item.original_case_id, item.minimized_case_id)
+                if case_id
+            ),
+        )
+        archive = Archive(run_id=report.run.id, cases=selected)
+        (destination / "run.corpus.json").write_text(
+            canonical(json.loads(archive.model_dump_json())), encoding="utf-8"
+        )
+    return files
+
+
+def exit_code(
+    report: Report,
+    cases: list[CaseRecord],
+    policies: set[str],
+    compared: RegressionReport | None,
+) -> int:
+    if report.run.status in {"error", "interrupted"}:
+        return 4
+    if (
+        report.failures
+        and all(failure.classification == "environment" for failure in report.failures)
+        and cases
+        and all(case.response is None or case.response.status in {429, 503} for case in cases)
+    ):
+        return 3
+    for failure in report.failures:
+        if not actionable(failure):
+            continue
+        if failure.category == "unexpected_server_error" and "server-error" in policies:
+            return 1
+        if failure.classification == "confirmed_contract_violation" and "contract" in policies:
+            return 1
+        if failure.category == "performance_regression" and "perf" in policies:
+            return 1
+    if (
+        compared is not None
+        and "regression" in policies
+        and (compared.newly_failing or compared.status_changed or compared.behaviour_changed)
+    ):
+        return 1
+    if compared is not None and "perf" in policies and compared.latency_changed:
+        return 1
+    return 0
+
+
+def run_json(report: Report, comparison: RegressionReport | None) -> str:
+    data: dict[str, Any] = json.loads(report_export(report, "json").content)
+    if comparison is not None:
+        data["regression"] = comparison.model_dump(mode="json")
+    return canonical(data)

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>API Sentinel run {{ run.id }}</title>
+<style>
+body { font: 16px system-ui, sans-serif; max-width: 72rem; margin: 2rem auto; padding: 0 1rem; }
+table { border-collapse: collapse; width: 100%; }
+td, th { border: 1px solid #959da5; padding: .4rem; text-align: left; }
+code { overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<h1>API Sentinel run</h1>
+<p>{{ run.id }} · {{ run.status }} · {{ run.cases }} cases</p>
+<p>{{ run.unique_groups }} unique failure groups ({{ run.failures }} observations)</p>
+<p>Seed {{ run.config.seed }} · Spec SHA-256 <code>{{ run.spec_sha256 }}</code></p>
+<h2>Engine versions</h2>
+<ul>{% for name, version in run.config.engine_versions|dictsort %}<li>{{ name }} {{ version }}</li>{% endfor %}</ul>
+<h2>Failures</h2>
+<ul>{% for failure in failures %}<li>{{ failure.operation_id }} · {{ failure.classification }} · {{ failure.explanation }} · Minimization {{ failure.minimization }} · Reproducibility {{ failure.reproducibility }}</li>{% else %}<li>No failures recorded</li>{% endfor %}</ul>
+<h2>{{ coverage.label }}</h2>
+<p>Operations tested {{ coverage.operations_tested }}/{{ coverage.operations_total }}</p>
+<table>
+<thead><tr><th>Operation</th><th>Positive</th><th>Negative</th><th>Parameters</th><th>Documented statuses</th><th>Observed statuses</th><th>Links</th></tr></thead>
+<tbody>{% for op in coverage.operations %}<tr><td>{{ op.operation_id }}</td><td>{{ op.positive }}</td><td>{{ op.negative }}</td><td>{{ op.parameters_exercised|join(', ') }}</td><td>{{ op.documented_statuses|join(', ') }}</td><td>{{ op.observed_statuses|join(', ') }}</td><td>{{ op.links_exercised|join(', ') }}</td></tr>{% endfor %}</tbody>
+</table>
+<h2>Performance</h2>
+<table>
+<thead><tr><th>Operation</th><th>n</th><th>Min (ms)</th><th>Max (ms)</th><th>Mean (ms)</th><th>Median (ms)</th><th>p95 (ms)</th><th>p99 (ms)</th><th>Error rate</th><th>Timeout rate</th><th>Requests/s</th></tr></thead>
+<tbody>{% for op in performance.operations %}<tr><td>{{ op.operation_id }}</td><td>{{ op.n }}</td><td>{{ op.min_ms|round(2) }}</td><td>{{ op.max_ms|round(2) }}</td><td>{{ op.mean_ms|round(2) }}</td><td>{{ op.median_ms|round(2) }}</td><td>{{ op.p95_ms|round(2) }}</td><td>{% if op.p99_ms is not none %}{{ op.p99_ms|round(2) }}{% else %}n/a (n&lt;100){% endif %}</td><td>{{ op.error_rate }}</td><td>{{ op.timeout_rate }}</td><td>{{ op.requests_per_second|round(2) }}</td></tr>{% endfor %}</tbody>
+</table>
+{% if limitations %}<h2>Limitations</h2><ul>{% for item in limitations %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
+</body>
+</html>

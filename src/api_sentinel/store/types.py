@@ -11,6 +11,8 @@ from sqlalchemy.types import TypeDecorator
 from api_sentinel.contracts.config import AuthConfig, RunConfig
 from api_sentinel.security.redact import clean_text, contains_credential, redact
 
+from .spec_data import spec_data
+
 
 def validated(value: Any, contract: type[AuthConfig] | type[RunConfig]) -> dict[str, Any]:
     if isinstance(value, BaseModel):
@@ -30,6 +32,14 @@ class SafeJSON(TypeDecorator[Any]):
 
     def process_bind_param(self, value: Any, dialect: Dialect) -> Any:
         return redact(value)
+
+
+class SpecJSON(TypeDecorator[Any]):
+    impl = JSON
+    cache_ok = True
+
+    def process_bind_param(self, value: Any, dialect: Dialect) -> Any:
+        return spec_data(value)
 
 
 class AuthJSON(TypeDecorator[Any]):
@@ -64,7 +74,8 @@ class CompressedSpec(TypeDecorator[bytes]):
         if value is None:
             return None
         original = json.loads(value)
-        safe = redact(original)
+        is_spec = isinstance(original, dict) and ("openapi" in original or "swagger" in original)
+        safe = spec_data(original) if is_spec else redact(original)
         if safe != original:
             value = json.dumps(safe, ensure_ascii=False).encode()
         return zlib.compress(value)

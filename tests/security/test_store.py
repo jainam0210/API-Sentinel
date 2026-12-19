@@ -27,7 +27,7 @@ def db(request, tmp_path, monkeypatch):
     monkeypatch.setenv("API_SENTINEL_DB", str(path))
     engine = database()
     if request.param == "migration":
-        command.upgrade(Config("alembic.ini"), "0001")
+        command.upgrade(Config("alembic.ini"), "head")
     else:
         m.Base.metadata.create_all(engine)
     with engine.begin() as conn:
@@ -224,13 +224,13 @@ def test_direct_sql(db, model):
         assert CANARY.encode() not in path.read_bytes()
 
 
-def test_canary_surfaces(db, caplog, monkeypatch):
-    import asyncio
+def test_canary_surfaces(db, caplog):
     import logging
 
+    from api_sentinel.reports.render import failure_export, report_export
+    from api_sentinel.reports.reproduction import build
     from api_sentinel.security.redact import MASK, credential_scope
-    from api_sentinel.server.routes.mock import failure_export, report_export
-    from api_sentinel.server.sse import stream
+    from api_sentinel.store.repo import Repository
     from tests.fixtures import mock_data
 
     engine, path = db
@@ -309,24 +309,31 @@ def test_canary_surfaces(db, caplog, monkeypatch):
                 assert set(stored["nested"][0].values()) == {MASK}
                 assert json.loads(stored["body"])["password"] == MASK
 
-        for exports, route in [
-            (mock_data.exports, report_export),
-            (mock_data.failure_exports, failure_export),
-        ]:
-            for fmt, export in list(exports.items()):
-                content = json.dumps(raw) if fmt == "json" else "output " + CANARY
-                monkeypatch.setitem(exports, fmt, export.model_copy(update={"content": content}))
-                result = asyncio.run(route("r", fmt))
-                assert CANARY not in result.content
-                assert "unlisted-private-header" not in result.content
-                assert MASK in result.content
+        report = mock_data.report.model_copy(deep=True)
+        report.failures[0].explanation = raw["message"]
+        case = mock_data.case.model_copy(deep=True)
+        case.request.headers = raw["headers"]
+        case.request.body = raw["body"]
+        example = build(
+            report.failures[0],
+            case,
+            None,
+            str(config.target.base_url),
+            auth,
+        )
+        for fmt in mock_data.exports:
+            result = report_export(report, fmt, cases=[example])
+            assert CANARY not in result.content
+            assert "unlisted-private-header" not in result.content
+            assert "hidden-body-value" not in result.content
+        for fmt in mock_data.failure_exports:
+            result = failure_export(example, fmt)
+            assert CANARY not in result.content
+            assert "unlisted-private-header" not in result.content
+            assert "hidden-body-value" not in result.content
 
-        async def read_event():
-            response = await stream("r", 0)
-            return await anext(response.body_iterator)
-
-        monkeypatch.setattr(mock_data.events[0], "payload", raw)
-        frame = asyncio.run(read_event())
+        batch, _ = Repository(engine).events("r", 0)
+        frame = batch[0].model_dump_json()
         assert CANARY not in frame and MASK in frame
 
     wal = path.with_name(path.name + "-wal")
