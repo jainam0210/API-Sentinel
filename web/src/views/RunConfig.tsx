@@ -111,7 +111,7 @@ function RunEditor({ project, version, selected, saved }: {
       const { id: _targetId, project_id: _projectId, ...snapshot } = target
       void _targetId; void _projectId
       const active = Object.fromEntries(strategies.map(([id]) => [id, {
-        enabled: enabled.has(id) && !(restricted && (id === 'performance' || id === 'stateful')),
+        enabled: enabled.has(id) && !(restricted && (['performance', 'stateful', 'negative', 'boundary'].includes(id))),
         options: saved?.strategies[id].options ?? {},
       }])) as Data['Strategies']
       if (!Object.values(active).some(strategy => strategy.enabled)) throw new Error('Enable at least one strategy.')
@@ -173,7 +173,7 @@ function RunEditor({ project, version, selected, saved }: {
       {target?.env_kind === 'production' && <>
         <p className={`notice ${override ? 'danger' : 'warn'}`}>{override
           ? 'Unsafe production override enabled for this run.'
-          : 'Production restricts testing to GET, HEAD and OPTIONS at up to 2 requests/s. Stateful and performance strategies are disabled.'}</p>
+          : 'Production restricts testing to GET, HEAD and OPTIONS at up to 2 requests/s. Negative, boundary, stateful and performance strategies are disabled.'}</p>
         <label className="check"><input type="checkbox" checked={override} onChange={event => setOverride(event.target.checked)} />
           Allow unsafe production settings for this run</label>
       </>}
@@ -190,7 +190,7 @@ function RunEditor({ project, version, selected, saved }: {
     </Panel>
     <Panel title="Strategies"><fieldset className="checkbox-group"><legend>Generation and execution</legend>
       {strategies.map(([id, label]) => {
-        const disabled = !!restricted && (id === 'stateful' || id === 'performance')
+        const disabled = !!restricted && (['performance', 'stateful', 'negative', 'boundary'].includes(id))
         return <label key={id}><input type="checkbox" checked={enabled.has(id) && !disabled} disabled={disabled} onChange={event => {
           const next = new Set(enabled)
           if (event.target.checked) next.add(id)

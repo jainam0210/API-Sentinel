@@ -8,8 +8,7 @@ import { explorerLink } from '../components/selectors'
 import { Button } from '../components/ui/button'
 import { activeRun } from './Runs'
 
-type CoverageRow = Data['OperationCoverage'] & { documented_statuses_observed?: number }
-type CoverageData = Omit<Data['CoverageReport'], 'operations'> & { operations: CoverageRow[] }
+type CoverageData = Data['CoverageReport']
 
 function Coverage({ report }: { report: CoverageData }) {
   return <Panel title="Coverage">

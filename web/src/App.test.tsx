@@ -590,7 +590,7 @@ test('XSS is inert in spec Markdown and captured bodies', async () => {
   expect(inspector.container.querySelector('script')).toBeNull()
 })
 
-test('Settings disables cleanup when the generated API has no cleanup endpoint', async () => {
+test('Settings disables cleanup without a storage directory', async () => {
   server.use(
     http.get(endpoint('/settings'), () => HttpResponse.json({ retention_runs: 20, max_concurrent_runs: 1 })),
   )
@@ -598,7 +598,13 @@ test('Settings disables cleanup when the generated API has no cleanup endpoint',
   expect(await screen.findByText('Unavailable from this server')).toBeVisible()
   const cleanup = screen.getByRole('button', { name: 'Run garbage collection' })
   expect(cleanup).toBeDisabled()
-  expect(cleanup).toHaveAccessibleDescription('Available after backend integration.')
+})
+
+test('Settings invokes typed retention cleanup', async () => {
+  server.use(http.post(endpoint('/settings/gc'), () => HttpResponse.json({ cases_removed: 7 })))
+  const { user } = open('/settings')
+  await user.click(await screen.findByRole('button', { name: 'Run garbage collection' }))
+  expect(await screen.findByText('Removed 7 case records.')).toBeVisible()
 })
 
 test('Settings keeps server access available when the settings response has no content', async () => {

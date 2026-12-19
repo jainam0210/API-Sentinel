@@ -49,7 +49,7 @@ export function Runs() {
         {query.data?.length ? <Table headings={['Run', 'Target', 'Status', 'Cases', 'Failures', 'Started', 'Actions']}>
           {query.data.map(run => <tr key={run.id}>
             <td><Link to={`/runs/${encodeURIComponent(run.id)}${activeRun(run.status) ? '/live' : ''}`}>Run {run.id}</Link></td>
-            <td>{run.config.target.name}<small>{run.config.target.env_kind}</small></td>
+            <td>{run.config.target.name}<small>{run.config.target.env_kind}</small>{run.config.allow_unsafe_production && <strong className="notice danger">Unsafe production override</strong>}</td>
             <td><Badge value={run.status} /></td><td>{run.cases}</td><td>{run.failures}</td><td>{stamp(run.started_at)}</td>
             <td>{!activeRun(run.status) && <Button skin="subtle" aria-label={`Delete run ${run.id}`}
               onClick={() => { remove.reset(); setDeleting(run) }}>Delete</Button>}</td>

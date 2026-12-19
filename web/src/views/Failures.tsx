@@ -7,7 +7,7 @@ import { Badge, Code, Empty, ErrorText, Metrics, Page, Panel, QueryState, Table,
 import { explorerLink, ProjectSelect } from '../components/selectors'
 import { Button } from '../components/ui/button'
 
-function useFailures(project: string, enabled = true) {
+export function useFailures(project: string, enabled = true) {
   return useQuery({
     queryKey: ['failures', project], enabled,
     queryFn: async ({ signal }) => value(await api.GET('/api/v1/failures', { params: projectQuery(project), signal })),

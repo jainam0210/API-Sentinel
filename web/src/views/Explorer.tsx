@@ -24,8 +24,7 @@ function Description({ children }: { children: string }) {
 }
 
 function OperationDetail({ operation }: { operation: Data['Operation'] }) {
-  // The scaffold's Operation omits the OpenAPI description field.
-  const { description } = operation as Data['Operation'] & { description?: string }
+  const { description } = operation
   const statuses = Object.keys(operation.responses)
   return <Panel title={operation.summary || operation.operation_id} action={<Badge value={operation.method} />}>
     <p className="endpoint"><code>{operation.path}</code></p>

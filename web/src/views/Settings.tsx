@@ -5,7 +5,7 @@ import type { Data } from '../api/client'
 import { Empty, ErrorText, Field, formData, Page, Panel, QueryState } from '../components/dashboard'
 import { Button } from '../components/ui/button'
 
-type StorageSettings = Data['Settings'] & { data_dir?: string }
+type StorageSettings = Data['StorageSettings']
 
 function Retention({ settings }: { settings: StorageSettings }) {
   const client = useQueryClient()
@@ -34,10 +34,16 @@ function Retention({ settings }: { settings: StorageSettings }) {
 }
 
 function Storage({ directory }: { directory?: string }) {
+  const client = useQueryClient()
+  const cleanup = useMutation({
+    mutationFn: async () => value(await api.POST('/api/v1/settings/gc')),
+    onSuccess: () => { void client.invalidateQueries() },
+  })
   return <Panel title="Data storage">
     <dl className="details"><dt>Data directory</dt><dd>{directory ? <code>{directory}</code> : 'Unavailable from this server'}</dd></dl>
-    <Button disabled aria-describedby="cleanup-availability">Run garbage collection</Button>
-    <p id="cleanup-availability">Available after backend integration.</p>
+    <Button disabled={!directory || cleanup.isPending} onClick={() => cleanup.mutate()}>Run garbage collection</Button>
+    {cleanup.isSuccess && <p role="status">Removed {cleanup.data.cases_removed} case records.</p>}
+    <ErrorText error={cleanup.error} />
   </Panel>
 }
 

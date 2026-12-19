@@ -3,9 +3,10 @@ import type { FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowUpRight, Folder, Plus } from 'lucide-react'
-import { api, specPath, useProjects, useSpecs, useTargets, useVersions, value } from '../api/client'
+import { api, specPath, useProjects, useRuns, useSpecs, useTargets, useVersions, value } from '../api/client'
 import type { Data } from '../api/client'
 import { Badge, Confirm, Dialog, Empty, ErrorText, Field, formData, list, methods, Page, Panel, QueryState, stamp, Table } from '../components/dashboard'
+import { useFailures } from './Failures'
 import { Button } from '../components/ui/button'
 
 function ProjectEditor({ project, close, saved }: { project?: Data['Project']; close: () => void; saved: (id: string) => void }) {
@@ -169,6 +170,8 @@ function ProjectDetails({ project, cleared }: { project: Data['Project']; cleare
   const [importing, setImporting] = useState(false)
   const [targetEdit, setTargetEdit] = useState<Data['SavedTarget'] | 'new'>()
   const [targetDelete, setTargetDelete] = useState<Data['SavedTarget']>()
+  const runs = useRuns(project.id)
+  const failures = useFailures(project.id)
   const specs = useSpecs(project.id)
   const targets = useTargets(project.id)
   const cache = useQueryClient()
@@ -207,6 +210,18 @@ function ProjectDetails({ project, cleared }: { project: Data['Project']; cleare
         </div>) : <Empty>Add an authorized target to configure a run.</Empty>}
       </QueryState>
     </Panel>
+    <div className="two-column">
+      <Panel title="Recent runs"><QueryState query={runs} loading="project runs">
+        {runs.data?.length ? runs.data.slice(0, 4).map(run => <div className="line row" key={run.id}>
+          <Link to={`/runs/${run.id}`}>{stamp(run.started_at)}</Link><Badge value={run.status} />
+        </div>) : <Empty>No runs in this project.</Empty>}
+      </QueryState></Panel>
+      <Panel title="Recent failures"><QueryState query={failures} loading="project failures">
+        {failures.data?.length ? failures.data.slice(0, 4).map(item => <div className="line row" key={item.id}>
+          <Link to={`/failures/${item.id}`}>{item.operation_id}</Link><Badge value={item.category} />
+        </div>) : <Empty>No failures in this project.</Empty>}
+      </QueryState></Panel>
+    </div>
     {editing && <ProjectEditor project={project} close={() => setEditing(false)} saved={() => {}} />}
     {deleting && <Confirm title={`Delete project ${project.name}?`} close={() => setDeleting(false)}
       submit={() => remove.mutate()} pending={remove.isPending} error={remove.error}>
