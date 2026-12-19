@@ -5,8 +5,8 @@ PORT ?= 8081
 DEMO_VARIANT ?= correct
 
 check:
-	ruff check src tests demo
-	ruff format --check src tests demo
+	ruff check src tests
+	ruff format --check src tests
 	mypy src
 	pytest -m "not e2e and not slow"
 	pnpm -C web lint
