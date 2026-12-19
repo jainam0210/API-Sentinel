@@ -1,11 +1,14 @@
 import type { ComponentProps } from 'react'
 import { Slot } from '@radix-ui/react-slot'
-import { cva } from 'class-variance-authority'
+import { cva, type VariantProps } from 'class-variance-authority'
 import { twMerge } from 'tailwind-merge'
 
-const styles = cva('inline-flex items-center rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-slate-100 aria-[current=page]:bg-teal-50 aria-[current=page]:text-teal-800')
+const styles = cva('button', {
+  variants: { skin: { primary: 'button-primary', danger: 'button-danger', subtle: 'button-subtle' } },
+})
 
-export function Button({ asChild, className, ...props }: ComponentProps<'button'> & { asChild?: boolean }) {
+export function Button({ asChild, className, skin, type = 'button', ...props }:
+  ComponentProps<'button'> & VariantProps<typeof styles> & { asChild?: boolean }) {
   const Component = asChild ? Slot : 'button'
-  return <Component className={twMerge(styles(), className)} {...props} />
+  return <Component className={twMerge(styles({ skin }), className)} type={asChild ? undefined : type} {...props} />
 }

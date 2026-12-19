@@ -1,0 +1,259 @@
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Play } from 'lucide-react'
+import { api, projectQuery, useTargets, value } from '../api/client'
+import type { Data } from '../api/client'
+import { Badge, Empty, ErrorText, Field, formData, list, methods, Page, Panel, QueryState, readOnlyMethods } from '../components/dashboard'
+import { ProjectSelect, SpecSelect, VersionSelect } from '../components/selectors'
+import { Button } from '../components/ui/button'
+
+const strategies = [
+  ['examples', 'Spec examples'], ['positive', 'Positive'], ['negative', 'Negative'], ['boundary', 'Boundary'],
+  ['stateful', 'Stateful'], ['performance', 'Performance'],
+] as const
+const limits = [
+  ['max_examples_per_op', 'Examples per operation', 50, 10000, 1],
+  ['max_requests_total', 'Total requests', 1000, 1440000, 1],
+  ['max_run_seconds', 'Run duration (s)', 300, 7200, 1],
+  ['request_timeout_s', 'Request timeout (s)', 10, 120, 'any'],
+  ['rate_limit_rps', 'Rate limit (requests/s)', 2, 200, 'any'],
+  ['concurrency', 'Performance and replay concurrency', 1, 32, 1],
+  ['max_request_bytes', 'Request size limit (bytes)', 1048576, 16777216, 1],
+  ['max_response_bytes', 'Response size limit (bytes)', 1048576, 16777216, 1],
+  ['max_stateful_steps', 'Stateful steps', 10, 1000, 1],
+] as const satisfies readonly [keyof Data['Limits'], string, number, number, number | 'any'][]
+const checks: Data['Checks'] = {
+  enabled: ['not_a_server_error', 'status_code_conformance', 'content_type_conformance', 'response_schema_conformance',
+    'response_headers_conformance', 'negative_data_rejection', 'positive_data_acceptance', 'ignored_auth'],
+  invariants: [], ignore_volatile: [],
+}
+const authKinds: [Data['AuthConfig']['kind'], string][] = [
+  ['none', 'None'], ['bearer', 'Bearer token'], ['api_key', 'API key'], ['basic', 'Basic'],
+  ['headers', 'Custom headers'], ['oauth2_cc', 'OAuth2 client credentials'],
+]
+const referencePattern = String.raw`(?:env:[A-Za-z_][A-Za-z0-9_]*|session:[A-Za-z0-9_\-]+)`
+const isReference = new RegExp(`^${referencePattern}$`)
+const csv = (field: FormDataEntryValue | null) => String(field ?? '').split(',').map(item => item.trim()).filter(Boolean)
+const authFields = {
+  none: [], bearer: [['token', 'Token reference']], api_key: [['key', 'Key reference']],
+  basic: [['username', 'Username reference'], ['password', 'Password reference']],
+  headers: [], oauth2_cc: [['client_id', 'Client ID reference'], ['client_secret', 'Client secret reference']],
+}
+
+function authConfig(form: FormData, kind: Data['AuthConfig']['kind']): Data['AuthConfig'] {
+  const entries = kind === 'headers'
+    ? String(form.get('headerRefs') ?? '').split('\n').filter(line => line.trim()).map(line => line.split('=', 2).map(part => part.trim()))
+    : authFields[kind].map(([id]) => [id, String(form.get(id) ?? '')])
+  if (kind !== 'none' && (!entries.length || entries.some(([key, ref]) => !key || !ref || !isReference.test(ref)))) {
+    throw new Error('Use env:VARIABLE or session:ID credential references.')
+  }
+  const auth: Data['AuthConfig'] = { kind, values: Object.fromEntries(entries), scopes: [] }
+  if (kind === 'api_key') {
+    auth.location = form.get('location') as Data['AuthConfig']['location']
+    auth.name = String(form.get('keyName')).trim()
+  }
+  if (kind === 'oauth2_cc') {
+    auth.token_url = String(form.get('tokenUrl'))
+    auth.scopes = csv(form.get('scopes'))
+  }
+  return auth
+}
+
+function Authentication({ kind, change, initial }: {
+  kind: Data['AuthConfig']['kind']; change: (kind: Data['AuthConfig']['kind']) => void; initial?: Data['AuthConfig']
+}) {
+  return <Panel title="Authentication"><div className="fields">
+    <Field label="Authentication type"><select value={kind} onChange={event => change(event.target.value as typeof kind)}>
+      {authKinds.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+    </select></Field>
+    {authFields[kind].map(([id, label]) => <Field key={id} label={label} hint="env:VARIABLE or session:ID">
+      <input name={id} defaultValue={initial?.values[id]} pattern={referencePattern} autoComplete="off" required />
+    </Field>)}
+    {kind === 'api_key' && <>
+      <Field label="Key location"><select name="location" defaultValue={initial?.location ?? 'header'}><option value="header">Header</option>
+        <option value="query">Query</option><option value="cookie">Cookie</option></select></Field>
+      <Field label="Key name"><input name="keyName" required defaultValue={initial?.name ?? ''} /></Field>
+    </>}
+    {kind === 'oauth2_cc' && <>
+      <Field label="Token URL"><input name="tokenUrl" type="url" required defaultValue={initial?.token_url ?? ''} /></Field>
+      <Field label="Scopes" hint="Separate scopes with commas."><input name="scopes" defaultValue={initial?.scopes.join(', ')} /></Field>
+    </>}
+  </div>
+    {kind === 'headers' && <Field label="Header references" hint="One header per line, for example X-Service-Key=env:SERVICE_KEY">
+      <textarea name="headerRefs" required rows={3} spellCheck={false} autoComplete="off"
+        defaultValue={Object.entries(initial?.values ?? {}).map(([key, ref]) => `${key}=${ref}`).join('\n')} />
+    </Field>}
+  </Panel>
+}
+
+function RunEditor({ project, version, selected, saved }: {
+  project: string; version: string; selected: Data['Selection']; saved?: Data['RunConfig']
+}) {
+  const [targetId, setTargetId] = useState('')
+  const [override, setOverride] = useState(false)
+  const [kind, setKind] = useState<Data['AuthConfig']['kind']>(saved?.auth.kind ?? 'none')
+  const [enabled, setEnabled] = useState(new Set(strategies.filter(([id]) => saved?.strategies[id].enabled
+    ?? (id === 'examples' || id === 'positive')).map(([id]) => id)))
+  const [rate, setRate] = useState(String(saved?.limits.rate_limit_rps ?? 2))
+  const [notice, setNotice] = useState('')
+  const targets = useTargets(project)
+  const navigate = useNavigate()
+  const client = useQueryClient()
+  const target = targets.data?.find(item => item.id === targetId)
+  const restricted = target?.env_kind === 'production' && !override
+  const invalidTarget = restricted && target.allowed_methods.some(method => !readOnlyMethods.includes(method))
+  const invalidSelection = target && selected.methods.some(method => !target.allowed_methods.includes(method))
+  const mutation = useMutation({
+    mutationFn: async ({ data, save }: { data: FormData; save: boolean }) => {
+      if (!target) throw new Error('Choose an authorized target.')
+      const { id: _targetId, project_id: _projectId, ...snapshot } = target
+      void _targetId; void _projectId
+      const active = Object.fromEntries(strategies.map(([id]) => [id, {
+        enabled: enabled.has(id) && !(restricted && (id === 'performance' || id === 'stateful')),
+        options: saved?.strategies[id].options ?? {},
+      }])) as Data['Strategies']
+      if (!Object.values(active).some(strategy => strategy.enabled)) throw new Error('Enable at least one strategy.')
+      const runLimits = Object.fromEntries(limits.map(([id]) => [id, Number(data.get(id))])) as Data['Limits']
+      if (runLimits.request_timeout_s <= 0 || runLimits.rate_limit_rps <= 0) {
+        throw new Error('Request timeout and rate limit must be greater than zero.')
+      }
+      const body: Data['RunConfig'] = {
+        project_id: project, spec_version_id: version, target: snapshot,
+        auth: authConfig(data, kind), strategies: active,
+        limits: runLimits,
+        selection: {
+          ...selected, operation_ids: csv(data.get('operationIds')), exclude: csv(data.get('exclude')),
+          path_glob: String(data.get('pathGlob')).trim() || '*',
+        },
+        checks: saved?.checks ?? checks, engine_versions: {},
+        allow_unsafe_production: target.env_kind === 'production' && override,
+        ...(data.get('seed') ? { seed: Number(data.get('seed')) } : {}),
+      }
+      if (save) {
+        const name = String(data.get('configName')).trim()
+        if (!name) throw new Error('Enter a name to save the configuration.')
+        const config = value(await api.POST('/api/v1/configs', { body: { name, config: body } }))
+        return { saved: config.name }
+      }
+      const run = value(await api.POST('/api/v1/runs', { body }))
+      return { run }
+    },
+    onSuccess: result => {
+      if (result.run) {
+        client.setQueryData(['run', result.run.id], result.run)
+        void client.invalidateQueries({ queryKey: ['runs'] })
+        navigate(`/runs/${encodeURIComponent(result.run.id)}/live`)
+      } else {
+        void client.invalidateQueries({ queryKey: ['configs'] })
+        setNotice(`Saved configuration “${result.saved}”.`)
+      }
+    },
+  })
+  function submit(event: FormEvent<HTMLFormElement>) {
+    const data = formData(event)
+    if (invalidTarget || invalidSelection || mutation.isPending) return
+    setNotice('')
+    const submitter = (event.nativeEvent as SubmitEvent).submitter
+    mutation.mutate({ data, save: submitter instanceof HTMLButtonElement && submitter.value === 'save' })
+  }
+  return <form onSubmit={submit} className="stack">
+    <Panel title="Target and selection">
+      <QueryState query={targets} loading="targets">
+        {targets.data?.length ? <Field label="Target"><select required value={targetId} onChange={event => {
+          setTargetId(event.target.value); setOverride(false)
+        }}>
+          <option value="">Choose an authorized target</option>
+          {targets.data.map(item => <option key={item.id} value={item.id}>{item.name} ({item.env_kind})</option>)}
+        </select></Field> : <Empty>Add an authorized target in Projects first.</Empty>}
+      </QueryState>
+      {target && <div className="target-summary"><Badge value={target.env_kind} /> <code>{target.base_url}</code>
+        <small>Authorized by {target.authorized_by} · Methods allowed by target: {list(target.allowed_methods)}</small></div>}
+      {target?.env_kind === 'production' && <>
+        <p className={`notice ${override ? 'danger' : 'warn'}`}>{override
+          ? 'Unsafe production override enabled for this run.'
+          : 'Production restricts testing to GET, HEAD and OPTIONS at up to 2 requests/s. Stateful and performance strategies are disabled.'}</p>
+        <label className="check"><input type="checkbox" checked={override} onChange={event => setOverride(event.target.checked)} />
+          Allow unsafe production settings for this run</label>
+      </>}
+      {invalidTarget && <p className="notice danger" role="alert">This target allows additional methods. Edit its allowlist in Projects to run with production restrictions.</p>}
+      {invalidSelection && <p className="notice danger" role="alert">The selected method is outside this target’s allowlist.</p>}
+      <p>{selected.tags.length ? `Selected tags · ${list(selected.tags)}`
+        : selected.methods.length ? `Selected methods · ${list(selected.methods)}`
+          : selected.operation_ids.length ? 'Selected operations' : 'Whole specification by default'}</p>
+      <div className="fields">
+        <Field label="Include operation IDs" hint="Separate IDs with commas."><input name="operationIds" defaultValue={selected.operation_ids.join(', ')} /></Field>
+        <Field label="Exclude operation IDs" hint="Separate IDs with commas."><input name="exclude" defaultValue={selected.exclude.join(', ')} /></Field>
+        <Field label="Include path pattern"><input name="pathGlob" defaultValue={selected.path_glob} /></Field>
+      </div>
+    </Panel>
+    <Panel title="Strategies"><fieldset className="checkbox-group"><legend>Generation and execution</legend>
+      {strategies.map(([id, label]) => {
+        const disabled = !!restricted && (id === 'stateful' || id === 'performance')
+        return <label key={id}><input type="checkbox" checked={enabled.has(id) && !disabled} disabled={disabled} onChange={event => {
+          const next = new Set(enabled)
+          if (event.target.checked) next.add(id)
+          else next.delete(id)
+          setEnabled(next)
+        }} />{label}</label>
+      })}
+    </fieldset>
+      {enabled.has('stateful') && !restricted && <p className="notice warn" role="status">Stateful testing can create, update, and delete resources. Verify cleanup on the target before starting.</p>}
+      {enabled.has('performance') && !restricted && <p className="notice info">Controlled measurement, not a load test.</p>}
+    </Panel>
+    <Panel title="Budgets and limits"><div className="fields">
+      {limits.map(([id, label, fallback, max, step]) => <Field key={id} label={label}>
+        {id === 'rate_limit_rps'
+          ? <input type="number" name={id} required min={0} max={restricted ? 2 : max} step={step}
+            value={restricted && Number(rate) > 2 ? '2' : rate} onChange={event => setRate(event.target.value)} />
+          : <input type="number" name={id} required min={step === 'any' ? 0 : 1} max={max} step={step} defaultValue={saved?.limits[id] ?? fallback} />}
+      </Field>)}
+      <Field label="Seed" hint="Leave blank to let the server generate it."><input name="seed" type="number" min={0}
+        max={Number.MAX_SAFE_INTEGER} defaultValue={saved?.seed} /></Field>
+    </div></Panel>
+    <Authentication kind={kind} change={setKind} initial={saved?.auth} />
+    <Panel title="Start or save"><Field label="Saved configuration name"><input name="configName" /></Field>
+      <ErrorText error={mutation.error} />
+      {notice && <p role="status">{notice}</p>}
+      <div className="actions"><Button skin="primary" type="submit" disabled={!target || !!invalidTarget || !!invalidSelection || mutation.isPending}>
+        <Play size={16} /> {mutation.isPending ? 'Submitting…' : 'Start run'}
+      </Button>
+      <Button type="submit" value="save" disabled={!target || !!invalidTarget || !!invalidSelection || mutation.isPending}>Save configuration</Button></div>
+    </Panel>
+  </form>
+}
+
+export function RunConfig() {
+  const [params, setParams] = useSearchParams()
+  const project = params.get('project') ?? ''
+  const spec = params.get('spec') ?? ''
+  const version = params.get('version') ?? ''
+  const configId = params.get('config') ?? ''
+  const configs = useQuery({
+    queryKey: ['configs', project], enabled: !!project && !!configId,
+    queryFn: async ({ signal }) => value(await api.GET('/api/v1/configs', { params: projectQuery(project), signal })),
+  })
+  const saved = configs.data?.find(item => item.id === configId)?.config
+  const method = methods.find(item => item === params.get('method'))
+  const selected: Data['Selection'] = saved?.selection ?? {
+    operation_ids: params.getAll('operation'), tags: params.getAll('tag'), methods: method ? [method] : [], exclude: [], path_glob: '*',
+  }
+  const selectedVersion = version || saved?.spec_version_id || ''
+  return <>
+    <Page title="Run configuration" description="Choose a target, test strategies, and limits for this run."
+      back={{ to: '/runs', text: 'Test Runs' }} actions={<Button asChild><Link to="/explorer">Select in API Explorer</Link></Button>} />
+    <Panel title="Specification"><div className="fields">
+      <ProjectSelect id={project} change={id => setParams({ project: id })} />
+      <SpecSelect project={project} id={spec} change={id => setParams({ project, spec: id })} />
+      <VersionSelect spec={spec} id={selectedVersion} change={id => setParams({ project, spec, version: id })} />
+      {!spec && selectedVersion && <p>Saved specification version <code>{selectedVersion}</code></p>}
+    </div></Panel>
+    {project && configId && <QueryState query={configs} loading="saved configuration">
+      {!saved && <Empty>The saved configuration is unavailable.</Empty>}
+    </QueryState>}
+    {project && selectedVersion ? <RunEditor key={`${project}/${spec}/${selectedVersion}/${configId}`}
+      project={project} version={selectedVersion} selected={selected} saved={saved} />
+      : !configId && <Empty>Choose a project and specification version to configure a run.</Empty>}
+  </>
+}
