@@ -2,6 +2,7 @@ name: Sentinel demo
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
+  actions: read
   security-events: write
 jobs:
   demo:
@@ -51,6 +52,7 @@ jobs:
           path: reports/
           if-no-files-found: error
       - uses: github/codeql-action/upload-sarif@v4
+        if: ${{ !github.event.repository.private }}
         if: github.event_name != 'pull_request' && always() && hashFiles('reports/run.sarif') != ''
         with:
           sarif_file: reports/run.sarif
