@@ -20,6 +20,21 @@ Open http://127.0.0.1:5173 or http://127.0.0.1:8765/docs.
 Use `uv run api-sentinel validate FILE` or `uv run api-sentinel inspect FILE --json`.
 See [decisions](docs/DESIGN_DECISIONS.md) for tested library APIs and limitations.
 
+Credentials are given by reference, such as `env:BOOK_KEY`. Each secret must be at
+least 8 characters; shorter values are refused before a request is sent (CLI exit
+2, API 422). A basic-auth username and an OAuth client ID are identifiers, not
+secrets: they have no minimum and are not masked on their own. Custom header
+values are secret unless a header says otherwise:
+
+```toml
+[auth]
+kind = "headers"
+
+[auth.values]
+X-Service-Key = "env:SERVICE_KEY"
+X-Tenant-ID = { ref = "env:TENANT_ID", secret = false }
+```
+
 ## Docker
 
 `docker compose up --build` serves the API and dashboard on http://127.0.0.1:8765

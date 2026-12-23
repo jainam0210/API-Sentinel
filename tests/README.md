@@ -91,10 +91,9 @@ loopback ports. Capture raw output in private temporary files.
 | F-16 | integration/test_round1.py, test_stopped_worker_escalation. A stopped Linux worker cannot handle SIGTERM and the supervisor reaps it | Omit escalation to SIGKILL |
 | F-20 | e2e/test_bookstore_flow.py, test_demo_ci runs in make check. Runs the composite shell step for both variants and checks policy exits, JSON, JUnit, SARIF and breaking diff | Ignore the policy exit |
 
-Remaining release evidence includes the dialect and unsupported-constraint
-matrix, arbitrary reference error locations, query-only minimization metrics,
-failure timestamps after event retention, accessibility and responsive review, hosted Actions uploads,
-and measured benchmarks including multi-seed performance and grouping.
+Remaining release evidence includes hosted Actions uploads, a manual screen
+reader review, and measured benchmarks from a committed revision including
+multi-seed performance and grouping.
 Desktop route assertions and local workflow commands do not establish
 those results.
 
@@ -160,7 +159,31 @@ browser test starts its own API, database and Vite proxy (`web/e2e/fixtures.ts`)
 | Dashboard files load without the token; every `/api` route requires it | `integration/server/test_web.py` |
 | Compose override passes credential names only and is ignored by git | `unit/test_compose.py` |
 | Accepted deletes are read back: confirmed removed, still present or not verified | `integration/engine/test_cleanup.py`, `integration/engine/test_run.py::test_resource_lifecycle` |
-| Fuzzing withholds repeat deletes of valid identifiers, and only those | `integration/engine/test_cleanup.py` (the withholding tests) |
+| Generated deletes run after every reading phase, for every valid identifier; user delete cases stay in the user phase | `integration/engine/test_cleanup.py::test_generated_deletes_wait_for_every_reading_phase`, `::test_a_delete_failing_on_a_later_identifier_is_found`, `::test_user_delete_cases_run_in_the_user_phase` |
 | A linked resource that answers 404 after its 201 create is a finding | `integration/engine/test_cleanup.py::test_created_resource_that_cannot_be_read_is_reported` |
 | Replay does not judge input whose recorded refusal was only that nothing was there | `integration/engine/test_cleanup.py::test_replay_judges_input_only_if_its_refusal_was_about_the_input` |
 | A stored group's representative is the latest run's first observation | `unit/store/test_repository.py::test_group_representative_is_the_latest_runs_first_observation` |
+
+## Step 3M audit
+
+| Requirement | Test |
+|---|---|
+| F-11 a smaller query or path is retained with an unchanged body, with three replays | `integration/engine/test_run.py::test_shrink_outside_the_body_is_retained` |
+| F-11 the shrunk case fails the way the original did | `integration/engine/test_run.py::test_shrinking_never_moves_to_a_different_violation` |
+| F-11 only a strictly smaller input counts, and masked values do not | `unit/reports/test_exports.py::test_only_a_strictly_smaller_input_counts_as_shrunk` |
+| F-21 run JSON and corpus load, and captures stay masked, with a credential that is a number or occurs in every time | `integration/cli/test_overlapping_credential.py` |
+| D-log-54 secrets under eight characters are refused by CLI commands and API endpoints without echoing them | `integration/cli/test_credential_length.py`, `unit/engine/test_auth.py::test_the_engine_requires_eight_characters`, `integration/engine/test_run.py::test_short_credentials_send_nothing`, `integration/server/test_live_api.py::test_sequence_replay_by_id_over_api_and_cli` |
+| D-log-54 a short basic username, OAuth client ID or `secret = false` header is accepted and unmasked; the password, secret, token, key and Authorization header, with the encoded pair, appear in no CLI, API, export or database output | `integration/cli/test_identifier_redaction.py`, `unit/engine/test_auth.py::test_only_identifiers_may_be_short_and_only_they_are_unmasked`, `::test_the_encoded_pair_is_masked_before_anything_is_sent` |
+| D-log-54 header secrecy: default, refused names and kinds, report masking | `unit/security/test_auth_config.py` |
+| D-log-54 the database accepts the flag for custom headers only | `integration/test_migrations.py::test_only_custom_headers_may_state_secrecy_in_the_database` |
+| D-log-54 the dashboard saves and reopens identifier headers | `web/src/App.test.tsx` |
+| D-log-52 benchmark run directories are ignored and evidence files are not | `unit/test_ignore_rules.py` |
+| F-21 only untrusted values are masked in records and configuration | `security/test_short_credential_records.py` |
+| Exports written with `withheld_deletes` still load | `unit/reports/test_exports.py::test_a_phase_from_an_older_export_still_loads` |
+| D-log numbers are unique | `unit/test_design_log.py` |
+| F-02 unsupported constructs per operation, and data that is not a construct | `unit/spec/test_ingest.py::test_unsupported_construct_matrix` |
+| F-02 reference, depth, alias and size errors are located | `unit/spec/test_ingest.py::test_reference_errors_are_located`, `::test_depth_alias_and_size_errors_are_located`, `::test_errors_in_referenced_files_name_both_places` |
+| F-12 identical runs keep the same corpus | `unit/analysis/test_regression.py::test_corpus_keeps_the_same_repeats_whatever_their_ids_are` |
+| F-16 the real CLI ends normally when its request budget runs out, also inside sequences | `e2e/test_bookstore_flow.py::test_cli_finishes_within_the_request_budget` |
+| F-17 WCAG 2.1 A and AA rules and no sideways scrolling, every view at three widths | `web/e2e/accessibility.spec.ts` |
+| F-17 keyboard reaches the skip link, navigation and dialogs; focus returns | `web/e2e/accessibility.spec.ts` |

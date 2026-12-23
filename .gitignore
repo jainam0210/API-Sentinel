@@ -9,6 +9,8 @@ playwright-report/
 *.db-*
 .env
 bench/results/tmp/
+# Benchmark run directories are large. Commit compact, compressed evidence files (D-log-52).
+bench/results/raw/*/
 .hypothesis/
 __pycache__/
 *.py[cod]

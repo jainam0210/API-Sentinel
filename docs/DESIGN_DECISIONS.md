@@ -406,7 +406,7 @@ OAuth uses client_id and client_secret, and custom headers use their names.
 Use the same observation adapter for CLI and worker runs. The store owns
 transactional start, failure grouping, threshold evaluation and terminal events.
 The engine owns the request budget including reproduction attempts. Strict
-body reduction is required for a successful shrink. If a budget ends early
+body reduction is required for a successful shrink (widened by D-log-46). If a budget ends early
 the result cannot claim three successful reproductions. A second execution
 loop would risk different policy or check outcomes.
 
@@ -826,6 +826,9 @@ is that a delete defect which depends on one particular existing identifier may
 be missed. Running delete operations last was the alternative; it would have
 interleaved the phases and starved deletes under a request budget.
 
+The withholding described above reduced delete coverage without approval and is
+replaced by D-log-47. The linked-resource finding below stays.
+
 A sequence also reports a 404 or 410 when reading a resource that one of its own
 201 responses just linked to and that it has not deleted: "Created resource
 cannot be read back".
@@ -848,3 +851,160 @@ was 404, nothing was there to act on and the input was never examined: a later
 2xx, for example a delete whose only fault is a malformed Accept header, is
 judged neither way. Comparison still reports the status change. A 400 or 422
 refusal is still judged.
+
+## D-log-46 — A shrink counts when the input is smaller and fails the same way
+
+This widens the body-only rule in D-log-21. Body JSON bytes are compared first.
+When they are equal, path, query and header bytes decide, leaving out masked
+values and sensitive names so that masking cannot look like a reduction. A
+truncated body cannot be compared. A request with no body measures zero, which
+corrects D-log-38: only an uncaptured or truncated body is `unavailable`.
+
+While shrinking, a candidate counts only if it has the identity used for
+grouping: check name, status class, schema location and normalized message.
+Matching the check name alone let a smaller input that broke a different field
+replace the original, which surfaced once query and path reductions were kept.
+The cost is that a shrink can no longer move from one violation to a simpler one.
+
+## D-log-47 — Generated deletes run after all other fuzzing
+
+The `examples`, `positive`, `negative`, `boundary` and `user` phases send every
+operation except `DELETE`. A `deletes` pass then runs the fuzzing strategies on
+the delete operations under the same budget, allowlist and exclusions. Each case
+keeps its own phase name, so reports and replay see no new case phase; the event
+stream and phase table gain a `deletes` entry. Stateful and performance phases
+follow. User delete cases run in the `user` phase as before. Nothing is withheld,
+so a delete that fails only for a later identifier is still found.
+`withheld_deletes` is removed in contracts 6.0.0; exports that carry it still
+load.
+
+The trade-off is that a run which exhausts its request or time budget before the
+pass sends no generated deletes. Withholding repeat deletes (D-log-43) kept
+budget for them but lost coverage. Deleting inside each phase was the original
+behaviour and removed the seeded rows before later phases read them.
+
+## D-log-48 — Exports and stored records are masked field by field
+
+Masking used to run over the finished text of a report. A short numeric
+credential then rewrote times, counts and identifiers, which produced JSON that
+did not parse or did not satisfy its contract. Untrusted values are now masked
+before serialization. Field names, times, measured numbers, enumerated values,
+identifiers, digests and version strings are kept. Numbers inside captured path,
+query and body data are masked when they spell a credential. A URL that contains
+one becomes `https://redacted.invalid/`, so the record still loads. Free-form
+strings and keys are masked as before, as is any stored value that is not a
+known record.
+
+The trade-off is that a kept field is trusted by its name: a field filled from
+target data must not use one of the names in `redact.WRITTEN`. A credential that
+happens to equal part of a time or identifier stays visible there, where it
+cannot be told apart from the tool's own text. Refusing short credentials was
+the alternative; it would reject values that a target may really issue.
+D-log-54 now refuses configured secrets under eight characters.
+
+## D-log-49 — Unsupported constructs come from keywords, and input errors are located
+
+Example, default, enum, const and `x-` values are data, so a `format` or
+`callbacks` key inside them is no longer listed as unsupported. Names under
+`properties`, `responses`, `headers` and similar maps are not read as keywords,
+so a property called `default` is still examined. Media types with an `+xml`
+suffix count as XML in Swagger 2.0 lists too. Depth, dynamic reference and alias
+errors now name a JSON pointer or a line, and an error about the whole document
+uses `/`. The alternative, a JSON Schema walker per dialect, would be more exact
+about keyword positions at a much higher maintenance cost.
+
+## D-log-50 — The corpus keeps repeats by send time
+
+The corpus keeps a seeded sample of passing cases per operation. Repeats of one
+request were ordered by their random ID, so two identical runs kept different
+copies, whose replies differ as target data changes, and comparisons of the same
+pair reported different counts. Repeats are now ordered by send time. Latency
+flags still depend on timing. Keeping every repeat would be simpler and would
+grow the corpus without bound.
+
+## D-log-51 — Focus follows in-app navigation, not the first page load
+
+The view heading took focus on first load, so forward tabbing never reached the
+skip link or the navigation. It now takes focus only after navigation inside the
+app, detected from the router's history index. A closed dialog returns focus to
+the control that opened it. Accessibility and width checks use axe-core
+(`@axe-core/playwright`, a development dependency) at 1440, 800 and 375 pixels
+for WCAG 2.1 A and AA rules. Automated rules cover only part of those criteria;
+screen reader behaviour was not tested by hand.
+
+## D-log-52 — Benchmark evidence is committed compact
+
+Jainam decided on 2026-12-23. None of the runs made before this entry and still
+untracked is committed. From Step 7, the repository holds compact evidence only:
+per-run results JSONL, `env.json`, aggregates and per-defect tables, compressed.
+Full traces go into a `.tar.zst` release asset, and its sha256 is recorded in
+`bench/README.md`. Git ignores run directories under `bench/results/raw/`, so
+compact evidence is stored as files directly in that folder. Run directories
+committed earlier stay tracked.
+
+The alternative was committing the run directories: a five-seed dev run is 58 to
+76 MB, which would stay in every clone. The trade-off is that a reader needs the
+release asset to inspect a single request, and the Step 7 packaging still has to
+be written.
+
+## D-log-53 — Report artifacts stand in for a SARIF upload while private
+
+Jainam decided on 2026-12-23. `sentinel-demo.yml` uploads SARIF only when the
+repository is public. While it is private, the hosted evidence for F-20 is the
+uploaded report artifacts, which include `run.sarif`. The hosted SARIF upload is
+verified at public release. The alternative was making the repository public or
+enabling code scanning for it now. The trade-off is that the upload step has not
+run on GitHub, so a problem with its permissions or with the file would appear
+only at release.
+
+## D-log-54 — Secrets are at least eight characters; identifiers are not secrets
+
+Jainam decided on 2026-12-23. A short value also occurs inside times,
+identifiers and ordinary text, where masking cannot tell it apart, so a
+configured secret under eight characters is refused: CLI exit 2, API 422. The
+message names the configuration key and the environment variable, never the
+value.
+
+Identifiers are not secrets. They have no minimum and are not masked where they
+stand alone:
+
+- the basic-auth `username`;
+- the OAuth `client_id`;
+- a custom header declared `{ ref = "env:NAME", secret = false }`, for values
+  such as a tenant ID.
+
+A custom header is secret unless it says `secret = false`. A name that carries
+credentials (`Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`,
+`X-API-Key`, or one containing password, secret, token or API key) cannot be
+declared public, and no other auth kind takes the flag. Passwords, client
+secrets, tokens and API keys are masked as before. The `Authorization` header is
+masked whole by name, and the encoded `username:password` or
+`client_id:client_secret` pair is masked by value wherever it is echoed, so an
+identifier never appears inside that header in redacted output. The explicit
+`--include-secrets` cURL export still prints real credentials.
+
+The minimum is checked at CLI configuration, saved configurations and run
+creation, and again where the engine loads credentials, so a secret shortened
+after a run was stored stops replay and corpus comparison. `POST /sessions` does
+not check length, because a session value does not say whether it will be a
+password or a username. Tokens a target issues during a run are not
+configuration and are not checked. The server's own `API_SENTINEL_TOKEN` is
+unchanged.
+
+`auth.values` now holds a reference string or `{ref, secret}`, so contracts are
+7.0.0 and revision 0004 widens the database guards for custom headers only. The
+dashboard writes the flag as `secret:false` at the end of a header line.
+
+The alternatives were masking identifiers like secrets, which either refuses a
+user called `admin` or leaves short values to be masked unreliably, and a
+separate list of public header names. The trade-off is that a username or client
+ID echoed by a target is now visible in stored cases and reports, and a header
+wrongly declared public is stored in clear.
+
+## D-log-55 — The screen reader review is manual, in Step 4
+
+Jainam decided on 2026-12-23 to review the dashboard with a screen reader by hand
+in Step 4. The automated axe-core and width checks of D-log-51 stay in
+`make e2e`. The alternative was to leave the review out. The trade-off is that
+F-17 has no screen reader evidence until then, and problems found arrive after
+the views are built.

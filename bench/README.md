@@ -47,12 +47,48 @@ post-run replays have their own scoped budgets.
 The public CLI supplies final minimization and reproducibility statuses.
 Phase-isolated shrink time and attempt counts remain unavailable and appear as
 null in the raw records. The CLI timings include interpreter, renderer, and
-process startup where labelled. Supervised-worker RSS remains open with the
-public CLI interface. The [Step 2M worker trial](results/raw/step2m-worker-rss.json)
-records worker RSS from an earlier checkout. The stateful suite uses the
-ordinary link-driven phase. A confirmed CRUD probe against the bookstore sent
-the create request without a JSON Content-Type and failed before recording a
-lifecycle. The full comparison here measures the automatic link-driven results.
+process startup where labelled. The public CLI interface does not expose supervised-worker
+RSS. The slow test `test_demo_worker_rss` measures it, and its latest recorded
+[worker trial](results/raw/step3a-worker-rss.json) ran every phase for 2,047
+cases with a 196.9 MB peak, on an earlier revision than the comparison. The
+stateful suite measures the ordinary link-driven phase. The confirmed CRUD
+lifecycle is a separate option, covered against the bookstore by
+`tests/e2e/test_bookstore_flow.py::test_cli_confirmed_lifecycle` and not part of
+these figures.
+
+## Dev results are tuned, and what a rerun reproduces
+
+The engine was changed in response to dev results (D-log-36, D-log-44 and
+D-log-47), so every dev figure is **dev-tuned**. It is not an estimate for an
+unseen API. The held-out set has not been run.
+
+Evidence to publish comes from a committed revision: `env.json` must show the
+commit in `git_sha` and `tracked_worktree_dirty` false.
+
+Two five-seed runs of one source tree on the same machine, without the manual
+baseline (25 trials each), were compared on 2026-12-23:
+
+| Metric | Reproduced |
+| --- | --- |
+| Defects detected, per approach and seed | yes, all 25 |
+| Request number of each first detection | yes |
+| Requests sent, recall, false-positive and pending candidate counts | yes |
+| `seconds_to_*`, `command_seconds`, `total_seconds`, `pre_request_seconds` | no, timing varies |
+
+`run_id` and clock readings differ by design. The manual baseline was not part
+of this comparison. Their raw output is not committed (D-log-52), so these two
+runs cannot be checked from the repository.
+
+## What gets committed
+
+Git ignores every run directory under `bench/results/raw/`. Run directories
+committed before this rule stay tracked. From Step 7, each published run commits
+compact evidence only, as compressed files directly in `bench/results/raw/`: the
+per-run results JSONL, `env.json`, the aggregates and the per-defect tables. The
+full traces are packed as a `.tar.zst` file and attached to the release, and the
+file's sha256 is recorded here.
+
+No release asset exists yet, so no sha256 is recorded.
 
 ## Output and hand labels
 
