@@ -17,7 +17,7 @@ from api_sentinel.reports.render import (
     report_export,
 )
 from api_sentinel.reports.reproduction import ReplayCase
-from api_sentinel.security.redact import redact
+from api_sentinel.security.redact import redact_record
 from api_sentinel.store.capture import run_scope
 
 _STATUS_TOTALS = ("documented_status_hits", "documented_status_total")
@@ -29,7 +29,8 @@ class Archive(BaseModel):
 
 
 def artifact_json(data: Any) -> str:
-    return canonical(redact(data))
+    """Serialize a contract record, or a list of them, masking its untrusted values."""
+    return canonical(redact_record(data))
 
 
 def formats(value: list[str]) -> list[Format]:
@@ -130,9 +131,7 @@ def write_reports(
         )
         archive = Archive(run_id=report.run.id, cases=selected)
         with run_scope(report.run.config.auth):
-            (destination / "run.corpus.json").write_text(
-                artifact_json(archive.model_dump(mode="json")), encoding="utf-8"
-            )
+            (destination / "run.corpus.json").write_text(artifact_json(archive), encoding="utf-8")
     return files
 
 
@@ -173,5 +172,5 @@ def run_json(report: Report, comparison: RegressionReport | None) -> str:
     data: dict[str, Any] = json.loads(report_export(report, "json").content)
     if comparison is not None:
         with run_scope(report.run.config.auth):
-            data["regression"] = redact(comparison.model_dump(mode="json"))
+            data["regression"] = redact_record(comparison)
     return canonical(data)

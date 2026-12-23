@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from api_sentinel.contracts import CaseRecord, Event, RunSummary
-from api_sentinel.security.redact import redact
+from api_sentinel.security.redact import redact_fields
 from api_sentinel.spec.registry import Doc
 
 
@@ -34,7 +34,7 @@ class Events:
                     "seq": self.seq,
                     "ts": datetime.now(UTC),
                     "type": kind,
-                    "payload": redact(payload),
+                    "payload": redact_fields(payload),
                 }
             )
         )

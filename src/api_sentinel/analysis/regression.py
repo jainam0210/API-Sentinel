@@ -46,7 +46,14 @@ def corpus(
     cases = list(cases)
     selected = []
     passing: dict[str, list[CaseRecord]] = defaultdict(list)
-    for case in sorted(cases, key=lambda item: (item.operation_id, request_key(item), item.id)):
+
+    # Repeats of one request are told apart by when they were sent. IDs are random, so
+    # ordering by them would keep a different repeat, and reply, on every identical run.
+    def order(item: CaseRecord) -> tuple[str, str, float, str]:
+        sent = item.timestamp.timestamp() if item.timestamp else 0.0
+        return item.operation_id, request_key(item), sent, item.id
+
+    for case in sorted(cases, key=order):
         if failed(case) or case.id in protected:
             selected.append(case)
         else:

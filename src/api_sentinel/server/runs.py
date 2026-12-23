@@ -15,6 +15,7 @@ from typing import Protocol
 from api_sentinel.cli.execution import runtime_config
 from api_sentinel.contracts.config import RunConfig
 from api_sentinel.contracts.results import RunSummary
+from api_sentinel.security.credentials import check_credentials
 from api_sentinel.store.repo import ACTIVE, Missing, Repository
 
 
@@ -73,7 +74,10 @@ class Supervisor:
             from api_sentinel.security.redact import credential_scope
 
             values = self.repository.session_values(config)
-            with credential_scope(values=values.values(), headers=config.auth.credential_names()):
+            references = config.auth.secret_references()
+            check_credentials(references, values)
+            secrets = [values[ref[8:]] for ref in references.values() if ref.startswith("session:")]
+            with credential_scope(values=secrets, headers=config.auth.secret_names()):
                 run = self.repository.create_run(runtime_config(config))
             self.pending.append(run.id)
             self.drain()

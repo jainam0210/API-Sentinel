@@ -663,7 +663,7 @@ export interface components {
              * @default {}
              */
             values: {
-                [key: string]: string;
+                [key: string]: string | components["schemas"]["CredentialRef"];
             };
             /** Location */
             location?: ("header" | "query" | "cookie") | null;
@@ -806,6 +806,19 @@ export interface components {
             operations_total: number;
             /** Operations */
             operations: components["schemas"]["OperationCoverage"][];
+        };
+        /**
+         * CredentialRef
+         * @description A custom header reference that states whether its value is secret.
+         */
+        CredentialRef: {
+            /** Ref */
+            ref: string;
+            /**
+             * Secret
+             * @default true
+             */
+            secret: boolean;
         };
         /** Deleted */
         Deleted: {
@@ -1153,12 +1166,6 @@ export interface components {
             cleanup?: {
                 [key: string]: number;
             };
-            /**
-             * Withheld Deletes
-             * @description Delete cases naming a valid identifier, not sent after one was accepted.
-             * @default 0
-             */
-            withheld_deletes: number;
             /** Stateful Minimization */
             stateful_minimization?: ("supported" | "not achieved") | null;
         };

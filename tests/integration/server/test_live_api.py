@@ -453,6 +453,8 @@ changes = {{ revision = 1 }}
 """)
         runner = CliRunner()
         args = ["test", "spec.json", "--strategies", "stateful", "--report-dir", "out", "--save"]
+        monkeypatch.setenv("SEQUENCE_TOKEN", "sequence-token")
+        args += ["--auth", "bearer:env:SEQUENCE_TOKEN"]
         result = runner.invoke(main.app, args)
         # The fixture never applies the update, which the default stateful policy fails.
         assert result.exit_code == 1, (result.output, result.exception)
@@ -485,6 +487,15 @@ changes = {{ revision = 1 }}
                 assert missing.status_code == 404
             unknown = runner.invoke(main.app, ["replay-sequence", run_id, "nope"])
             assert unknown.exit_code == 2
+
+            # The variable may have been shortened since the run was stored.
+            monkeypatch.setenv("SEQUENCE_TOKEN", "seven77")
+            message = "Credential 'token' from env:SEQUENCE_TOKEN is shorter than 8 characters"
+            short = runner.invoke(main.app, ["replay-sequence", run_id, sequence_id])
+            assert (short.exit_code, short.stderr) == (2, message + "\n")
+            with TestClient(create_app(repo), base_url="http://127.0.0.1") as client:
+                response = client.post(path)
+                assert (response.status_code, response.json()) == (422, {"detail": message})
         finally:
             repo.engine.dispose()
             server.shutdown()

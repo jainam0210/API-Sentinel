@@ -34,7 +34,7 @@ def main(run_id: str, repo: Repository | None = None) -> int:
             cfg, output = assignment
             values = (
                 json.load(sys.stdin)
-                if any(v.startswith("session:") for v in cfg.auth.values.values())
+                if any(v.startswith("session:") for v in cfg.auth.references().values())
                 else {}
             )
             result = run(cfg, output, session=values)

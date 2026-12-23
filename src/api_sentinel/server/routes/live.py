@@ -119,8 +119,8 @@ def configs(repo: Repo, project_id: str | None = None) -> list[a.SavedConfig]:
 
 
 @router.post("/configs")
-def save_config(body: a.ConfigInput, repo: Repo) -> a.SavedConfig:
-    return repo.save_config(body)
+def save_config(body: a.ConfigInput, services: UseCases) -> a.SavedConfig:
+    return services.save_config(body)
 
 
 @router.delete("/configs/{config_id}")

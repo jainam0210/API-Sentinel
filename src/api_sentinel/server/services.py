@@ -9,10 +9,12 @@ from api_sentinel.cli.execution import (
     replay_cases,
     replay_sequence,
 )
+from api_sentinel.contracts import api as a
 from api_sentinel.contracts import results as r
 from api_sentinel.contracts.api import Export
 from api_sentinel.reports.render import Format, report_export
 from api_sentinel.reports.reproduction import ReplayCase, build
+from api_sentinel.security.credentials import check_credentials
 from api_sentinel.store.repo import ACTIVE, Conflict, Missing, Repository
 
 
@@ -33,6 +35,10 @@ class Services:
     def __init__(self, repo: Repository, engine: Callable[[], Engine] | None = None) -> None:
         self.repo = repo
         self.engine = engine or (lambda: engine_adapter(repo.sessions))
+
+    def save_config(self, body: a.ConfigInput) -> a.SavedConfig:
+        check_credentials(body.config.auth.secret_references(), self.repo.sessions)
+        return self.repo.save_config(body)
 
     def session(self, value: str) -> str:
         from secrets import token_urlsafe

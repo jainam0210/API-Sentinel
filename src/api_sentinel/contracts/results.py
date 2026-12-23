@@ -1,6 +1,6 @@
 from typing import Any, Literal
 
-from pydantic import AwareDatetime, Field, JsonValue, field_validator
+from pydantic import AwareDatetime, Field, JsonValue, field_validator, model_validator
 
 from .config import Contract, RunConfig
 
@@ -315,11 +315,15 @@ class PhaseSummary(Contract):
     restarts: int | None = None
     reproduction: dict[str, int] = Field(default_factory=dict)
     cleanup: dict[str, int] = Field(default_factory=dict)
-    withheld_deletes: int = Field(
-        default=0,
-        description="Delete cases naming a valid identifier, not sent after one was accepted.",
-    )
     stateful_minimization: Literal["supported", "not achieved"] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def accept_older_exports(cls, data: Any) -> Any:
+        """Contracts 5.0.0 wrote a count of withheld deletes. Nothing is withheld now."""
+        if isinstance(data, dict):
+            data = {key: value for key, value in data.items() if key != "withheld_deletes"}
+        return data
 
 
 class Report(Contract):

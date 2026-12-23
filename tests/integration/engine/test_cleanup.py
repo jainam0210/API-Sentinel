@@ -242,39 +242,56 @@ def fuzz_deletes(items, *phases):
     return [call for call in items.calls if call[0] == "DELETE"]
 
 
-@pytest.mark.parametrize("phases", [("positive",), ("examples", "positive")])
-def test_fuzzing_deletes_once_per_phase(items, phases):
-    """Detection drop follow-up: later reads still need the rows fuzzing would delete."""
-    items.doc["paths"]["/items/{item_id}"]["parameters"][0]["example"] = 5
-    assert len(fuzz_deletes(items, *phases)) == len(phases)
-    withheld = sum(items.done(phase).get("withheld_deletes", 0) for phase in phases)
-    assert withheld > 0
+def test_generated_deletes_wait_for_every_reading_phase(items):
+    """Reads in every fuzzing phase run before delete fuzzing removes the rows they need."""
+    items.config.strategies.stateful.enabled = False
+    for name in ("positive", "negative", "boundary"):
+        getattr(items.config.strategies, name).enabled = True
+    items.config.selection.operation_ids = ["read", "remove"]
+    items.config.limits.max_examples_per_op = 20
+    assert items.execute().status == "completed"
+    methods = [method for method, _ in items.calls]
+    assert max(i for i, m in enumerate(methods) if m == "GET") < methods.index("DELETE")
+    started = [e.payload["phase"] for e in items.events if e.type == "phase_started"]
+    assert started == ["positive", "negative", "boundary", "deletes"]
+    # Every phase still sends its own delete cases, over more than one valid identifier.
+    deletes = [c for c in items.cases if c.request.method == "DELETE"]
+    assert {c.phase for c in deletes} == {"positive", "negative", "boundary"}
+    valid = {p for m, p in items.calls if m == "DELETE" and p.rpartition("/")[2].isdigit()}
+    assert len(valid) > 2, valid
 
 
-@pytest.mark.parametrize("phase", ["negative", "boundary"])
-def test_only_invalid_identifiers_keep_being_deleted(items, phase):
-    """A broken header leaves the identifier valid, so the row would still be removed."""
-    sent = [path.rpartition("/")[2] for _, path in fuzz_deletes(items, phase)]
-    valid = [key for key in sent if key.isdigit()]  # The fixture accepts any integer.
-    assert len(valid) <= 1 and len(sent) - len(valid) > 1, sent
+@pytest.mark.parametrize("phase", ["positive", "boundary"])
+def test_a_delete_failing_on_a_later_identifier_is_found(items, phase):
+    """The first accepted identifier must not end delete testing."""
+    accepted: list[str] = []
+
+    def answer(method, key):
+        if method != "DELETE" or not key.isdigit():
+            return 404
+        if not accepted:
+            accepted.append(key)
+        return 204 if key == accepted[0] else 500
+
+    items.config.strategies.stateful.enabled = False
+    getattr(items.config.strategies, phase).enabled = True
+    items.config.selection.operation_ids = ["remove"]
+    items.config.limits.max_examples_per_op = 20
+    items.answer = answer
+    assert items.execute().status == "completed"
+    assert items.found, "a failure on a second identifier was never sent"
+    first, _, replays = items.found[0]
+    assert first.response.status == 500 and first.request.path["item_id"] != int(accepted[0])
+    assert len(replays) == 3 and items.label(first, replays) == "deterministic"
 
 
-def test_user_cases_are_never_withheld(items):
+def test_user_delete_cases_run_in_the_user_phase(items):
     items.config.strategies.stateful.enabled = False
     items.config.selection.operation_ids = ["remove"]
     items.answer = lambda method, key: 204
     rows = "cases:\n" + "  - {operation: remove, path_parameters: {item_id: 5}}\n" * 3
     assert items.execute(user_yaml=rows).status == "completed"
-    assert [method for method, _ in items.calls].count("DELETE") == 3
-
-
-def test_a_failing_delete_is_not_withheld_while_it_shrinks(items):
-    items.config.checks.enabled = ["status_code_conformance"]
-    items.doc["paths"]["/items/{item_id}"]["delete"]["responses"] = {"200": {"description": "x"}}
-    fuzz_deletes(items, "positive")
-    # Every accepted delete failed a check, so Hypothesis keeps sending while it shrinks.
-    assert "withheld_deletes" not in items.done("positive")
-    assert items.found and all(len(replays) == 3 for _, _, replays in items.found)
+    assert [c.phase for c in items.cases] == ["user"] * 3
 
 
 def test_created_resource_that_cannot_be_read_is_reported(items):

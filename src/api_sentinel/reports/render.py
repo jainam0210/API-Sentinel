@@ -14,7 +14,7 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 from api_sentinel.analysis.coverage import documented_status_hits
 from api_sentinel.contracts.api import Export
 from api_sentinel.contracts.results import Failure, RegressionReport, Report, SpecDiffReport
-from api_sentinel.security.redact import clean_text, redact
+from api_sentinel.security.redact import clean_text, redact, redact_record
 from api_sentinel.store.capture import run_scope
 from api_sentinel.store.spec_data import spec_data
 
@@ -56,26 +56,33 @@ def canonical(value: Any) -> str:
 def script_metadata(versions: dict[str, str], limitations: list[str]) -> str:
     # JSON strings keep control characters and multiline values inside one comment.
     return (
-        "# Engine versions " + json.dumps(redact(versions), sort_keys=True) + "\n"
+        "# Engine versions " + json.dumps(versions, sort_keys=True) + "\n"
         "# Limitations " + json.dumps(redact(limitations)) + "\n"
     )
 
 
+def masked(item: ReplayCase) -> ReplayCase:
+    """Mask a case again under the current scope, before anything is written from it."""
+    data = redact_record(item.model_copy(update={"specification": None, "expectation": {}}))
+    # Schemas name fields like "password" without holding one. spec_data keeps their shape.
+    data["expectation"] = spec_data(item.expectation)
+    data["specification"] = spec_data(item.specification)
+    return ReplayCase.model_validate(data)
+
+
 def failure_export(item: ReplayCase, format: Literal["curl", "pytest", "json"]) -> Export:
+    item = masked(item)
     if format == "curl":
         content = curl(item)
     elif format == "pytest":
         content = pytest_export.render([item])
     else:
-        data = redact(item.model_dump(mode="json", exclude={"specification", "expectation"}))
-        data["expectation"] = spec_data(item.expectation)
-        data["specification"] = spec_data(item.specification)
-        content = canonical(data)
+        content = canonical(item.model_dump(mode="json", by_alias=True))
     if format in {"curl", "pytest"}:
         sent = item.failure.timestamp
         observed = f"# Failing request sent {sent.isoformat()}\n" if sent else ""
         content = script_metadata(item.engine_versions, item.limitations) + observed + content
-    return Export(format=format, content=clean_text(content), media_type=MEDIA[format])
+    return Export(format=format, content=content, media_type=MEDIA[format])
 
 
 def throughput(value: float | None) -> str:
@@ -113,8 +120,6 @@ def phase_facts(phase: dict[str, Any]) -> list[tuple[str, str]]:
             facts.append((title, str(phase[key])))
     if phase.get("skipped"):
         facts.append(("Skipped cases", str(phase["skipped"])))
-    if phase.get("withheld_deletes"):
-        facts.append(("Repeat deletes withheld", str(phase["withheld_deletes"])))
     if phase.get("requests") is not None:
         rate = phase.get("requests_per_second")
         measurement = (
@@ -419,22 +424,28 @@ def _report_export(
     spec_diffs: Sequence[SpecDiffReport],
 ) -> Export:
     raw = report.model_dump(mode="json", by_alias=True)
-    if comparisons:
-        raw["comparisons"] = [comparison.model_dump(mode="json") for comparison in comparisons]
-    if spec_diffs:
-        raw["spec_diffs"] = [diff.model_dump(mode="json") for diff in spec_diffs]
     coverage = raw["coverage"]
     for operation in coverage["operations"]:
         operation["documented_status_hits"] = len(
             documented_status_hits(operation["documented_statuses"], operation["observed_statuses"])
         )
         operation["documented_status_total"] = len(operation["documented_statuses"])
-    for key in ("documented_status_hits", "documented_status_total"):
+    totals = ("documented_status_hits", "documented_status_total")
+    for key in totals:
         coverage[key] = sum(operation[key] for operation in coverage["operations"])
-    data = redact(raw)
+    # Mask field by field. Masking the finished text would also rewrite times and counts.
+    data = redact_record(report)
+    if comparisons:
+        data["comparisons"] = redact_record(list(comparisons))
+    if spec_diffs:
+        data["spec_diffs"] = redact_record(list(spec_diffs))
+    data["coverage"].update({key: coverage[key] for key in totals})
+    for safe, counted in zip(data["coverage"]["operations"], coverage["operations"], strict=True):
+        safe.update({key: counted[key] for key in totals})
     auth = raw["run"]["config"]["auth"]
     references = auth["values"]
-    if all(clean_text(key) == key and clean_text(ref) == ref for key, ref in references.items()):
+    named = [(key, ref if isinstance(ref, str) else ref["ref"]) for key, ref in references.items()]
+    if all(clean_text(key) == key and clean_text(ref) == ref for key, ref in named):
         data["run"]["config"]["auth"]["values"] = references
     else:
         data["run"]["config"]["auth"] = {"kind": "none"}
@@ -456,6 +467,7 @@ def _report_export(
             }
         )
     if format in {"curl", "pytest"}:
+        cases = [masked(item) for item in cases or []]
         metadata = script_metadata(data["run"]["config"]["engine_versions"], data["limitations"])
         if format == "pytest":
             content = metadata + pytest_export.render(cases or [])
@@ -482,7 +494,7 @@ def _report_export(
             "csv": tables,
         }
         content = renderers[format](data)
-    return Export(format=format, content=clean_text(content), media_type=MEDIA[format])
+    return Export(format=format, content=content, media_type=MEDIA[format])
 
 
 def actionable(failure: Failure) -> bool:

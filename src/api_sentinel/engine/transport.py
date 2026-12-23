@@ -250,7 +250,7 @@ class Transport:
             ]
         with self.auth_lock:
             masks = credentials.masks()
-        with credential_scope(values=masks, headers=config.auth.credential_names()):
+        with credential_scope(values=masks, headers=config.auth.secret_names()):
             if response and not probe:
                 results.extend(evaluate(plugin, request, response) for plugin in self.plugins)
             captured = bounded(request)

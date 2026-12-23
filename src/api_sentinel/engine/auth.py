@@ -6,6 +6,7 @@ from time import monotonic
 from urllib.parse import quote, quote_plus, urlencode
 
 from api_sentinel.contracts.config import AuthConfig
+from api_sentinel.security.credentials import named, require_length
 from api_sentinel.security.fetch import exchange
 from api_sentinel.security.targets import Pins
 
@@ -22,15 +23,27 @@ class Credentials:
         self.budget = budget
         self.pins = pins
         self.values = {}
-        for key, ref in auth.values.items():
+        for key, ref in auth.references().items():
             source, name = ref.split(":", 1)
             value = (os.environ if source == "env" else session).get(name)
             if not value:
                 raise ValueError("Missing credential")
+            if auth.is_secret(key):
+                require_length(named(key, ref), value)
             self.values[key] = value
         self.token = ""
         self.expires = 0.0
-        self.secrets = set(self.values.values())
+        self.secrets = {value for key, value in self.values.items() if auth.is_secret(key)}
+        # An identifier is public on its own, but not inside the Authorization header.
+        match auth.kind:
+            case "basic":
+                header = basic(self.values["username"], self.values["password"])
+                self.secrets.add(header.split()[1])
+            case "oauth2_cc":
+                header = basic(
+                    quote_plus(self.values["client_id"]), quote_plus(self.values["client_secret"])
+                )
+                self.secrets.add(header.split()[1])
 
     def masks(self) -> set[str]:
         return {

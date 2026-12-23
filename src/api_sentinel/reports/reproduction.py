@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from api_sentinel.contracts.config import AuthConfig
 from api_sentinel.contracts.results import CaseRecord, Data, Failure, RequestSize
 from api_sentinel.engine.capture import request_size
-from api_sentinel.security.redact import MASK, clean_text, redact, sensitive
+from api_sentinel.security.redact import MASK, clean_text, redact_record, sensitive
 from api_sentinel.store.capture import env_credentials, run_scope, safe_case
 from api_sentinel.store.spec_data import spec_data
 
@@ -76,7 +76,7 @@ def build(
         )
         return ReplayCase(
             case=case.model_copy(update={"request": request}),
-            failure=Failure.model_validate(redact(failure.model_dump())),
+            failure=Failure.model_validate(redact_record(failure)),
             base_url=clean_text(base_url),
             authorization_scheme="Basic" if auth.kind == "basic" else "Bearer",
             original_size=request_size(safe_original.request),
@@ -163,7 +163,7 @@ def payload(item: ReplayCase) -> dict[str, Any]:
         "cookies": key_value_pairs(request.cookies),
         "check": item.failure.check_name,
         "expectation": spec_data(item.expectation),
-        "id": clean_text(item.failure.id),
+        "id": item.failure.id,
     }
 
 

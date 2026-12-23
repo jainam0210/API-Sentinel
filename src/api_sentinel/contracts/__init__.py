@@ -16,6 +16,7 @@ from .api import TargetInput as TargetInput
 from .config import AuthConfig as AuthConfig
 from .config import Checks as Checks
 from .config import Contract as Contract
+from .config import CredentialRef as CredentialRef
 from .config import InvariantSpec as InvariantSpec
 from .config import Limits as Limits
 from .config import RunConfig as RunConfig
@@ -43,4 +44,4 @@ from .results import RunSummary as RunSummary
 from .results import SpecChange as SpecChange
 from .results import SpecDiffReport as SpecDiffReport
 
-CONTRACT_VERSION = "5.0.0"
+CONTRACT_VERSION = "7.0.0"

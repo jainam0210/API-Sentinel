@@ -4,6 +4,7 @@ import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Lock, Thread
 from time import monotonic, sleep
+from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import uuid4
 
 import psutil
@@ -11,6 +12,7 @@ import pytest
 
 from api_sentinel.contracts import RunConfig
 from api_sentinel.engine.orchestrator import run
+from api_sentinel.security.credentials import WeakCredential
 from api_sentinel.security.targets import Pins
 from api_sentinel.spec.validate import load
 from api_sentinel.worker import main, recover
@@ -162,6 +164,17 @@ def fixture():
                 obj = json.loads(sink.bodies[-1])
                 if obj["trigger"] == "" and len(obj["items"]) >= 6:
                     status = 500
+            elif sink.variant in ("shrink-query", "shrink-path"):
+                url = urlsplit(self.path)
+                values = parse_qs(url.query)
+                text = values.get("q", [""])[0] if sink.variant == "shrink-query" else url.path[3:]
+                if len(unquote(text)) >= 5:
+                    status = 500
+            elif sink.variant == "shrink-drift":
+                size = len(unquote(parse_qs(urlsplit(self.path).query).get("q", [""])[0]))
+                # Long and shortest failing inputs fail the same check in different places.
+                if size >= 3:
+                    content = json.dumps({"a" if size >= 5 else "b": "x"}).encode()
             elif sink.variant == "failure":
                 status = 500
             elif sink.variant == "negative":
@@ -327,7 +340,10 @@ def test_missing_metrics(fixture, body):
     assert fixture.execute(user_yaml="cases: [{operation: send" + body + "}]").failures == 1
     assert fixture.cases[0].request.body_truncated == bool(body)
     size = next(e.payload for e in fixture.events if e.type == "failure")["original_size"]
-    assert size["body"] == size["total"] == "unavailable"
+    if body:  # Truncated: the size is unknown.
+        assert size["body"] == size["total"] == "unavailable"
+    else:  # Nothing was sent.
+        assert size["body"]["json_bytes"] == 0 < size["total"]["json_bytes"]
     assert size["headers"]["json_bytes"] > 0  # The parts that were captured are still measured.
 
 
@@ -715,16 +731,16 @@ def test_multiple_probes(fixture):
     assert fixture.events[1].type == "phase_started" and fixture.events[-2].type == "phase_done"
 
 
-def test_short_credentials(fixture):
+def test_short_credentials_send_nothing(fixture):
     fixture.config.auth = {
         "kind": "basic",
         "values": {"username": "session:user", "password": "session:password"},
     }
     fixture.sessions = {"user": "u", "password": "pw"}
-    fixture.config.strategies.positive.enabled = False
-    assert fixture.execute().status == "completed"
-    assert [row.status for row in fixture.rows] == ["running", "completed"]
-    assert "[REDACTED]" in fixture.cases[0].request.headers.values()
+    # The username is an identifier, so the password is the first value refused.
+    with pytest.raises(WeakCredential, match="Credential 'password' is shorter than 8"):
+        fixture.execute()
+    assert fixture.calls == []
 
 
 def test_minimized_capture_replays(fixture):
@@ -942,3 +958,90 @@ def test_resource_lifecycle(limit, stop, tmp_path, monkeypatch):
             # The last read is the replayed delete being verified.
             assert [v for v, _ in calls[before:]] == ["POST", "PATCH", "GET", "DELETE", "GET"]
             assert all(path == f"/items/{before + 1}" for _, path in calls[before + 1 :])
+
+
+def parameter_document(location):
+    """One GET whose failure depends on a single string parameter beside a fixed query flag."""
+    name = {"query": "q", "path": "item"}[location]
+    text = {"type": "string", "pattern": "^[a-z]+$", "maxLength": 40}
+    doc = json.loads(json.dumps(DOC))
+    doc["paths"] = {
+        ("/x" if location == "query" else "/x/{item}"): {
+            "get": {
+                "operationId": "read",
+                "parameters": [
+                    {"in": location, "name": name, "required": True, "schema": text},
+                    {
+                        "in": "query",
+                        "name": "flag",
+                        "required": True,
+                        "schema": {"type": "string", "enum": ["on"]},
+                    },
+                ],
+                "responses": {"200": {"description": "ok"}},
+            }
+        }
+    }
+    return doc
+
+
+@pytest.mark.parametrize("location", ["query", "path"])
+def test_shrink_outside_the_body_is_retained(fixture, location):
+    """F-11: an unchanged, absent body must not discard a smaller query or path."""
+    fixture.variant = f"shrink-{location}"
+    fixture.config.strategies.examples.enabled = False
+    fixture.config.strategies.boundary.enabled = False
+    fixture.config.strategies.negative.enabled = False
+    fixture.config.target.allowed_methods = ["GET"]
+    fixture.config.checks.enabled = ["not_a_server_error"]
+    fixture.config.limits.max_examples_per_op = 200
+    doc = parameter_document(location)
+    fixture.document = lambda _: doc
+    found = []
+    fixture.findings = lambda *observed: found.append(observed)  # Asks the engine to replay.
+    assert fixture.execute().failures == 1
+    ((first, final, replays),) = found
+    assert final, "the smaller request was discarded"
+    name = "q" if location == "query" else "item"
+    before, after = (getattr(c.request, location)[name] for c in (first, final))
+    assert len(after) == 5 < len(before)
+    assert first.request.body == final.request.body is None
+    assert final.request.query["flag"] == "on"  # The rest of the trigger is retained.
+    event = next(e.payload for e in fixture.events if e.type == "failure")
+    assert event["minimized_case_id"] == final.id
+    original, reduced = event["original_size"], event["minimized_size"]
+    assert all(
+        original[location][k] > reduced[location][k] for k in ("json_bytes", "string_length")
+    )
+    assert original["total"]["json_bytes"] > reduced["total"]["json_bytes"]
+    assert len(replays) == 3 and {c.phase for c in replays} == {"replay"}
+    assert all(getattr(c.request, location)[name] == after for c in replays)
+    assert all(c.response.status == 500 for c in replays)
+
+
+def test_shrinking_never_moves_to_a_different_violation(fixture):
+    """F-11: the minimized case must fail the way the original did, not only the same check."""
+    # With the fixed seed the first failing input is longer than five characters.
+    fixture.variant = "shrink-drift"
+    fixture.config.strategies.examples.enabled = False
+    fixture.config.strategies.boundary.enabled = False
+    fixture.config.strategies.negative.enabled = False
+    fixture.config.target.allowed_methods = ["GET"]
+    fixture.config.checks.enabled = ["response_schema_conformance"]
+    fixture.config.limits.max_examples_per_op = 200
+    doc = parameter_document("query")
+    number = {"type": "integer"}
+    doc["paths"]["/x"]["get"]["responses"]["200"]["content"] = {
+        "application/json": {"schema": {"type": "object", "properties": {"a": number, "b": number}}}
+    }
+    fixture.document = lambda _: doc
+    found = []
+    fixture.findings = lambda *observed: found.append(observed)
+    assert fixture.execute().failures == 1
+    ((first, final, replays),) = found
+    violated = {c.message for c in first.checks if c.result == "fail"}
+    assert violated == {"response_schema_conformance /a"}  # The first failing draw is long.
+    assert final, "the smaller request with the same violation was discarded"
+    assert {c.message for c in final.checks if c.result == "fail"} == violated
+    assert len(final.request.query["q"]) == 5 < len(first.request.query["q"])
+    assert len(replays) == 3

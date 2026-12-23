@@ -15,7 +15,6 @@ from time import monotonic
 from typing import Any
 
 import schemathesis as st
-from schemathesis.core.parameters import ParameterLocation
 
 from api_sentinel.contracts import CaseRecord, Operation, RunConfig, RunSummary
 from api_sentinel.security.redact import clean_text, credential_scope, redact
@@ -25,7 +24,7 @@ from api_sentinel.spec.validate import load
 
 from .auth import Credentials
 from .budget import Budget, StopRun
-from .capture import encoded, request_size
+from .capture import request_size, shrunk
 from .checks import ACCEPTANCE
 from .events import Events, Sink
 from .invariants import parse
@@ -46,8 +45,6 @@ class Execution:
         self.events = events
         self.budget = transport.credentials.budget
         self.skipped = 0
-        # Delete operations that already removed something in a fuzzing phase.
-        self.deleted: set[tuple[str, str]] = set()
         self.record_lock = Lock()
         self.details: dict[str, Any] = {}
         self.attempts = {"complete": 0, "incomplete": 0}
@@ -60,16 +57,8 @@ class Execution:
         replays: list[CaseRecord] | None = None,
     ) -> None:
         findings = getattr(self.sink, "findings", None)
-        # A property shrink counts only when the body became strictly smaller.
-        if (
-            final
-            and replays is None
-            and (
-                first.request.body_truncated
-                or final.request.body_truncated
-                or len(encoded(final.request.body)) >= len(encoded(first.request.body))
-            )
-        ):
+        # A property shrink counts only when the input became strictly smaller.
+        if final and replays is None and not shrunk(first.request, final.request):
             final = None
         if findings is not None:
             if replays is None:
@@ -175,39 +164,13 @@ class Execution:
         self.events.emit("progress", cases=self.row.cases, requests=self.budget.count)
         return record
 
-    def fuzz(self, case: Case, op: Operation, phase: str) -> CaseRecord | None:
-        """Send a generated case, limiting what delete operations destroy.
-
-        One accepted delete shows that the operation answers as documented. Further deletes
-        naming a valid identifier in the phase would only remove data that reads still
-        need, so they are withheld, even when another part of them is invalid. An invalid
-        identifier is still sent, as is every user case. An accepted delete that failed a
-        check is not counted, so that it can be shrunk.
-        """
-        destructive = phase != "user" and op.method == "DELETE" and names_resource(case)
-        key = (phase, op.operation_id)
-        if destructive and key in self.deleted:
-            with self.record_lock:
-                self.details["withheld_deletes"] = self.details.get("withheld_deletes", 0) + 1
-            return None
-        record = self.send(case, op, phase)
-        if (
-            destructive
-            and record
-            and record.response
-            and 200 <= record.response.status < 300
-            and not any(c.result == "fail" for c in record.checks)
-        ):
-            self.deleted.add(key)
-        return record
-
     def operation(
         self, op: Operation, schema: Any, phase: str, users: list[dict[str, Any]]
     ) -> None:
         config = self.row.config
 
         def send(case: Case) -> CaseRecord | None:
-            return self.fuzz(case, op, phase)
+            return self.send(case, op, phase)
 
         generate(
             schema[op.path][op.method],
@@ -240,16 +203,31 @@ class Execution:
             and all(op.security)
             and selected(config, op.operation_id, op.method, op.path, op.tags)
         ]
-        for phase in (
-            "examples",
-            "positive",
-            "negative",
-            "boundary",
-            "user",
-            "stateful",
-            "performance",
-        ):
-            enabled = bool(users) if phase == "user" else getattr(config.strategies, phase).enabled
+        operations = [
+            op
+            for op in registry.operations.values()
+            if selected(config, op.operation_id, op.method, op.path, op.tags)
+        ]
+        fuzzing = ("examples", "positive", "negative", "boundary")
+        for phase in (*fuzzing, "user", "deletes", "stateful", "performance"):
+            if phase == "deletes":
+                # Generated deletes wait until every fuzzing and user case has been sent, so
+                # they cannot remove rows those cases read. Each keeps its own phase name.
+                batches = [
+                    (name, op)
+                    for name in fuzzing
+                    if getattr(config.strategies, name).enabled
+                    for op in operations
+                    if op.method == "DELETE"
+                ]
+                enabled = bool(batches)
+            else:
+                batches = [
+                    (phase, op) for op in operations if phase == "user" or op.method != "DELETE"
+                ]
+                enabled = (
+                    bool(users) if phase == "user" else getattr(config.strategies, phase).enabled
+                )
             if not enabled and not (phase == "examples" and probes):
                 continue
             self.budget.poll()
@@ -299,15 +277,14 @@ class Execution:
                     if phase == "stateful" and "cleanup" in hooks:
                         hooks["cleanup"](self, registry)
             elif enabled:
-                for op in registry.operations.values():
-                    if selected(config, op.operation_id, op.method, op.path, op.tags):
-                        self.budget.poll()
-                        self.operation(
-                            op,
-                            schema,
-                            phase,
-                            users.get(op.operation_id, users.get(f"{op.method} {op.path}", [])),
-                        )
+                for name, op in batches:
+                    self.budget.poll()
+                    self.operation(
+                        op,
+                        schema,
+                        name,
+                        users.get(op.operation_id, users.get(f"{op.method} {op.path}", [])),
+                    )
             self.events.emit("phase_done", phase=phase, skipped=self.skipped, **self.details)
 
 
@@ -349,7 +326,7 @@ def run(
     target = config.target
     pins = Pins(target.env_kind == "local" or target.allow_private_network)
     credentials = Credentials(config.auth, session or {}, pins, budget)
-    with credential_scope(values=credentials.masks(), headers=config.auth.credential_names()):
+    with credential_scope(values=credentials.masks(), headers=config.auth.secret_names()):
         return _execute(config, sink, credentials, user_yaml, plugins, hooks or {})
 
 
@@ -443,7 +420,7 @@ def _execute(
     except Exception as exc:  # noqa: BLE001 - terminate worker without exposing raw input
         row.status = "error"
         reason = "configuration" if isinstance(exc, (KeyError, ValueError)) else "internal"
-        with credential_scope(values=credentials.masks(), headers=config.auth.credential_names()):
+        with credential_scope(values=credentials.masks(), headers=config.auth.secret_names()):
             failure["message"] = describe(exc)
     row.finished_at = datetime.now(UTC)
     row.unique_groups = sink.group_count()
@@ -495,13 +472,6 @@ def judged(record: CaseRecord) -> bool:
         return False
     results = [c.result for c in record.checks if c.name in ACCEPTANCE]
     return not results or any(result != "skip" for result in results)
-
-
-def names_resource(case: Case) -> bool:
-    """Whether the identifier a delete carries, in its path or else its query, is valid."""
-    components = case.meta.components if case.meta else {}
-    identifier = components.get(ParameterLocation.PATH) or components.get(ParameterLocation.QUERY)
-    return identifier is None or identifier.mode != st.GenerationMode.NEGATIVE
 
 
 def negative_input(record: CaseRecord) -> bool:
@@ -612,7 +582,7 @@ def replay_cases(
         await flush()
         return results
 
-    with credential_scope(values=credentials.masks(), headers=config.auth.credential_names()):
+    with credential_scope(values=credentials.masks(), headers=config.auth.secret_names()):
         try:
             return asyncio.run(ordered())
         except StopRun:

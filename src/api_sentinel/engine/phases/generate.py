@@ -12,7 +12,9 @@ from hypothesis.errors import FlakyFailure, Unsatisfiable
 from hypothesis.reporting import with_reporter
 from hypothesis.strategies import SearchStrategy
 
+from api_sentinel.analysis.fingerprint import normalize_message, normalize_path, violation
 from api_sentinel.contracts import CaseRecord
+from api_sentinel.contracts.results import CheckResult
 from api_sentinel.security.fetch import MAX_BYTES
 
 from ..budget import StopRun
@@ -90,6 +92,18 @@ def boundary(op: Op, limit: int) -> Iterator[Case]:
     yield from islice(edges(), limit)
 
 
+def identity(record: CaseRecord, check: CheckResult) -> tuple[Any, ...]:
+    """What makes two observations one failure, matching the grouping fingerprint."""
+    schema_path, message = violation(check.name, check.message)
+    status = record.response.status if record.response else None
+    return (
+        check.name,
+        status // 100 if status else None,
+        normalize_path(schema_path),
+        normalize_message(message),
+    )
+
+
 class Finding(AssertionError):
     def __init__(self, record: CaseRecord):
         self.record = record
@@ -106,7 +120,7 @@ def property_cases(
     shrink: bool = True,
 ) -> None:
     first: CaseRecord | None = None
-    signature = ""
+    signature: tuple[Any, ...] = ()
 
     @seed(number)
     @settings(
@@ -130,8 +144,9 @@ def property_cases(
                     return
                 if first is None:
                     first = record.model_copy(deep=True)
-                    signature = check.name
-                if check.name == signature:
+                    signature = identity(record, check)
+                # Shrinking must not wander to another defect that fails the same check.
+                if identity(record, check) == signature:
                     raise Finding(record)
 
     try:

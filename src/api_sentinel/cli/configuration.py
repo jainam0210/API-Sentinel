@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from api_sentinel.analysis.perf_stats import thresholds
 from api_sentinel.analysis.regression import options as regression_options
 from api_sentinel.contracts.config import RunConfig
+from api_sentinel.security.credentials import check_credentials
 from api_sentinel.store.repo import now
 
 LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
@@ -162,4 +163,5 @@ def config_for(
         stored["regression"] = configured
         stored["regression"] = regression_options(run).model_dump(mode="json", exclude_unset=True)
     thresholds(run)
+    check_credentials(run.auth.secret_references(), {})
     return RunConfig.model_validate(run)

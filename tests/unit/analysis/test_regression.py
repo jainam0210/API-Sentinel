@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 from statistics import median
 
 import pytest
@@ -38,6 +39,24 @@ def test_seeded_corpus_includes_every_failure_and_samples_per_operation():
     assert {str(i) for i in range(5)} <= {item.id for item in selected}
     assert selected == corpus(reversed(observations), 42)
     assert selected != corpus(observations, 43)
+
+
+def test_corpus_keeps_the_same_repeats_whatever_their_ids_are():
+    """F-12: identical runs must keep the same observations of a repeated request."""
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+
+    def run(ids):
+        repeated = case(0)
+        return [
+            repeated.model_copy(update={"id": new, "timestamp": start + timedelta(seconds=n)})
+            for n, new in enumerate(ids)
+        ]
+
+    ids = [f"{n:02}" for n in range(40)]
+    kept = [
+        {c.timestamp for c in corpus(run(order), 42, corpus_per_op=5)} for order in (ids, ids[::-1])
+    ]
+    assert len(kept[0]) == 5 and kept[0] == kept[1]
 
 
 def test_comparison_outputs_and_latency_injection():

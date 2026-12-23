@@ -5,11 +5,14 @@ from sqlalchemy import Connection, ForeignKey, Table, UniqueConstraint, event
 from sqlalchemy.orm import DeclarativeBase, Mapped, Mapper, mapped_column
 
 from api_sentinel.contracts import config
+from api_sentinel.contracts.results import RegressionReport, SpecDiffReport
 
-from .migrations.guards_0001 import TABLES, guards
+from .migrations.guards_0004 import TABLES, guards
 from .types import (
     AuthJSON,
     CompressedSpec,
+    FieldJSON,
+    RecordJSON,
     RunJSON,
     SafeJSON,
     SafeText,
@@ -121,9 +124,9 @@ class Run(Base):
     created_at: Mapped[datetime | None]
     started_at: Mapped[datetime | None]
     finished_at: Mapped[datetime | None]
-    versions_json: Mapped[Any] = mapped_column(SafeJSON(), nullable=False)
-    env_json: Mapped[Any] = mapped_column(SafeJSON(), nullable=False)
-    stats_json: Mapped[Any] = mapped_column(SafeJSON(), nullable=False)
+    versions_json: Mapped[Any] = mapped_column(FieldJSON(), nullable=False)
+    env_json: Mapped[Any] = mapped_column(FieldJSON(), nullable=False)
+    stats_json: Mapped[Any] = mapped_column(FieldJSON(), nullable=False)
     cancel_requested: Mapped[bool] = mapped_column(default=False)
 
 
@@ -133,7 +136,7 @@ class Event(Base):
     seq: Mapped[int] = mapped_column(primary_key=True)
     ts: Mapped[datetime]
     type: Mapped[str]
-    payload_json: Mapped[Any] = mapped_column(SafeJSON(), nullable=False)
+    payload_json: Mapped[Any] = mapped_column(FieldJSON(), nullable=False)
 
 
 class CaseRecord(Base):
@@ -212,7 +215,7 @@ class Comparison(Base):
     run_a: Mapped[str] = mapped_column(ForeignKey("run.id", ondelete="CASCADE"), index=True)
     run_b: Mapped[str] = mapped_column(ForeignKey("run.id", ondelete="CASCADE"), index=True)
     kind: Mapped[str]
-    result_json: Mapped[Any] = mapped_column(SafeJSON(), nullable=False)
+    result_json: Mapped[Any] = mapped_column(RecordJSON(RegressionReport), nullable=False)
     created_at: Mapped[datetime]
 
 
@@ -228,7 +231,7 @@ class SpecDiff(Base):
     new_version_id: Mapped[str] = mapped_column(
         ForeignKey("spec_version.id", ondelete="CASCADE"), index=True
     )
-    result_json: Mapped[Any] = mapped_column(SafeJSON(), nullable=False)
+    result_json: Mapped[Any] = mapped_column(RecordJSON(SpecDiffReport), nullable=False)
     oasdiff_version: Mapped[str]
     created_at: Mapped[datetime]
 

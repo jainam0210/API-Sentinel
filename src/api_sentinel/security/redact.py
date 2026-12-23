@@ -5,17 +5,57 @@ import re
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import Any
+from datetime import datetime
+from enum import Enum
+from types import UnionType
+from typing import Annotated, Any, Literal, Union, get_args, get_origin
+
+from pydantic import BaseModel, HttpUrl
 
 REFERENCE = r"^(env:[A-Za-z_][A-Za-z0-9_]*|session:[A-Za-z0-9_-]+)$"
 SECRET = re.compile(r"password|secret|token|api[_-]?key", re.IGNORECASE)
 MASK = "[REDACTED]"
-_headers: ContextVar[frozenset[str]] = ContextVar(
-    "auth_headers",
-    default=frozenset(
-        {"authorization", "proxy-authorization", "cookie", "cookies", "set-cookie", "x-api-key"}
-    ),
+# Identifiers, digests and version strings the tool itself writes. A short credential can
+# occur inside them by chance, and masking one would break the record that refers to it.
+WRITTEN = frozenset(
+    [
+        "id",
+        "run_id",
+        "group_id",
+        "case_id",
+        "failure_id",
+        "project_id",
+        "spec_version_id",
+        "spec_id",
+        "sequence_id",
+        "original_case_id",
+        "minimized_case_id",
+        "representative_failure_id",
+        "first_seen_run",
+        "last_seen_run",
+        "run_a",
+        "run_b",
+        "old_version_id",
+        "new_version_id",
+        "fingerprint",
+        "sha256",
+        "spec_sha256",
+        "environment",
+        "engine_versions",
+        "oasdiff_version",
+        "timestamp",
+        "ts",
+        "started_at",
+        "finished_at",
+        "created_at",
+    ]
 )
+# A URL has to stay a URL for the record that holds it to load.
+HIDDEN_URL = "https://redacted.invalid/"
+AUTH_HEADERS = frozenset(
+    {"authorization", "proxy-authorization", "cookie", "cookies", "set-cookie", "x-api-key"}
+)
+_headers: ContextVar[frozenset[str]] = ContextVar("auth_headers", default=AUTH_HEADERS)
 _values: ContextVar[tuple[str, ...]] = ContextVar("credential_values", default=())
 
 
@@ -31,6 +71,11 @@ def credential_scope(*, values: Iterable[str] = (), headers: Iterable[str] = ())
     finally:
         _values.reset(secrets)
         _headers.reset(names)
+
+
+def always_sensitive(name: str) -> bool:
+    """A name that no configuration can declare public."""
+    return name.casefold() in AUTH_HEADERS or bool(SECRET.search(name))
 
 
 def sensitive(name: str) -> bool:
@@ -54,18 +99,21 @@ def contains_credential(value: Any) -> bool:
     return isinstance(value, str) and clean_text(value) != value
 
 
-def redact(value: Any, *, private: bool = False) -> Any:
+def redact(value: Any, *, private: bool = False, numbers: bool = False) -> Any:
+    """Mask untrusted data. numbers also masks a number that spells a credential."""
     if isinstance(value, dict):
         return {
-            clean_text(str(k)): redact(v, private=private or sensitive(str(k)))
+            clean_text(str(k)): redact(v, private=private or sensitive(str(k)), numbers=numbers)
             for k, v in value.items()
         }
     if isinstance(value, (list, tuple)):
-        return [redact(v, private=private) for v in value]
+        return [redact(v, private=private, numbers=numbers) for v in value]
     if value is None:
         return None
     if private:
         return MASK
+    if numbers and isinstance(value, (int, float)) and not isinstance(value, bool):
+        return value if clean_text(json.dumps(value)) == json.dumps(value) else MASK
     if isinstance(value, str):
         # Captures can contain a JSON body stored as text.
         if value.lstrip().startswith(("{", "[")):
@@ -74,11 +122,97 @@ def redact(value: Any, *, private: bool = False) -> Any:
             except (ValueError, RecursionError):
                 pass
             else:
-                cleaned = redact(parsed)
+                cleaned = redact(parsed, numbers=numbers)
                 if cleaned != parsed:
                     return json.dumps(cleaned, ensure_ascii=False)
         return clean_text(value)
     return value
+
+
+def _kinds(annotation: Any) -> Iterator[Any]:
+    """The leaf types an annotation admits, apart from None."""
+    origin = get_origin(annotation)
+    if origin in (Union, UnionType, list, tuple):
+        for item in get_args(annotation):
+            yield from _kinds(item)
+    elif origin is Annotated:
+        yield from _kinds(get_args(annotation)[0])
+    elif annotation is not type(None):
+        yield origin or annotation
+
+
+def _enumerated(annotation: Any) -> bool:
+    kinds = list(_kinds(annotation))
+    return bool(kinds) and all(
+        kind is Literal or (isinstance(kind, type) and issubclass(kind, Enum)) for kind in kinds
+    )
+
+
+def redact_record(value: Any) -> Any:
+    """The JSON form of a contract record, with only untrusted values masked.
+
+    Field names, times, numbers, enumerated values and the identifiers in WRITTEN are kept,
+    so the result still satisfies the contract. Free-form data is masked as redact does.
+    """
+    if isinstance(value, (list, tuple)):
+        return [redact_record(item) for item in value]
+    if not isinstance(value, BaseModel):
+        return redact(value)
+    dumped = value.model_dump(mode="json", by_alias=True)
+    result = {}
+    for name, field in type(value).model_fields.items():
+        key = field.alias or name
+        if key not in dumped:
+            continue
+        item, original = dumped[key], getattr(value, name)
+        if item is None or name in WRITTEN or _enumerated(field.annotation):
+            result[key] = item
+        elif HttpUrl in _kinds(field.annotation):
+            result[key] = item if clean_text(item) == item else HIDDEN_URL
+        elif sensitive(name):
+            result[key] = redact(item, private=True)
+        elif isinstance(original, BaseModel) or (
+            isinstance(original, list) and original and isinstance(original[0], BaseModel)
+        ):
+            result[key] = redact_record(original)
+        elif isinstance(original, datetime):
+            result[key] = item
+        else:
+            result[key] = redact(item)
+    return result
+
+
+def redact_fields(value: Any) -> Any:
+    """Mask a mapping whose keys the tool wrote, such as an event payload or stored statistics."""
+    if isinstance(value, dict):
+        return {
+            key: item
+            if key in WRITTEN
+            else redact(item, private=True)
+            if sensitive(str(key))
+            else redact_fields(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [redact_fields(item) for item in value]
+    return redact(value)
+
+
+def holds_credential(value: Any) -> bool:
+    """Whether anything untrusted in a record spells a resolved credential."""
+    if isinstance(value, BaseModel):
+        return any(
+            holds_credential(getattr(value, name))
+            if isinstance(getattr(value, name), (BaseModel, list))
+            else contains_credential(value.model_dump(mode="json", include={name}).get(name))
+            for name, field in type(value).model_fields.items()
+            if name not in WRITTEN
+            and not _enumerated(field.annotation)
+            and not isinstance(getattr(value, name), datetime)
+        )
+    if isinstance(value, list):
+        return any(holds_credential(item) for item in value)
+    return contains_credential(value)
 
 
 def require_safe_options(value: Any, names: Iterable[str] = ()) -> None:

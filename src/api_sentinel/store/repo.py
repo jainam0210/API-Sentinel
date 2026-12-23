@@ -16,7 +16,7 @@ from api_sentinel.analysis import coverage, perf_stats, regression
 from api_sentinel.contracts import api as a
 from api_sentinel.contracts import config as c
 from api_sentinel.contracts import results as r
-from api_sentinel.security.redact import redact
+from api_sentinel.security.redact import redact, redact_fields, redact_record
 
 from . import models as m
 from .capture import run_scope, safe_case
@@ -347,7 +347,7 @@ class Repository:
             return run_summary(db, require(db, m.Run, identifier))
 
     def session_values(self, config: c.RunConfig) -> dict[str, str]:
-        keys = {ref[8:] for ref in config.auth.values.values() if ref.startswith("session:")}
+        keys = {ref[8:] for ref in config.auth.references().values() if ref.startswith("session:")}
         try:
             return {key: self.sessions[key] for key in keys}
         except KeyError:
@@ -694,7 +694,7 @@ class Repository:
                         run_b=report.run_b,
                         kind=report.kind,
                         created_at=now(),
-                        result_json=redact(report.model_dump(mode="json")),
+                        result_json=redact_record(report),
                     )
                 )
                 db.flush()
@@ -899,7 +899,7 @@ def add_event(db: Session, run_id: str, event_type: str, payload: r.Data) -> r.E
             "seq": max([seq, *same_run]) + 1,
             "ts": now(),
             "type": event_type,
-            "payload": redact(payload),
+            "payload": redact_fields(payload),
         }
     )
     db.add(

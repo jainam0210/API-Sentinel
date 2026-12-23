@@ -28,6 +28,12 @@ def normalize_path(path: str | Sequence[str | int]) -> str | list[str | int]:
     return ["*" if isinstance(part, int) else part for part in path]
 
 
+def violation(check_name: str, message: str) -> tuple[str, str]:
+    """Split a check message into the schema location it names and the rest."""
+    schema_path = message.removeprefix(check_name).strip() if " /" in message else ""
+    return schema_path, message.partition(" /")[0]
+
+
 def fingerprint(
     operation_id: str,
     category: str,

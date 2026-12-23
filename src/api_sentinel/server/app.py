@@ -16,6 +16,7 @@ from starlette.types import Receive, Scope, Send
 
 from api_sentinel.contracts import CONTRACT_VERSION
 from api_sentinel.diff.oasdiff_runner import DiffError
+from api_sentinel.security.credentials import WeakCredential
 from api_sentinel.security.redact import clean_text
 from api_sentinel.store.repo import Conflict, Missing, Repository
 
@@ -134,12 +135,14 @@ def create_app(
     @app.exception_handler(Conflict)
     @app.exception_handler(InvalidSpec)
     @app.exception_handler(DiffError)
+    @app.exception_handler(WeakCredential)
     async def domain_error(request: Request, exc: Exception) -> JSONResponse:
         statuses = {
             Missing: 404,
             Conflict: 409,
             InvalidSpec: 422,
             DiffError: 422,
+            WeakCredential: 422,
         }
         return JSONResponse(
             status_code=statuses[type(exc)], content={"detail": clean_text(str(exc))}

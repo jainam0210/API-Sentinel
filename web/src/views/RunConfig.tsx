@@ -42,11 +42,25 @@ const authFields = {
   headers: [], oauth2_cc: [['client_id', 'Client ID reference'], ['client_secret', 'Client secret reference']],
 }
 
+type AuthValue = Data['AuthConfig']['values'][string]
+const referenceOf = (value?: AuthValue) => typeof value === 'object' ? value.ref : value
+
+// A header line is Name=reference, optionally followed by secret:false.
+function headerEntry(line: string): [string, AuthValue] {
+  const [name = '', rest = ''] = line.split('=', 2).map(part => part.trim())
+  const [ref = '', flag, ...extra] = rest.split(/\s+/)
+  if (!flag) return [name, ref]
+  return [name, flag === 'secret:false' && !extra.length ? { ref, secret: false } : '']
+}
+
+const headerLine = ([name, value]: [string, AuthValue]) =>
+  `${name}=${referenceOf(value)}${typeof value === 'object' && !value.secret ? ' secret:false' : ''}`
+
 function authConfig(form: FormData, kind: Data['AuthConfig']['kind']): Data['AuthConfig'] {
-  const entries = kind === 'headers'
-    ? String(form.get('headerRefs') ?? '').split('\n').filter(line => line.trim()).map(line => line.split('=', 2).map(part => part.trim()))
+  const entries: [string, AuthValue][] = kind === 'headers'
+    ? String(form.get('headerRefs') ?? '').split('\n').filter(line => line.trim()).map(headerEntry)
     : authFields[kind].map(([id]) => [id, String(form.get(id) ?? '')])
-  if (kind !== 'none' && (!entries.length || entries.some(([key, ref]) => !key || !ref || !isReference.test(ref)))) {
+  if (kind !== 'none' && (!entries.length || entries.some(([key, value]) => !key || !isReference.test(referenceOf(value) ?? '')))) {
     throw new Error('Use env:VARIABLE or session:ID credential references.')
   }
   const auth: Data['AuthConfig'] = { kind, values: Object.fromEntries(entries), scopes: [] }
@@ -69,7 +83,7 @@ function Authentication({ kind, change, initial }: {
       {authKinds.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
     </select></Field>
     {authFields[kind].map(([id, label]) => <Field key={id} label={label} hint="env:VARIABLE or session:ID">
-      <input name={id} defaultValue={initial?.values[id]} pattern={referencePattern} autoComplete="off" required />
+      <input name={id} defaultValue={referenceOf(initial?.values[id])} pattern={referencePattern} autoComplete="off" required />
     </Field>)}
     {kind === 'api_key' && <>
       <Field label="Key location"><select name="location" defaultValue={initial?.location ?? 'header'}><option value="header">Header</option>
@@ -81,9 +95,9 @@ function Authentication({ kind, change, initial }: {
       <Field label="Scopes" hint="Separate scopes with commas."><input name="scopes" defaultValue={initial?.scopes.join(', ')} /></Field>
     </>}
   </div>
-    {kind === 'headers' && <Field label="Header references" hint="One header per line, for example X-Service-Key=env:SERVICE_KEY">
+    {kind === 'headers' && <Field label="Header references" hint="One header per line, for example X-Service-Key=env:SERVICE_KEY. End a line with secret:false for an identifier such as a tenant ID.">
       <textarea name="headerRefs" required rows={3} spellCheck={false} autoComplete="off"
-        defaultValue={Object.entries(initial?.values ?? {}).map(([key, ref]) => `${key}=${ref}`).join('\n')} />
+        defaultValue={Object.entries(initial?.values ?? {}).map(headerLine).join('\n')} />
     </Field>}
   </Panel>
 }

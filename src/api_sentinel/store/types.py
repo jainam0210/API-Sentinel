@@ -5,12 +5,18 @@ import zlib
 from datetime import UTC, datetime
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import JSON, DateTime, Dialect, LargeBinary, String
 from sqlalchemy.types import TypeDecorator
 
 from api_sentinel.contracts.config import AuthConfig, RunConfig
-from api_sentinel.security.redact import clean_text, contains_credential, redact
+from api_sentinel.security.redact import (
+    clean_text,
+    holds_credential,
+    redact,
+    redact_fields,
+    redact_record,
+)
 
 from .spec_data import spec_data
 
@@ -20,9 +26,10 @@ def validated(value: Any, contract: type[AuthConfig] | type[RunConfig]) -> dict[
         value = value.model_dump(mode="json", by_alias=True)
     if not isinstance(value, dict):
         raise TypeError("Expected a configuration object")
-    result = contract.model_validate(value).model_dump(mode="json", by_alias=True)
+    record = contract.model_validate(value)
+    result = record.model_dump(mode="json", by_alias=True)
     # Never silently change a credential, URL, invariant or other config setting.
-    if contains_credential(result):
+    if holds_credential(record):
         raise ValueError("Resolved credentials cannot be stored")
     return result
 
@@ -65,6 +72,34 @@ class SafeText(TypeDecorator[str]):
 
     def process_bind_param(self, value: str | None, dialect: Dialect) -> str | None:
         return clean_text(value) if value else value
+
+
+class FieldJSON(TypeDecorator[Any]):
+    """A mapping with keys the tool wrote: statistics, versions and event payloads."""
+
+    impl = JSON
+    cache_ok = True
+
+    def process_bind_param(self, value: Any, dialect: Dialect) -> Any:
+        return redact_fields(value)
+
+
+class RecordJSON(TypeDecorator[Any]):
+    """A comparison or spec diff, masked through its contract."""
+
+    impl = JSON
+    cache_ok = True
+
+    def __init__(self, contract: type[BaseModel]):
+        super().__init__()
+        self.contract = contract
+
+    def process_bind_param(self, value: Any, dialect: Dialect) -> Any:
+        try:
+            record = self.contract.model_validate(value)
+        except ValidationError:
+            return redact(value)  # Anything that is not such a record is masked throughout.
+        return redact_record(record)
 
 
 class CompressedSpec(TypeDecorator[bytes]):

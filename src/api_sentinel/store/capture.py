@@ -6,11 +6,17 @@ from base64 import b64encode
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
-from urllib.parse import parse_qsl, urlencode
+from urllib.parse import parse_qsl, quote_plus, urlencode
 
 from api_sentinel.contracts.config import AuthConfig
 from api_sentinel.contracts.results import CaseRecord
-from api_sentinel.security.redact import MASK, credential_scope, redact, sensitive
+from api_sentinel.security.redact import (
+    MASK,
+    credential_scope,
+    redact,
+    redact_record,
+    sensitive,
+)
 
 BODY_BYTES = 64 * 1024
 
@@ -20,7 +26,7 @@ def env_credentials(auth: AuthConfig) -> dict[str, str]:
         return {}
     return {
         name: value
-        for name, ref in auth.values.items()
+        for name, ref in auth.references().items()
         if ref.startswith("env:") and (value := os.getenv(ref[4:]))
     }
 
@@ -28,18 +34,27 @@ def env_credentials(auth: AuthConfig) -> dict[str, str]:
 @contextmanager
 def run_scope(auth: AuthConfig) -> Iterator[None]:
     resolved = env_credentials(auth)
-    values = list(resolved.values())
+    values = [value for name, value in resolved.items() if auth.is_secret(name)]
+    # The encoded pair is secret although the identifier inside it is not.
     if auth.kind == "basic" and {"username", "password"} <= resolved.keys():
         pair = f"{resolved['username']}:{resolved['password']}"
         values.append(b64encode(pair.encode()).decode())
+    if auth.kind == "oauth2_cc" and {"client_id", "client_secret"} <= resolved.keys():
+        pair = f"{quote_plus(resolved['client_id'])}:{quote_plus(resolved['client_secret'])}"
+        values.append(b64encode(pair.encode()).decode())
     # Worker and replay integrations may supply session values and refreshed OAuth tokens
     # in an outer credential_scope. The shared redactor combines both scopes.
-    with credential_scope(values=values, headers=auth.credential_names()):
+    with credential_scope(values=values, headers=auth.secret_names()):
         yield
 
 
 def bounded_payload(payload: dict[str, Any]) -> dict[str, Any]:
-    cleaned = redact(payload)
+    cleaned = {
+        key: value
+        if key in ("status", "size", "body_size", "body_truncated")
+        else redact(value, private=sensitive(key), numbers=key in ("path", "query", "body"))
+        for key, value in payload.items()
+    }
     body = cleaned.get("body")
     content_type = (cleaned.get("content_type") or "").partition(";")[0].strip().casefold()
     if isinstance(body, str) and content_type == "application/x-www-form-urlencoded":
@@ -71,10 +86,7 @@ def bounded_payload(payload: dict[str, Any]) -> dict[str, Any]:
 
 def safe_case(case: CaseRecord) -> CaseRecord:
     data = case.model_dump(mode="json")
-    kept = {"request", "response", "timestamp"}
-    safe = redact({key: value for key, value in data.items() if key not in kept})
-    # A short credential could mask digits and make the time unreadable.
-    safe["timestamp"] = data["timestamp"]
+    safe = redact_record(case)
     # The Cookie container is sensitive because of its values. Keep its keys for coverage.
     safe["request"] = bounded_payload(data["request"])
     safe["response"] = bounded_payload(data["response"]) if case.response else None

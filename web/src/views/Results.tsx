@@ -62,7 +62,6 @@ const cleanupTitles: [string, string][] = [
 function phaseFacts(phase: Data['PhaseSummary']): [string, string][] {
   const facts: [string, string][] = []
   if (phase.label) facts.push(['Label', phase.label])
-  if (phase.withheld_deletes) facts.push(['Repeat deletes withheld', String(phase.withheld_deletes)])
   if (phase.stopped) facts.push(['Stopped early', phase.stopped])
   if (phase.skipped_reason) facts.push(['Not run', phase.skipped_reason])
   if (phase.lifecycle) facts.push(['Lifecycle', phase.lifecycle])

@@ -364,6 +364,48 @@ test('Run config saves and reopens edited settings from run history', async () =
   expect(screen.getByLabelText(/Token reference/)).toHaveValue('env:CATALOG_TOKEN')
 })
 
+test('Run config keeps which custom headers are identifiers', async () => {
+  const saved: Data['SavedConfig'][] = []
+  server.use(
+    http.get(endpoint('/configs'), () => HttpResponse.json(saved)),
+    http.post(endpoint('/configs'), async ({ request }) => {
+      const input = await request.json() as Omit<Data['SavedConfig'], 'id'>
+      saved.push({ id: 'tenant', ...input })
+      return HttpResponse.json(saved.at(-1))
+    }),
+  )
+  const values = { 'X-Tenant-ID': { ref: 'env:TENANT', secret: false }, 'X-Service-Key': 'env:SERVICE_KEY' }
+  const { user } = open('/runs/new?project=p&spec=s&version=v')
+  await user.selectOptions(await screen.findByLabelText('Target'), 't')
+  await user.selectOptions(screen.getByLabelText('Authentication type'), 'headers')
+  const headers = screen.getByLabelText(/Header references/)
+  await user.type(headers, 'X-Tenant-ID=env:TENANT public')
+  await user.type(screen.getByLabelText('Saved configuration name'), 'Tenant')
+  await user.click(screen.getByRole('button', { name: 'Save configuration' }))
+  expect(await screen.findByText(/Use env:VARIABLE or session:ID/)).toBeVisible()
+  expect(saved).toEqual([])
+
+  await user.clear(headers)
+  await user.type(headers, 'X-Tenant-ID=env:TENANT secret:false{Enter}X-Service-Key=env:SERVICE_KEY')
+  await user.click(screen.getByRole('button', { name: 'Save configuration' }))
+  await waitFor(() => expect(saved).toHaveLength(1))
+  expect(saved[0].config.auth.values).toEqual(values)
+})
+
+test('Run config reopens identifier headers as they were saved', async () => {
+  const config = {
+    ...run.config,
+    auth: {
+      kind: 'headers' as const, scopes: [],
+      values: { 'X-Tenant-ID': { ref: 'env:TENANT', secret: false }, 'X-Service-Key': 'env:SERVICE_KEY' },
+    },
+  }
+  server.use(http.get(endpoint('/configs'), () => HttpResponse.json([{ id: 'tenant', name: 'Tenant', config }])))
+  open('/runs/new?project=p&config=tenant')
+  expect(await screen.findByLabelText(/Header references/))
+    .toHaveValue('X-Tenant-ID=env:TENANT secret:false\nX-Service-Key=env:SERVICE_KEY')
+})
+
 test('Live run resumes with Last-Event-ID, deduplicates, and applies completion', async () => {
   const cursor = vi.fn()
   let finished = false
@@ -433,7 +475,6 @@ test('Results shows phase cleanup, reproduction, link source, label and unmeasur
       { phase: 'stateful', skipped: 0, reproduction: { complete: 3, incomplete: 2 },
         cleanup: { created: 9, deleted: 7, removed: 5, still_present: 1, unverified: 1, unconfirmed: 4 },
         stateful_minimization: 'not achieved' },
-      { phase: 'negative', skipped: 0, withheld_deletes: 6 },
       { phase: 'performance', skipped: 0, label: 'controlled measurement, not a load test', requests: 50,
         duration_seconds: 2, requests_per_second: 25, concurrency: 4 },
     ],
@@ -442,8 +483,6 @@ test('Results shows phase cleanup, reproduction, link source, label and unmeasur
   const stateful = within(await screen.findByRole('region', { name: 'stateful phase' }))
   expect(stateful.getByText(/unconfirmed leftovers 4/)).toBeVisible()
   expect(stateful.getByText(/confirmed removed 5, accepted but still present 1, removal not verified 1/)).toBeVisible()
-  const negative = within(screen.getByRole('region', { name: 'negative phase' }))
-  expect(negative.getByText('Repeat deletes withheld').parentElement).toHaveTextContent('6')
   expect(stateful.getByText('3 measured with three replays, 2 incomplete')).toBeVisible()
   expect(stateful.getByText('not achieved')).toBeVisible()
   const performance = within(screen.getByRole('region', { name: 'performance phase' }))

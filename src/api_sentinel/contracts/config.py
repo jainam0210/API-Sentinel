@@ -12,7 +12,7 @@ from pydantic import (
     model_validator,
 )
 
-from api_sentinel.security.redact import REFERENCE, require_safe_options
+from api_sentinel.security.redact import REFERENCE, always_sensitive, require_safe_options
 
 
 class Contract(BaseModel):
@@ -48,15 +48,49 @@ class Target(Contract):
         return url
 
 
+class CredentialRef(Contract):
+    """A custom header reference that states whether its value is secret."""
+
+    ref: Ref
+    secret: bool = True
+
+
+# Parts of a scheme that name the caller. They are not secrets (D-log-54).
+IDENTIFIERS = frozenset({("basic", "username"), ("oauth2_cc", "client_id")})
+
+
 class AuthConfig(Contract):
     kind: Literal["none", "bearer", "api_key", "basic", "headers", "oauth2_cc"] = "none"
-    values: dict[str, Ref] = {}
+    values: dict[str, Ref | CredentialRef] = {}
     location: Literal["header", "query", "cookie"] | None = None
     name: str | None = None
     token_url: HttpUrl | None = None
     scopes: list[str] = []
 
+    def references(self) -> dict[str, str]:
+        return {
+            key: value if isinstance(value, str) else value.ref
+            for key, value in self.values.items()
+        }
+
+    def is_secret(self, key: str) -> bool:
+        value = self.values[key]
+        if (self.kind, key) in IDENTIFIERS:
+            return False
+        return value.secret if isinstance(value, CredentialRef) else True
+
+    def secret_references(self) -> dict[str, str]:
+        """The references whose values are masked and have a minimum length."""
+        return {key: ref for key, ref in self.references().items() if self.is_secret(key)}
+
+    def secret_names(self) -> list[str]:
+        """The header, query and cookie names whose whole value is masked."""
+        if self.kind == "headers":
+            return [name for name in self.values if self.is_secret(name)]
+        return self.credential_names()
+
     def credential_names(self) -> list[str]:
+        """Every name that authentication writes, secret or not."""
         if self.kind == "headers":
             return list(self.values)
         if self.kind == "api_key" and self.name:
@@ -67,6 +101,13 @@ class AuthConfig(Contract):
     def credentials(self) -> Self:
         if self.kind != "none" and not self.values:
             raise ValueError("Credential references required")
+        for key, value in self.values.items():
+            if not isinstance(value, CredentialRef):
+                continue
+            if self.kind != "headers":
+                raise ValueError("Only custom headers can state whether they are secret")
+            if not value.secret and always_sensitive(key):
+                raise ValueError("A header that carries credentials is always secret")
         if self.kind == "api_key" and not (self.location and self.name):
             raise ValueError("API key requires location and name")
         if self.token_url and (

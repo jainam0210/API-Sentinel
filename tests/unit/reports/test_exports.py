@@ -5,6 +5,7 @@ import shlex
 import xml.etree.ElementTree as xml
 
 import pytest
+from pydantic import ValidationError
 
 from api_sentinel.contracts.config import AuthConfig
 from api_sentinel.contracts.results import PhaseSummary
@@ -251,7 +252,10 @@ def test_incomplete_size(truncated):
     item.request = RequestRecord(method="GET", path_template="/", body_truncated=truncated)
     captured = safe_case(item)
     payload = build(failure, captured, None, "http://localhost", AuthConfig())
-    assert payload.original_size.total == payload.original_size.body == "unavailable"
+    if truncated:
+        assert payload.original_size.total == payload.original_size.body == "unavailable"
+    else:  # Nothing was sent, so the total is measured from the other parts.
+        assert payload.original_size.body.json_bytes == 0 == payload.original_size.total.json_bytes
     assert captured.request.size == payload.original_size
     item.request = RequestRecord(
         method="POST", path_template="/", body=None, content_type="application/json"
@@ -351,3 +355,49 @@ def test_run_and_failure_exports_keep_the_failure_time():
     single.failure.timestamp = moment
     for fmt in ("curl", "pytest", "json"):
         assert "2026-12-01T08:30:05" in failure_export(single, fmt).content, fmt
+
+
+@pytest.mark.parametrize(
+    "first,final,smaller",
+    [
+        ({"query": {"q": "aaaa"}}, {"query": {"q": "a"}}, True),
+        ({"path": {"id": "1000"}}, {"path": {"id": "1"}}, True),
+        ({"query": {"q": "aa"}, "body": "x"}, {"query": {"q": "a"}, "body": "x"}, True),
+        ({"query": {"q": "a"}, "body": "xx"}, {"query": {"q": "aaaa"}, "body": "x"}, True),
+        ({"query": {"q": "aaaa"}, "body": "x"}, {"query": {"q": "a"}, "body": "xx"}, False),
+        ({"query": {"q": "aa"}}, {"query": {"q": "bb"}}, False),
+        # Masking a value on one side only must not look like a smaller input.
+        ({"query": {"q": "a" * 20}}, {"query": {"q": "[REDACTED]"}}, False),
+        ({"headers": {"Authorization": "a" * 20}}, {"headers": {}}, False),
+    ],
+)
+def test_only_a_strictly_smaller_input_counts_as_shrunk(first, final, smaller):
+    from api_sentinel.contracts.results import RequestRecord
+    from api_sentinel.engine.capture import shrunk
+
+    records = [RequestRecord(method="GET", path_template="/", **part) for part in (first, final)]
+    assert shrunk(*records) is smaller
+
+
+def test_a_phase_from_an_older_export_still_loads():
+    old = {"phase": "positive", "skipped": 1, "withheld_deletes": 3}
+    assert PhaseSummary.model_validate(old).skipped == 1
+    with pytest.raises(ValidationError):
+        PhaseSummary.model_validate({"phase": "positive", "unknown": 1})
+
+
+def test_exported_specification_keeps_secret_named_schemas():
+    """An exported case carries the document a replay needs, so its schemas must survive."""
+    text = {"type": "string"}
+    schemes = {"key": {"type": "apiKey", "in": "header", "name": "X-API-Key"}}
+    body = {"type": "object", "properties": {"password": text, "api_key": text}}
+    document = {
+        "openapi": "3.0.3",
+        "info": {"title": "T", "version": "1"},
+        "components": {"securitySchemes": schemes, "schemas": {"token": body}},
+        "paths": {},
+    }
+    item = build(failure, case, None, "http://127.0.0.1", AuthConfig(kind="none"))
+    item.specification = document
+    content = failure_export(item, "json").content
+    assert ReplayCase.model_validate_json(content).specification == document

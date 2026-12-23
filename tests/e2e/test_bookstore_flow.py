@@ -476,3 +476,59 @@ changes={{price_cents=1234}}
         bookstore + "/books", headers={"X-API-Key": "bookstore-demo-key"}, trust_env=False
     )
     assert books.json()["total"] == 6
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize(
+    "strategies,budget",
+    [
+        ("stateful", 60),
+        ("stateful", None),
+        ("examples,positive,negative,boundary,stateful", 2000),
+    ],
+    ids=["stops-inside-sequences", "default-budget", "benchmark-budget"],
+)
+def test_cli_finishes_within_the_request_budget(bookstore, tmp_path, strategies, budget):
+    """A budget stop, also one a library masks inside a sequence, ends the run normally."""
+    config = tmp_path / "sentinel.toml"
+    config.write_text(f"""[auth]
+kind="api_key"
+location="header"
+name="X-API-Key"
+[auth.values]
+key="env:BOOK_KEY"
+[target]
+base_url="{bookstore}"
+env_kind="local"
+allowed_methods=["GET","POST","PATCH","PUT","DELETE"]
+[limits]
+rate_limit_rps=200
+{f"max_requests_total={budget}" if budget else ""}
+""")
+    result = subprocess.run(
+        [
+            str(Path(sys.executable).with_name("api-sentinel")),
+            "test",
+            str(SPEC),
+            "--config",
+            str(config),
+            "--strategies",
+            strategies,
+            "--seed",
+            "1",
+            "--report-dir",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        check=False,
+        timeout=300,
+    )
+    assert result.returncode == 1, result.stderr[-800:]  # Findings, not an engine error.
+    report = json.loads((tmp_path / "run.json").read_text())
+    assert report["run"]["status"] == "completed" and report["failures"]
+    limit = report["run"]["config"]["limits"]["max_requests_total"]
+    assert report["run"]["cases"] <= limit == (budget or 1000)
+    stateful = next(p for p in report["phases"] if p["phase"] == "stateful")
+    assert stateful["cleanup"].get("failed", 0) == 0
+    if budget == 60:
+        assert stateful["stopped"] == "requests"

@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from api_sentinel.contracts.results import Failure
-from api_sentinel.security.redact import redact
+from api_sentinel.security.redact import redact_record
 
 from . import models as m
 from .repo import recompute_group
@@ -34,7 +34,9 @@ def save_grouped(db: Session, run: m.Run, failure: Failure) -> Failure:
         db.flush()
     else:
         group.status = "open"
-    record = Failure.model_validate(redact({**failure.model_dump(), "group_id": group.id}))
+    record = Failure.model_validate(
+        redact_record(failure.model_copy(update={"group_id": group.id}))
+    )
     db.add(m.Failure(**record.model_dump()))
     db.flush()
     recompute_group(db, group.id)

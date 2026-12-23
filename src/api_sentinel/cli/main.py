@@ -21,6 +21,7 @@ from api_sentinel.diff import oasdiff_runner, policy
 from api_sentinel.engine.plugins import load_plugins
 from api_sentinel.reports.render import canonical, failure_export, report_export, script_metadata
 from api_sentinel.reports.reproduction import ReplayCase, build, confirmed_curl
+from api_sentinel.security.credentials import WeakCredential
 from api_sentinel.security.redact import clean_text
 from api_sentinel.server.ingestion import from_text, registry
 from api_sentinel.spec.validate import load
@@ -73,7 +74,9 @@ def read(spec: Path) -> dict[str, Any]:
         reason = str(exc) if type(exc) is ValueError else type(exc).__name__
         if validator := getattr(exc, "validator", None):
             reason = f"Failed {validator} validation"
-        typer.echo(clean_text(f"{pointer} {reason}"), err=True)
+        # Spec loading already starts its message with a pointer.
+        message = reason if reason.startswith("/") else f"{pointer} {reason}"
+        typer.echo(clean_text(message), err=True)
         raise typer.Exit(2) from None
 
 
@@ -228,7 +231,7 @@ def execute(
                     repo.record_exports(result.run.id, files)
                 if comparison:
                     (report_dir / "regression.json").write_text(
-                        artifact_json(comparison.model_dump(mode="json")), encoding="utf-8"
+                        artifact_json(comparison), encoding="utf-8"
                     )
             if include_secrets:
                 metadata = script_metadata(result.run.config.engine_versions, result.limitations)
@@ -325,6 +328,8 @@ def test(
             save=boolean(choose(save, "save", settings.get("save"), False)),
             include_secrets=include_secrets,
         )
+    except WeakCredential as exc:
+        abort(str(exc), 2)
     except (OSError, ValueError, TypeError):
         abort("Invalid test configuration or input file", 2)
     except ExecutionFailed as exc:
@@ -381,6 +386,8 @@ def replay(
             from_text(codec.dumps(item.specification)) if item.specification is not None else None
         )
         result = replay_cases(engine_adapter(), runtime_config(run_config), [case], document)[0]
+    except WeakCredential as exc:
+        abort(str(exc), 2)
     except (
         OSError,
         ValueError,
@@ -395,7 +402,7 @@ def replay(
     except TargetUnavailable as exc:
         abort(str(exc), 3)
     with run_scope(run_config.auth):
-        typer.echo(artifact_json(result.model_dump(mode="json")), nl=False)
+        typer.echo(artifact_json(result), nl=False)
     if result.response is None:
         raise typer.Exit(3)
     if any(
@@ -416,14 +423,14 @@ def replay_sequence(run_id: str, sequence_id: str) -> None:
         results = Services(repo).replay_sequence(run_id, sequence_id)
     except Missing:
         abort("Unknown run or sequence in the local database", 2)
-    except Conflict as exc:
+    except (Conflict, WeakCredential) as exc:
         abort(str(exc), 2)
     except ExecutionFailed as exc:
         abort(str(exc), 4)
     finally:
         repo.engine.dispose()
     with run_scope(config.auth):
-        typer.echo(artifact_json([item.model_dump(mode="json") for item in results]), nl=False)
+        typer.echo(artifact_json(results), nl=False)
     if any(item.response is None for item in results):
         raise typer.Exit(3)
     if any(c.result == "fail" for item in results for c in item.checks):
@@ -455,10 +462,10 @@ def compare(
                     kind="replay" if replay else "compare",
                 )
             )
-            typer.echo(artifact_json(result.model_dump(mode="json")), nl=False)
+            typer.echo(artifact_json(result), nl=False)
         except Missing:
             abort("Both stored runs must exist in the same project", 2)
-        except Conflict as exc:
+        except (Conflict, WeakCredential) as exc:
             abort(str(exc), 2)
         except ExecutionFailed as exc:
             abort(str(exc), 4)
@@ -480,7 +487,7 @@ def compare(
     except (OSError, ValueError, TypeError):
         abort("Invalid run report or missing replay corpus file", 2)
     with run_scope(old_report.run.config.auth), run_scope(new.run.config.auth):
-        typer.echo(artifact_json(result.model_dump(mode="json")), nl=False)
+        typer.echo(artifact_json(result), nl=False)
 
 
 @app.command()

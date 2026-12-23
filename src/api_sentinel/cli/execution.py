@@ -8,13 +8,15 @@ from uuid import uuid4
 
 from api_sentinel.analysis import coverage, perf_stats
 from api_sentinel.analysis.classify import classify
+from api_sentinel.analysis.fingerprint import violation
 from api_sentinel.analysis.grouping import failure_record
 from api_sentinel.contracts import config as c
 from api_sentinel.contracts import results as r
 from api_sentinel.engine import orchestrator
 from api_sentinel.engine.phases.stateful import LIFECYCLE_MISMATCH
 from api_sentinel.engine.plugins import Plugin
-from api_sentinel.security.redact import redact
+from api_sentinel.security.credentials import WeakCredential
+from api_sentinel.security.redact import redact, redact_fields, redact_record
 from api_sentinel.store.capture import run_scope, safe_case
 from api_sentinel.store.repo import Conflict, Repository, environment, now, serializable
 
@@ -68,7 +70,7 @@ class SharedEngine:
             raise ValueError("A specification is required for replay")
         try:
             return orchestrator.replay_cases(config, cases, document, session=self.sessions)
-        except orchestrator.ReplayLimit:
+        except (orchestrator.ReplayLimit, WeakCredential):
             raise
         except (ValueError, KeyError, OSError) as exc:
             raise Conflict(REPLAY_REFUSED) from exc
@@ -86,7 +88,7 @@ class SharedEngine:
             return orchestrator.replay_sequence(
                 config, cases, document, sequence_id, session=self.sessions
             )
-        except orchestrator.ReplayLimit:
+        except (orchestrator.ReplayLimit, WeakCredential):
             raise
         except (ValueError, KeyError, OSError) as exc:
             raise Conflict(REPLAY_REFUSED) from exc
@@ -172,13 +174,9 @@ class Sink:
         if self.repository:
             return self.repository.save_failure(failure)
         with run_scope(self.config.auth):
+            group = f"{self.config.project_id}:{failure.fingerprint}"
             result = r.Failure.model_validate(
-                redact(
-                    {
-                        **failure.model_dump(),
-                        "group_id": f"{self.config.project_id}:{failure.fingerprint}",
-                    }
-                )
+                redact_record(failure.model_copy(update={"group_id": group}))
             )
         self.failures.append(result)
         return result
@@ -186,7 +184,7 @@ class Sink:
     def emit(self, event_type: str, payload: r.Data) -> None:
         if not self.repository and event_type == "phase_done":
             with run_scope(self.config.auth):
-                self.phases.append(perf_stats.phase_summary(redact(payload)))
+                self.phases.append(perf_stats.phase_summary(redact_fields(payload)))
         if self.repository and event_type not in {
             "run_started",
             "run_done",
@@ -283,15 +281,14 @@ class Capture:
                 return any(c.name == expected and c.result == "fail" for c in case.checks)
 
             final = minimized if minimized and matches(minimized) else None
+            schema_path, message = violation(check.name, check.message)
             failure = failure_record(
                 original,
                 finding,
                 check.name,
                 self.sink.config.seed,
-                schema_path=check.message.removeprefix(check.name).strip()
-                if " /" in check.message
-                else "",
-                message=check.message.partition(" /")[0],
+                schema_path=schema_path,
+                message=message,
                 minimized=final,
                 attempted_minimization=original.phase in ("positive", "negative")
                 or (original.step_index == 3 and check.message == LIFECYCLE_MISMATCH),
