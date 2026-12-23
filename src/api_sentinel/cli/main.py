@@ -39,6 +39,8 @@ from .execution import (
     runtime_config,
 )
 from .output import (
+    DEFAULT_FAIL_ON,
+    POLICIES,
     artifact_json,
     compare_archive,
     exit_code,
@@ -132,7 +134,7 @@ def execute(
     *,
     report_dir: Path | None = None,
     format: str = "json",
-    fail_on: str = "server-error,contract,regression,perf",
+    fail_on: str = DEFAULT_FAIL_ON,
     baseline: Path | None = None,
     save: bool = False,
     plugin: list[Path] | None = None,
@@ -266,7 +268,11 @@ def test(
     i_am_authorized: bool | None = typer.Option(None, "--i-am-authorized"),
     report_dir: Path | None = None,
     format: str | None = None,
-    fail_on: str | None = None,
+    fail_on: str | None = typer.Option(
+        None,
+        help="Comma-separated policies that make the exit code 1: "
+        f"{', '.join(POLICIES)}. Default: all of them.",
+    ),
     baseline: Path | None = None,
     save: bool | None = typer.Option(None, "--save"),
     include_secrets: bool = False,
@@ -314,9 +320,7 @@ def test(
             user_yaml=user_yaml,
             report_dir=Path(directory) if directory else None,
             format=selected_format,
-            fail_on=choose(
-                fail_on, "fail_on", settings.get("fail_on"), "server-error,contract,regression,perf"
-            ),
+            fail_on=choose(fail_on, "fail_on", settings.get("fail_on"), DEFAULT_FAIL_ON),
             baseline=Path(baseline_input) if baseline_input else None,
             save=boolean(choose(save, "save", settings.get("save"), False)),
             include_secrets=include_secrets,

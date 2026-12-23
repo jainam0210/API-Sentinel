@@ -528,6 +528,7 @@ class Repository:
                         sequence_id=safe.sequence_id,
                         step_index=safe.step_index,
                         in_corpus=False,
+                        timestamp=safe.timestamp,
                     )
                 )
                 sample = perf_stats.sample(safe)
@@ -923,6 +924,7 @@ def case_record(row: m.CaseRecord) -> r.CaseRecord:
             "checks": row.checks_json,
             "sequence_id": row.sequence_id,
             "step_index": row.step_index,
+            "timestamp": row.timestamp,
         }
     )
 
@@ -1081,7 +1083,15 @@ def recompute_group(db: Session, identifier: str) -> None:
     group.occurrences = count
     group.first_seen_run = first.run_id
     group.last_seen_run = last.run_id
-    group.representative_failure_id = last.id
+    # The latest run's first observation: usually the simplest input, sent before the run
+    # changed target data. The in-memory CLI report chooses the same one.
+    group.representative_failure_id = (
+        db.scalars(
+            query.where(m.Failure.run_id == last.run_id).order_by(text("failure.rowid")).limit(1)
+        )
+        .one()
+        .id
+    )
 
 
 @contextmanager

@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
+from starlette.routing import Match
 from starlette.types import Receive, Scope, Send
 
 from api_sentinel.contracts import CONTRACT_VERSION
@@ -27,6 +28,19 @@ from .services import Services
 LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
 
 
+def api_path(path: str) -> bool:
+    return path == "/api" or path.startswith("/api/")
+
+
+def dashboard_request(app: FastAPI, scope: Scope) -> bool:
+    """Whether only the built dashboard would answer: a read that no registered route claims."""
+    return (
+        scope["method"] in ("GET", "HEAD")
+        and not api_path(scope["path"])
+        and all(route.matches(scope)[0] == Match.NONE for route in app.router.routes)
+    )
+
+
 def serve_web(app: FastAPI, root: Path) -> None:
     """Serve the built SPA, including its deep links, only where no route matched."""
     files = StaticFiles(directory=root)
@@ -34,12 +48,7 @@ def serve_web(app: FastAPI, root: Path) -> None:
 
     async def pages(scope: Scope, receive: Receive, send: Send) -> None:
         path = scope.get("path", "")
-        if (
-            scope["type"] != "http"
-            or scope["method"] not in ("GET", "HEAD")
-            or path == "/api"
-            or path.startswith("/api/")
-        ):
+        if scope["type"] != "http" or scope["method"] not in ("GET", "HEAD") or api_path(path):
             await unmatched(scope, receive, send)
         elif path.startswith("/assets/"):
             await files(scope, receive, send)
@@ -70,6 +79,8 @@ def create_app(
                 repo.engine.dispose()
 
     app = FastAPI(title="API Sentinel", version=CONTRACT_VERSION, lifespan=lifespan)
+    web = Path(os.getenv("API_SENTINEL_WEB_DIR") or "")
+    serves_web = bool(os.getenv("API_SENTINEL_WEB_DIR")) and (web / "index.html").is_file()
 
     @app.middleware("http")
     async def access(
@@ -82,7 +93,12 @@ def create_app(
             host = urlsplit("//" + request.headers.get("host", "")).hostname
         except ValueError:
             host = None
-        if token or host not in LOOPBACK or (address and address[0] not in LOOPBACK):
+        # A browser cannot send a token when it loads a page. The build holds no user data,
+        # and the dashboard asks for the token before it calls the API.
+        public = token and serves_web and dashboard_request(app, request.scope)
+        if not public and (
+            token or host not in LOOPBACK or (address and address[0] not in LOOPBACK)
+        ):
             presented = request.headers.get("Authorization", "")
             if not token or not compare_digest(presented.encode(), f"Bearer {token}".encode()):
                 return JSONResponse(
@@ -100,8 +116,8 @@ def create_app(
     )
     app.include_router(router, prefix="/api/v1")
     app.include_router(sse.router, prefix="/api/v1")
-    if (web := os.getenv("API_SENTINEL_WEB_DIR")) and (Path(web) / "index.html").is_file():
-        serve_web(app, Path(web))
+    if serves_web:
+        serve_web(app, web)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:

@@ -305,14 +305,19 @@ def test_minimize(fixture):
     for name, record in [("original_size", first), ("minimized_size", final)]:
         body = record.request.body
         assert body["trigger"] == ""
-        assert event[name] == {
+        size = event[name]
+        assert size["body"] == {
             "json_bytes": len(json.dumps(body, separators=(",", ":")).encode()),
             "nodes": 3 + len(body["items"]),
             "string_length": 7 * len(body["items"]),
         }
-    assert all(
-        event["original_size"][k] > event["minimized_size"][k] for k in event["original_size"]
-    )
+        assert size["total"] == {
+            key: sum(size[part][key] for part in ("path", "query", "headers", "body"))
+            for key in size["body"]
+        }
+    for part in ("body", "total"):
+        before, after = event["original_size"][part], event["minimized_size"][part]
+        assert all(before[k] > after[k] for k in before), part
 
 
 @pytest.mark.parametrize("body", ["", ", body: " + "a" * 66000], ids=["absent", "truncated"])
@@ -321,10 +326,9 @@ def test_missing_metrics(fixture, body):
     fixture.config.strategies.examples.enabled = fixture.config.strategies.positive.enabled = False
     assert fixture.execute(user_yaml="cases: [{operation: send" + body + "}]").failures == 1
     assert fixture.cases[0].request.body_truncated == bool(body)
-    assert (
-        next(e.payload for e in fixture.events if e.type == "failure")["original_size"]
-        == "unavailable"
-    )
+    size = next(e.payload for e in fixture.events if e.type == "failure")["original_size"]
+    assert size["body"] == size["total"] == "unavailable"
+    assert size["headers"]["json_bytes"] > 0  # The parts that were captured are still measured.
 
 
 def worker_fixture(root):
@@ -757,8 +761,11 @@ def test_minimized_capture_replays(fixture):
             "nodes": 3 + len(value["items"]),
             "string_length": 7 * len(value["items"]),
         }
-        assert event[key] == expected == getattr(exported, key)
-    assert all(event["original_size"][k] > event["minimized_size"][k] for k in expected)
+        assert event[key] == getattr(exported, key).model_dump()
+        assert event[key]["body"] == expected
+    assert all(
+        event["original_size"]["total"][k] > event["minimized_size"]["total"][k] for k in expected
+    )
     assert event["reproducibility"] == "deterministic"
 
 
@@ -782,7 +789,7 @@ def shrink_document():
     return doc
 
 
-@pytest.mark.parametrize("limit,stop", [(20, 100), (3, 100), (20, 2), (4, 100)])
+@pytest.mark.parametrize("limit,stop", [(20, 100), (3, 100), (4, 100), (20, 2), (5, 100)])
 def test_resource_lifecycle(limit, stop, tmp_path, monkeypatch):
     from api_sentinel.contracts import RunConfig
     from api_sentinel.contracts.results import CaseRecord
@@ -826,7 +833,7 @@ def test_resource_lifecycle(limit, stop, tmp_path, monkeypatch):
             elif self.command == "DELETE":
                 assert self.path == f"/items/{ids[-1]}"
                 ids.pop()
-            elif self.command == "GET" and limit == 4:
+            elif self.command == "GET" and limit == 5:
                 status = 500
             elif self.command == "GET" and not ids:
                 status = 410
@@ -864,14 +871,21 @@ def test_resource_lifecycle(limit, stop, tmp_path, monkeypatch):
         links = "links:\n  - from: POST /items -> 201\n    to: GET /items/{id}\n    map: { path.id: '$response.body#/id' }"
         result = run(cfg, sink, user_yaml=links)
         assert result.status == ("cancelled" if stop == 2 else "completed")
-        assert calls[:2] == [("POST", "/reset"), ("POST", "/items")]
         assert not ids and len(calls) <= limit
-        if limit == 4:
-            assert sink.failures and calls[-1] == ("DELETE", "/items/2")
+        if limit == 3:
+            # No room for the delete and its verification, so nothing is created.
+            assert calls == [("POST", "/reset")]
             return
-        if stop == 2 or limit == 3:
-            assert calls[2] == ("DELETE", "/items/2")
+        assert calls[:2] == [("POST", "/reset"), ("POST", "/items")]
+        if limit == 5:
+            assert sink.failures and calls[-2:] == [("DELETE", "/items/2"), ("GET", "/items/2")]
             return
+        if stop == 2 or limit == 4:
+            assert calls[2:4] == [("DELETE", "/items/2"), ("GET", "/items/2")]
+            return
+        cleanup = next(e.payload for e in sink.events if e.type == "phase_done")["cleanup"]
+        assert cleanup["removed"] == cleanup["deleted"] > 0
+        assert cleanup["still_present"] == cleanup["unverified"] == 0
         assert [v for v, _ in calls[1:7]] == ["POST", "GET", "PATCH", "GET", "DELETE", "GET"]
         assert any(label.startswith("user ") for label in hits)
         phase = next(e.payload for e in sink.events if e.type == "phase_done")
@@ -925,5 +939,6 @@ def test_resource_lifecycle(limit, stop, tmp_path, monkeypatch):
             response = client.post(f"failures/{failure['id']}/replay")
             assert response.is_success and not ids
             assert any(c["name"] == "stateful_inconsistency" for c in response.json()["checks"])
-            assert [v for v, _ in calls[before:]] == ["POST", "PATCH", "GET", "DELETE"]
+            # The last read is the replayed delete being verified.
+            assert [v for v, _ in calls[before:]] == ["POST", "PATCH", "GET", "DELETE", "GET"]
             assert all(path == f"/items/{before + 1}" for _, path in calls[before + 1 :])

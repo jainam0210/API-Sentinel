@@ -334,7 +334,8 @@ def test_sequence_failure_replays(items, label):
     reads = []
 
     def answer(method, key):
-        if method != "GET":
+        # A read that verifies a delete finds nothing and does not advance the alternation.
+        if method != "GET" or key not in items.items:
             return None
         replaying = bool(items.cases) and items.cases[-1].phase == "replay"
         if not replaying:

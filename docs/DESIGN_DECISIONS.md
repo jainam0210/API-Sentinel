@@ -703,6 +703,46 @@ accepted", because a broken DELETE can answer 204 and keep the row. Proving
 removal needs a read after every delete, which would spend request budget. The
 confirmed lifecycle does read once and reports `stateful_inconsistency`.
 
+### Follow-up: the drop in dev detections
+
+The changes above and the other smoke fixes lowered dev detections. Five copies
+of the tree, each with one group of changes reverted, were run over the same five
+seeds. Two groups caused every loss: judging by the library verdict, and not
+judging acceptance after credentials repaired a case. Lifecycle and replay
+changes had no effect. Each lost finding was then replayed against the correct
+and the defective fixture. Only harness detection IDs, request ordinals, the
+tool's own reports and the fixtures as black boxes were used.
+
+| Approach | Lost | Cause | Verdict and action |
+|---|---|---|---|
+| boundary/negative | BKS-02, 03, 11 | Credentials: delete fuzzing no longer stopped at a false finding and removed every seeded row before the boundary reads | True. Repeat deletes withheld (D-log-43); 5 of 5 seeds again |
+| boundary/negative | BKS-12 | Credentials | False: the correct fixture fails the same request. Not restored |
+| stateful | BKS-10 | Library: it accepts a 404 for valid input, including a resource just created | True. "Created resource cannot be read back" (D-log-43); 5 of 5 |
+| stateful, combined | BKS-05, 09 | Credentials, library | False on the correct fixture. Not restored |
+| stateful, combined | BKS-06 | Credentials, library | The lost credits were invalid-input findings that the correct fixture also raises. The one that also had a schema failure is still reported |
+| stateful | BKS-04 (2 to 1 seeds) | Different exploration | The current checks flag the same request. Not suppressed |
+| combined | BKS-07 (3 to 2 seeds) | Different exploration | The current checks flag the same request with existing identifiers. Not suppressed |
+
+Keeping rows alive let later observations join a group and take the
+representative's place, which hid BKS-03 from the combined count though it was
+still reported (D-log-44).
+
+Mean unique detections over five seeds, at 2,000 requests each:
+
+| Approach | Before these fixes | With them, before this follow-up | Now |
+|---|---:|---:|---:|
+| Random schema-valid | 6.2 | 6.2 | 6.2 |
+| Property-based | 2.4 | 4.6 | 5.2 |
+| Boundary/negative | 7.0 | 5.0 | 6.4 |
+| Stateful | 7.2 | 5.8 | 7.6 |
+| All combined | 9.6 | 8.6 | 8.4 |
+
+Combined remains below the first column only through BKS-05, 06, 09 (false
+credits) and BKS-07. The correct fixture reports no findings in 20 runs of the
+four tool approaches. The fixes were chosen from dev results, so these numbers
+are tuned on dev; the held-out set was not run. D-log-42 replaces the statement
+above that deletes are only counted as accepted.
+
 ## D-log-37 — The server serves the built dashboard
 
 `docker compose up` started an API with no user interface: the image did not
@@ -717,3 +757,94 @@ send one for a page load, so a server exposed beyond loopback still serves no
 usable dashboard. Exempting the public build files would fix that and is left
 for Jainam. The alternative, a second web server container, would add a proxy
 and an origin to configure.
+
+## D-log-38 — Contracts 5.0.0: failure times and per-part request sizes
+
+`CaseRecord.timestamp` is when the request was sent, and `Failure.timestamp` is
+that of the original failing request. Migration 0003 adds both columns. Rows
+written earlier stay NULL, since their time was never recorded; filling them
+from the run start would invent evidence. Times are not passed through
+redaction, because a short numeric credential could mask their digits.
+
+`RequestRecord.size` measures path, query, header and body separately and in
+total, using JSON bytes, nodes and string length. Masked values, sensitive names
+and cookies are left out, so masking cannot look like shrinking. A part with
+nothing in it measures zero. An uncaptured or truncated body makes body and
+total `unavailable`, while the other parts are still reported. Headers include
+those the transport adds: they are identical in the original and minimized
+request, so they dilute a percentage but never change a byte difference.
+`body_size` keeps its old meaning so that stored corpora still load. Sizes are
+reported in events, failure exports and the failure inspector, not in run
+reports, which carry no case captures.
+
+## D-log-39 — `stateful` and `invariant` exit policies
+
+Stateful inconsistencies and invariant violations are classified as potential
+defects, so no policy matched them and a run with only those exited 0. Both now
+have a policy, and the default set includes all six. This changes the exit code
+of existing runs that configure no `--fail-on`, which is intended. Folding them
+into `contract` was the alternative; separate names let a team gate on one
+without the other. The `perf` command still gates on `perf` alone.
+
+## D-log-40 — Dashboard files load without the token
+
+With `API_SENTINEL_TOKEN` set, a read that no registered route claims is
+answered from the built dashboard without the token, because a browser cannot
+send one for a page load. The build contains no user data. Every `/api` route,
+and `/docs` and `/openapi.json`, still require it, as do writes. Without a
+configured token nothing changes: a non-loopback request is refused. This
+replaces the token paragraph of D-log-37.
+
+## D-log-41 — Container credentials come from a local override
+
+`docker-compose.override.example.yml` lists variable names only, so values come
+from the user's shell or ignored `.env` file and never enter the repository.
+Listing them in the base file would hard-code one project's references.
+
+## D-log-42 — A delete is confirmed by reading it back
+
+Every accepted delete of a resource the run created is followed by a GET on the
+same path. 404 or 410 counts as confirmed removed. A 2xx is a
+`stateful_inconsistency`, "Deleted resource is still present", which also
+applies to teardown deletes. Without a readable GET, or with any other answer,
+the removal is counted as not verified. An API with soft delete that keeps
+answering 200 is reported; it should answer 404 or 410 to be treated as
+deleted. Budget is held back for the read as well as the delete, so a run whose
+request limit cannot cover both creates nothing. The verification counts in the
+request total.
+
+## D-log-43 — Fuzzing keeps the data that reads depend on
+
+In the examples, positive, negative and boundary phases, once a delete naming a
+valid identifier has been accepted and passed every check, that operation
+receives no further such deletes in that phase. This covers negative cases that
+break only a header, since a server may ignore it and remove the row. Deletes
+with an invalid identifier are still sent, as is every user case. Withheld cases
+are counted as `withheld_deletes`. Without this, delete fuzzing removed every
+seeded row before later phases read them (see the D-log-36 follow-up). The cost
+is that a delete defect which depends on one particular existing identifier may
+be missed. Running delete operations last was the alternative; it would have
+interleaved the phases and starved deletes under a request budget.
+
+A sequence also reports a 404 or 410 when reading a resource that one of its own
+201 responses just linked to and that it has not deleted: "Created resource
+cannot be read back".
+
+## D-log-44 — A stored group shows the latest run's first observation
+
+A stored failure group used the last observation of its latest run as its
+representative, while the in-memory CLI report used the first. Both now use the
+first. It is usually the simplest input, sent before the run changed target
+data; the last one is often a row that a stateful sequence created. The
+alternative, keeping the newest, shows the most recent evidence but hides the
+request that first showed the failure. This also changes which case the
+benchmark credits for a group (see the D-log-36 follow-up).
+
+## D-log-45 — Replay does not judge input refused only as missing
+
+A stored case does not keep how its input was generated, so replay treats any
+2xx for a once-rejected negative case as a failure. When the recorded rejection
+was 404, nothing was there to act on and the input was never examined: a later
+2xx, for example a delete whose only fault is a malformed Accept header, is
+judged neither way. Comparison still reports the status change. A 400 or 422
+refusal is still judged.

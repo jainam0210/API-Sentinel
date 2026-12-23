@@ -36,7 +36,7 @@ jobs:
           spec: demo/specs/v1.yaml
           config: examples/bookstore.toml
           strategies: positive,negative,boundary
-          fail-on: server-error,contract
+          fail-on: server-error,contract,stateful,invariant
           expected: ${{ matrix.expected }}
       - uses: actions/upload-artifact@v4
         if: always()

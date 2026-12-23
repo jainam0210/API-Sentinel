@@ -149,3 +149,18 @@ browser test starts its own API, database and Vite proxy (`web/e2e/fixtures.ts`)
 | Smoke: acceptance verdicts follow what was sent, survive replay, and repeat malformed content types | `integration/engine/test_acceptance.py` |
 | Smoke: the confirmed lifecycle on a correct API reports nothing | `e2e/test_bookstore_flow.py::test_cli_confirmed_lifecycle` |
 | Smoke: the server serves the built dashboard and leaves the API unchanged | `integration/server/test_web.py` |
+
+## Step 3M round 2
+
+| Requirement | Test |
+|---|---|
+| F-09 times on case records and failures, from the send to storage, reports and migration 0003 | `integration/engine/test_cleanup.py::test_lifecycle_soft_delete_fails_only_the_stateful_policy`, `unit/store/test_repository.py`, `unit/reports/test_exports.py`, `web/src/App.test.tsx` |
+| F-11 sizes of path, query, header and body, per part and total, without secrets | `unit/reports/test_exports.py::test_size_counts_each_part_without_secret_values`, `integration/engine/test_run.py`, `web/src/App.test.tsx` |
+| `stateful` and `invariant` fail-on policies, in the default set | `integration/engine/test_cleanup.py` (the two lifecycle and invariant exit-code tests) |
+| Dashboard files load without the token; every `/api` route requires it | `integration/server/test_web.py` |
+| Compose override passes credential names only and is ignored by git | `unit/test_compose.py` |
+| Accepted deletes are read back: confirmed removed, still present or not verified | `integration/engine/test_cleanup.py`, `integration/engine/test_run.py::test_resource_lifecycle` |
+| Fuzzing withholds repeat deletes of valid identifiers, and only those | `integration/engine/test_cleanup.py` (the withholding tests) |
+| A linked resource that answers 404 after its 201 create is a finding | `integration/engine/test_cleanup.py::test_created_resource_that_cannot_be_read_is_reported` |
+| Replay does not judge input whose recorded refusal was only that nothing was there | `integration/engine/test_cleanup.py::test_replay_judges_input_only_if_its_refusal_was_about_the_input` |
+| A stored group's representative is the latest run's first observation | `unit/store/test_repository.py::test_group_representative_is_the_latest_runs_first_observation` |

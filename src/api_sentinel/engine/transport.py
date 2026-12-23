@@ -1,5 +1,6 @@
 import http.client
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from threading import BoundedSemaphore, Lock
 from time import monotonic
 from typing import Any
@@ -158,6 +159,7 @@ class Transport:
         authenticated = False
         response = None
         start = monotonic()
+        sent_at = datetime.now(UTC)  # Replaced when a request reaches the wire.
         elapsed = 0.0
         try:
             for retry in (False, True):
@@ -190,6 +192,7 @@ class Transport:
                 }
                 request.update(body=decode(body), content_type=prepared.headers.get("Content-Type"))
                 timeout = credentials.budget.acquire()
+                sent_at = datetime.now(UTC)
                 start = monotonic()
                 reply = exchange(
                     self.pin,
@@ -263,6 +266,7 @@ class Transport:
                     "request": captured,
                     "response": bounded(response) if response else None,
                     "elapsed_ms": elapsed * 1000,
+                    "timestamp": sent_at,
                     "checks": [
                         {
                             "result": result.result,

@@ -72,7 +72,9 @@ def failure_export(item: ReplayCase, format: Literal["curl", "pytest", "json"]) 
         data["specification"] = spec_data(item.specification)
         content = canonical(data)
     if format in {"curl", "pytest"}:
-        content = script_metadata(item.engine_versions, item.limitations) + content
+        sent = item.failure.timestamp
+        observed = f"# Failing request sent {sent.isoformat()}\n" if sent else ""
+        content = script_metadata(item.engine_versions, item.limitations) + observed + content
     return Export(format=format, content=clean_text(content), media_type=MEDIA[format])
 
 
@@ -87,6 +89,9 @@ def markdown_text(value: str) -> str:
 CLEANUP = {
     "created": "created",
     "deleted": "deletes accepted",
+    "removed": "confirmed removed",
+    "still_present": "accepted but still present",
+    "unverified": "removal not verified",
     "teardown": "of them at teardown",
     "unconfirmed": "unconfirmed leftovers",
     "unidentified": "unidentified",
@@ -108,6 +113,8 @@ def phase_facts(phase: dict[str, Any]) -> list[tuple[str, str]]:
             facts.append((title, str(phase[key])))
     if phase.get("skipped"):
         facts.append(("Skipped cases", str(phase["skipped"])))
+    if phase.get("withheld_deletes"):
+        facts.append(("Repeat deletes withheld", str(phase["withheld_deletes"])))
     if phase.get("requests") is not None:
         rate = phase.get("requests_per_second")
         measurement = (
@@ -157,6 +164,7 @@ def markdown(data: dict[str, Any]) -> str:
         f"- {markdown_text(failure['operation_id'])} · {failure['classification']} · "
         f"{markdown_text(failure['explanation'])} · Minimization {failure['minimization']}"
         f" · Reproducibility {failure['reproducibility']}"
+        f" · Observed {failure['timestamp'] or 'not recorded'}"
         for failure in data["failures"]
     )
     if data["phases"]:
@@ -276,6 +284,8 @@ def junit(data: dict[str, Any]) -> str:
             classname=xml_text(failure["operation_id"]),
             name=xml_text(failure["check_name"]),
         )
+        if failure["timestamp"]:
+            test.set("timestamp", failure["timestamp"])
         tag = "failure" if failure["classification"] in DEFECT else "skipped"
         xml.SubElement(
             test, tag, message=xml_text(failure["explanation"]), type=failure["classification"]
@@ -297,6 +307,7 @@ def sarif(data: dict[str, Any]) -> str:
                 "properties": {
                     "operation": item["operation_id"],
                     "classification": item["classification"],
+                    "timestamp": item["timestamp"],
                 },
             }
         )
@@ -342,6 +353,15 @@ def tables(data: dict[str, Any]) -> str:
         writer.writerow(("engine_versions", "", csv_cell(name), csv_cell(version)))
     for limitation in data["limitations"] or ["None recorded."]:
         writer.writerow(("limitations", "", "limitation", csv_cell(limitation)))
+    for failure in data["failures"]:
+        writer.writerow(
+            (
+                "failures",
+                csv_cell(failure["operation_id"]),
+                csv_cell(failure["check_name"]),
+                failure["timestamp"] or "not recorded",
+            )
+        )
     for phase in data["phases"]:
         for title, value in phase_facts(phase):
             writer.writerow(("phases", phase["phase"], title, csv_cell(value)))

@@ -12,6 +12,7 @@ from api_sentinel.analysis.grouping import failure_record
 from api_sentinel.contracts import config as c
 from api_sentinel.contracts import results as r
 from api_sentinel.engine import orchestrator
+from api_sentinel.engine.phases.stateful import LIFECYCLE_MISMATCH
 from api_sentinel.engine.plugins import Plugin
 from api_sentinel.security.redact import redact
 from api_sentinel.store.capture import run_scope, safe_case
@@ -261,7 +262,7 @@ class Capture:
     def findings(
         self, original: r.CaseRecord, minimized: r.CaseRecord | None, replays: list[r.CaseRecord]
     ) -> None:
-        from api_sentinel.engine.capture import captured_metrics
+        from api_sentinel.engine.capture import request_size
 
         for check in original.checks:
             if check.result != "fail":
@@ -293,7 +294,7 @@ class Capture:
                 message=check.message.partition(" /")[0],
                 minimized=final,
                 attempted_minimization=original.phase in ("positive", "negative")
-                or (original.step_index == 3 and name == "stateful_inconsistency"),
+                or (original.step_index == 3 and check.message == LIFECYCLE_MISMATCH),
                 # Replays of a shrunk case say nothing about a check it no longer fails.
                 replay_outcomes=[matches(item) for item in replays]
                 if final or not minimized
@@ -307,8 +308,10 @@ class Capture:
                 {
                     **saved.model_dump(mode="json"),
                     "failure_id": saved.id,
-                    "original_size": cast(Any, captured_metrics(original.request)),
-                    "minimized_size": cast(Any, captured_metrics(final.request)) if final else None,
+                    "original_size": cast(Any, request_size(original.request).model_dump()),
+                    "minimized_size": cast(Any, request_size(final.request).model_dump())
+                    if final
+                    else None,
                 },
             )
             if self.last_progress:

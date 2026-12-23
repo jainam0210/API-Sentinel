@@ -41,7 +41,7 @@ export function Failures() {
 function CaseCapture({ title, record }: { title: string; record?: Data['CaseRecord'] }) {
   return <Panel title={title} action={record && <Badge value={record.kind} />}>
     {record ? <>
-      <div className="line"><code>{record.request.method} {record.request.path_template}</code><small>{record.elapsed_ms} ms</small></div>
+      <div className="line"><code>{record.request.method} {record.request.path_template}</code><small>{record.timestamp && `${new Date(record.timestamp).toLocaleString()} · `}{record.elapsed_ms} ms</small></div>
       <details><summary>Request metadata</summary><Code value={{
         path: record.request.path, query: record.request.query, headers: record.request.headers,
         cookies: record.request.cookies, content_type: record.request.content_type,
@@ -64,22 +64,27 @@ function CaseCapture({ title, record }: { title: string; record?: Data['CaseReco
   </Panel>
 }
 
-function bodyMetrics(request?: Data['RequestRecord']) {
-  const size = request?.body_size
-  if (size === 'unavailable' || request?.body_truncated) return null
-  if (size) return { bytes: size.json_bytes, nodes: size.nodes, stringLength: size.string_length }
-  const body = request?.body
-  const metrics = { bytes: 0, nodes: 0, stringLength: 0 }
-  if (body == null) return null
-  metrics.bytes = new TextEncoder().encode(JSON.stringify(body)).length
-  const pending = [body]
-  while (pending.length) {
-    const value = pending.pop()
-    metrics.nodes++
-    if (typeof value === 'string') metrics.stringLength += [...value].length
-    if (value && typeof value === 'object') pending.push(...Object.values(value))
-  }
-  return metrics
+const parts = ['path', 'query', 'headers', 'body', 'total'] as const
+
+function measure(size: Data['SizeMetrics'] | 'unavailable', key: keyof Data['SizeMetrics']) {
+  return size === 'unavailable' ? '—' : size[key]
+}
+
+function Sizes({ before, after }: { before: Data['RequestSize']; after: Data['RequestSize'] }) {
+  const total = before.total !== 'unavailable' && after.total !== 'unavailable'
+    ? [before.total.json_bytes, after.total.json_bytes] : null
+  return <>
+    {total ? <Metrics items={[[ 'Original request size', `${total[0]} B` ], [ 'Minimized request size', `${total[1]} B` ],
+      [ 'Size reduction', total[0] ? `${((total[0] - total[1]) / total[0] * 100).toFixed(1)}%` : '—' ]]} />
+      : <p>The total is unavailable for truncated captures.</p>}
+    <Table headings={['Part', 'JSON bytes', 'Nodes', 'String length']} label="Request size by part">
+      {parts.map(part => <tr key={part}><th scope="row">{words(part)}</th>
+        {(['json_bytes', 'nodes', 'string_length'] as const).map(key =>
+          <td key={key}>{measure(before[part], key)} → {measure(after[part], key)}</td>)}
+      </tr>)}
+    </Table>
+    <p><small>Original → minimized. Secret values and cookies are not counted.</small></p>
+  </>
 }
 
 function Captures({ failure }: { failure: Data['Failure'] }) {
@@ -89,17 +94,12 @@ function Captures({ failure }: { failure: Data['Failure'] }) {
   })
   const original = cases.data?.find(item => item.id === failure.original_case_id)
   const minimized = cases.data?.find(item => item.id === failure.minimized_case_id)
-  const before = bodyMetrics(original?.request)
-  const after = bodyMetrics(minimized?.request)
-  const complete = before && after
+  const before = original?.request.size
+  const after = minimized?.request.size
   return <QueryState query={cases} loading="case captures">
     <Panel title="Minimization" action={<Badge value={failure.minimization} />}>
-      {complete ? <>
-        <Metrics items={[[ 'Original request JSON', `${before.bytes} B` ], [ 'Minimized request JSON', `${after.bytes} B` ],
-          [ 'Size reduction', before.bytes ? `${((before.bytes - after.bytes) / before.bytes * 100).toFixed(1)}%` : '—' ]]} />
-        <p>Nodes {before.nodes} → {after.nodes} · String length {before.stringLength} → {after.stringLength} characters</p>
-      </> : <Empty>{original?.request.body_truncated || minimized?.request.body_truncated
-        ? 'Size reduction is unavailable for truncated captures.' : original && minimized ? 'Size reduction requires captured request bodies.' : 'Size reduction requires both captured cases.'}</Empty>}
+      {before && after ? <Sizes before={before} after={after} />
+        : <Empty>{original && minimized ? 'These captures were recorded without request sizes.' : 'Size reduction requires both captured cases.'}</Empty>}
     </Panel>
     <div className="two-column"><CaseCapture title="Original case" record={original} /><CaseCapture title="Minimized case" record={minimized} /></div>
   </QueryState>
@@ -157,6 +157,7 @@ function FailureDetail({ failure }: { failure: Data['Failure'] }) {
         <dt>Check</dt><dd><code>{failure.check_name}</code></dd>
         <dt>Reproducibility</dt><dd><Badge value={failure.reproducibility} /></dd>
         <dt>Seed</dt><dd>{failure.seed}</dd>
+        <dt>Observed</dt><dd>{failure.timestamp ? <time dateTime={failure.timestamp}>{new Date(failure.timestamp).toLocaleString()}</time> : 'Not recorded'}</dd>
       </dl>
       <QueryState query={run} loading="operation link" missing={{ message: 'Run not found.', to: '/runs', label: 'Back to test runs' }}>
         {run.data && <Link to={explorerLink(run.data.config.project_id, run.data.config.spec_version_id, failure.operation_id)}>

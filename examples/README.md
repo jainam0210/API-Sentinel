@@ -13,7 +13,7 @@ uv run api-sentinel test path/to/openapi.yaml --config examples/sentinel.toml
 | `spec` | OpenAPI file relative to the checkout. |
 | `base-url` | Base URL of the authorized target. Existing workflows can use `target`. |
 | `strategies` | Comma-separated CLI strategy names. Defaults to `positive,negative,boundary`. |
-| `fail-on` | Comma-separated policies from `server-error`, `contract`, `regression` and `perf`. Omit to use the CLI's policy resolution. |
+| `fail-on` | Comma-separated policies from `server-error`, `contract`, `regression`, `perf`, `stateful` and `invariant`. Omit to use the CLI's policy resolution, which defaults to all six. |
 | `config` | TOML path. Defaults to `sentinel.toml`. |
 | `reports` | Output directory. Defaults to `reports`. |
 | `expected` | Expected CLI policy exit. Defaults to `0`. Use `1` for an intentionally defective fixture. |

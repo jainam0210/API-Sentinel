@@ -66,20 +66,27 @@ export const failure: Data['Failure'] = {
   explanation: 'The response omitted the documented total field. The implementation or the specification may need updating.',
   check_name: 'response_schema_conformance', operation_id: 'listBooks', original_case_id: 'original',
   minimized_case_id: 'small', minimization: 'succeeded', reproducibility: 'deterministic', seed: 42, fingerprint: 'a'.repeat(40),
+  timestamp: '2026-12-18T08:30:05Z',
 }
 const pastFailure: Data['Failure'] = { ...failure, id: 'previous', run_id: 'base' }
 export const group: Data['FailureGroup'] = {
   id: 'g', project_id: 'p', fingerprint: failure.fingerprint, first_seen_run: 'base', last_seen_run: 'r',
   occurrences: 3, representative_failure_id: 'f', status: 'open',
 }
+const part = (json_bytes: number, nodes: number, string_length: number) => ({ json_bytes, nodes, string_length })
+const size = (query: number, body: ReturnType<typeof part>): Data['RequestSize'] => ({
+  path: part(0, 0, 0), query: part(query, 2, 0), headers: part(0, 0, 0), body,
+  total: part(query + body.json_bytes, 2 + body.nodes, body.string_length),
+})
 export const original: Data['CaseRecord'] = {
   id: 'original', run_id: 'r', operation_id: 'listBooks', phase: 'positive', kind: 'positive',
-  request: { method: 'GET', path_template: '/books', query: { limit: 100 }, body: { filter: 'science fiction', sort: 'published_date' }, body_truncated: false },
+  request: { method: 'GET', path_template: '/books', query: { limit: 100 }, body: { filter: 'science fiction', sort: 'published_date' }, body_truncated: false,
+    size: size(13, part(51, 3, 29)) },
   response: { status: 200, size: 49, body: { items: [{ id: 42, title: 'The Left Hand of Darkness' }] }, body_truncated: false, content_type: 'application/json' },
   elapsed_ms: 48, checks: [{ name: 'response_schema_conformance', result: 'fail', message: 'Missing required field total.' }],
 }
 export const minimized: Data['CaseRecord'] = {
-  ...original, id: 'small', request: { ...original.request, body: { filter: '' } },
+  ...original, id: 'small', request: { ...original.request, body: { filter: '' }, size: size(13, part(13, 2, 0)) },
   response: { status: 200, size: 12, body: { items: [] }, body_truncated: false, content_type: 'application/json' },
 }
 export const report: Data['Report'] & { coverage: Data['CoverageReport'] & {

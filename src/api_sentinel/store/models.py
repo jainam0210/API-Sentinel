@@ -7,7 +7,16 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Mapper, mapped_column
 from api_sentinel.contracts import config
 
 from .migrations.guards_0001 import TABLES, guards
-from .types import AuthJSON, CompressedSpec, RunJSON, SafeJSON, SafeText, SpecJSON, validated
+from .types import (
+    AuthJSON,
+    CompressedSpec,
+    RunJSON,
+    SafeJSON,
+    SafeText,
+    SpecJSON,
+    UTCDateTime,
+    validated,
+)
 
 
 class Base(DeclarativeBase):
@@ -141,6 +150,7 @@ class CaseRecord(Base):
     sequence_id: Mapped[str | None]
     step_index: Mapped[int | None]
     in_corpus: Mapped[bool]
+    timestamp: Mapped[datetime | None] = mapped_column(UTCDateTime())
 
 
 class FailureGroup(Base):
@@ -180,6 +190,7 @@ class Failure(Base):
     reproducibility: Mapped[str]
     seed: Mapped[int]
     fingerprint: Mapped[str]
+    timestamp: Mapped[datetime | None] = mapped_column(UTCDateTime())
 
 
 class PerfSample(Base):

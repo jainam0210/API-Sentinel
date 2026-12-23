@@ -24,7 +24,7 @@ details { margin: .5rem 0; }
 <h2>Engine versions</h2>
 <ul>{% for name, version in run.config.engine_versions|dictsort %}<li>{{ name }} {{ version }}</li>{% else %}<li>None recorded.</li>{% endfor %}</ul>
 <h2>Failures</h2>
-<ul>{% for failure in failures %}<li>{{ failure.operation_id }} · {{ failure.classification }} · {{ failure.explanation }} · Minimization {{ failure.minimization }} · Reproducibility {{ failure.reproducibility }}</li>{% else %}<li>No failures recorded</li>{% endfor %}</ul>
+<ul>{% for failure in failures %}<li>{{ failure.operation_id }} · {{ failure.classification }} · {{ failure.explanation }} · Minimization {{ failure.minimization }} · Reproducibility {{ failure.reproducibility }} · Observed {{ failure.timestamp or 'not recorded' }}</li>{% else %}<li>No failures recorded</li>{% endfor %}</ul>
 {% if phases %}<h2>Phases</h2>
 <ul>{% for phase in phases %}<li>{{ phase.phase }}<ul>{% for title, value in phase_facts(phase) %}<li>{{ title }}: {{ value }}</li>{% endfor %}</ul></li>{% endfor %}</ul>{% endif %}
 <h2>{{ coverage.label }}</h2>

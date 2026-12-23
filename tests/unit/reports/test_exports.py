@@ -79,7 +79,9 @@ def test_failure_formats_redact_standard_custom_and_configured_secrets(fmt):
     assert "pinned" in output and "Standalone fixture" in output
     if fmt == "json":
         payload = ReplayCase.model_validate_json(output)
-        assert payload.minimized_size["json_bytes"] < payload.original_size["json_bytes"]
+        before, after = payload.original_size, payload.minimized_size
+        assert after.total.json_bytes < before.total.json_bytes
+        assert after.body.json_bytes < before.body.json_bytes
         assert payload.case.request.body["password"] == "[REDACTED]"
     elif fmt == "curl":
         assert "${API_SENTINEL_TOKEN" in output and "${API_SENTINEL_X_PRIVATE_CUSTOM" in output
@@ -249,15 +251,14 @@ def test_incomplete_size(truncated):
     item.request = RequestRecord(method="GET", path_template="/", body_truncated=truncated)
     captured = safe_case(item)
     payload = build(failure, captured, None, "http://localhost", AuthConfig())
-    assert payload.original_size == "unavailable"
+    assert payload.original_size.total == payload.original_size.body == "unavailable"
+    assert captured.request.size == payload.original_size
     item.request = RequestRecord(
         method="POST", path_template="/", body=None, content_type="application/json"
     )
-    assert build(failure, item, None, "http://localhost", AuthConfig()).original_size == {
-        "json_bytes": 4,
-        "nodes": 1,
-        "string_length": 0,
-    }
+    size = build(failure, item, None, "http://localhost", AuthConfig()).original_size
+    assert size.body.model_dump() == {"json_bytes": 4, "nodes": 1, "string_length": 0}
+    assert size.total == size.body
 
 
 @pytest.mark.parametrize("fmt", ["json", "md", "html", "junit", "sarif", "csv"])
@@ -308,3 +309,45 @@ def test_run_formats_show_phase_evidence(fmt):
     assert "0 measured with three replays, 0 incomplete" not in content
     if fmt != "junit":
         assert all(label in content for label in ("explicit a", "inferred b", "user c"))
+
+
+def test_size_counts_each_part_without_secret_values():
+    """Decision 2: query, path, header and body values, per part and in total."""
+    from api_sentinel.contracts.results import RequestRecord
+    from api_sentinel.engine.capture import request_size
+
+    request = RequestRecord(
+        method="GET",
+        path_template="/items/{id}",
+        path={"id": "abc"},
+        query={"q": "hello", "api_key": "[REDACTED]", "tags": ["x", "[REDACTED]"]},
+        headers={"X-Trace": "1234", "Authorization": "[REDACTED]", "X-Api-Key": "visible"},
+        cookies={"session": "not counted"},
+        body=None,  # Recorded as absent. A record without the field was never captured.
+    )
+    size = request_size(request)
+    assert size.path.model_dump() == {"json_bytes": 12, "nodes": 2, "string_length": 3}
+    assert size.query.model_dump() == {"json_bytes": 13, "nodes": 2, "string_length": 5}
+    assert size.headers.model_dump() == {"json_bytes": 18, "nodes": 2, "string_length": 4}
+    assert size.body.model_dump() == {"json_bytes": 0, "nodes": 0, "string_length": 0}
+    assert size.total.model_dump() == {"json_bytes": 43, "nodes": 6, "string_length": 12}
+    empty = request_size(RequestRecord(method="GET", path_template="/", body=None))
+    assert empty.total.model_dump() == {"json_bytes": 0, "nodes": 0, "string_length": 0}
+
+
+def test_run_and_failure_exports_keep_the_failure_time():
+    """Decision 1: the time of the failing request appears in every readable format."""
+    from datetime import UTC, datetime
+
+    moment = datetime(2026, 12, 1, 8, 30, 5, tzinfo=UTC)
+    timed = report.model_copy(deep=True)
+    for item in timed.failures:
+        item.timestamp = moment
+    assert timed.failures
+    for fmt in ("json", "md", "html", "junit", "sarif", "csv"):
+        assert "2026-12-01T08:30:05" in report_export(timed, fmt).content, fmt
+    assert "Observed not recorded" in report_export(report, "md").content
+    single = example()
+    single.failure.timestamp = moment
+    for fmt in ("curl", "pytest", "json"):
+        assert "2026-12-01T08:30:05" in failure_export(single, fmt).content, fmt

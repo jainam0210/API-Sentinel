@@ -14,7 +14,9 @@ inputs:
     description: Comma-separated test strategies
     default: positive,negative,boundary
   fail-on:
-    description: Comma-separated CLI policy names (empty uses CLI configuration and defaults)
+    description: >-
+      Comma-separated CLI policy names from server-error, contract, regression, perf, stateful and
+      invariant (empty uses CLI configuration and defaults, which select all of them)
     default: ''
   config:
     description: Sentinel configuration

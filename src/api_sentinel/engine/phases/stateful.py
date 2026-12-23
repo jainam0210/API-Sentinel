@@ -247,9 +247,24 @@ class NotOwned(ValueError):
 
 
 def cleanup_stats() -> dict[str, int]:
-    return dict.fromkeys(
-        ("created", "deleted", "teardown", "failed", "unidentified", "unconfirmed", "refused"), 0
-    )
+    names = ("created", "deleted", "removed", "still_present", "unverified", "teardown")
+    return dict.fromkeys((*names, "failed", "unidentified", "unconfirmed", "refused"), 0)
+
+
+STILL_PRESENT = "Deleted resource is still present"
+UNREADABLE = "Created resource cannot be read back"
+LIFECYCLE_MISMATCH = "Lifecycle read did not match expected state"
+
+
+def still_present(record: CaseRecord) -> bool:
+    return any(c.message == STILL_PRESENT and c.result == "fail" for c in record.checks)
+
+
+def refusal_expected(record: CaseRecord) -> None:
+    """A read of a deleted resource that is refused is the right answer, not a rejection."""
+    for check in record.checks:
+        if check.name == "positive_data_acceptance":
+            check.result, check.message = "skip", ""
 
 
 class Sequence:
@@ -283,6 +298,76 @@ class Sequence:
         self.records: list[CaseRecord] = []
         self.pending: dict[tuple[str, str], tuple[Operation, dict[str, Any]]] = {}
         self.owned: set[tuple[str, str]] = set()
+        # The read that checked the delete made by the last call, if it made one.
+        self.verification: CaseRecord | None = None
+
+    def reader(self, target: Operation) -> Operation | None:
+        """The read that can show whether a delete on this path removed the resource."""
+        return next(
+            (
+                item
+                for item in self.registry.operations.values()
+                if item.method == "GET"
+                and item.path == target.path
+                and self.allowed(item)
+                and not any(p.get("required") and p["in"] != "path" for p in item.parameters)
+            ),
+            None,
+        )
+
+    def cost(self, target: Operation) -> int:
+        """Requests to hold back for one delete and the read that verifies it."""
+        return 1 + (self.reader(target) is not None)
+
+    def held(self, without: tuple[str, str] | None = None) -> int:
+        return sum(self.cost(t) for key, (t, _) in self.pending.items() if key != without)
+
+    def confirm_removed(self, target: Operation, params: Mapping[str, Any]) -> None:
+        """Read back an accepted delete. Only a 404 or 410 confirms the removal."""
+        reader = self.reader(target)
+        if reader is None:
+            self.stats["unverified"] += 1
+            return
+        case = self.schema[reader.path]["GET"].Case(path_parameters=dict(params))
+        # Finish the evidence for a delete that already happened, even after cancellation.
+        cleaning, self.budget.cleaning = self.budget.cleaning, True
+        try:
+            record = self.transport.send(case, reader, "stateful")
+        except (StopRun, ValueError) as stop:
+            self.stats["unverified"] += 1
+            if isinstance(stop, StopRun):
+                raise
+            return
+        finally:
+            self.budget.cleaning = cleaning
+        self.transport.stateful_response = None
+        record = self.stamp(record)
+        status = record.response.status if record.response else 0
+        if status in (404, 410):
+            self.stats["removed"] += 1
+            refusal_expected(record)
+        elif 200 <= status < 300:
+            self.stats["still_present"] += 1
+            record.checks.append(
+                CheckResult(name="stateful_inconsistency", result="fail", message=STILL_PRESENT)
+            )
+        else:
+            self.stats["unverified"] += 1
+        self.previous = reader.operation_id
+        self.records.append(record)
+        self.record(record)
+        self.verification = record
+
+    def stamp(self, record: CaseRecord) -> CaseRecord:
+        """Place a captured request at the next step of this sequence."""
+        return record.model_copy(
+            update={
+                "phase": self.phase,
+                "kind": self.phase,
+                "sequence_id": self.id,
+                "step_index": len(self.records),
+            }
+        )
 
     def allowed(self, op: Operation) -> bool:
         return selected(self.config, op.operation_id, op.method, op.path, op.tags)
@@ -304,6 +389,37 @@ class Sequence:
                 ):
                     return True
         return False
+
+    def just_created(self, op: Operation, path: Mapping[str, Any]) -> bool:
+        """Whether a 201 create in this sequence linked to this read, with no delete since."""
+        expected = {k: str(v) for k, v in path.items()}
+        created = False
+        for record in self.records:
+            source = self.registry.operations[record.operation_id]
+            if source.method == "DELETE":
+                removed = record.request.path.items()
+                created = created and not all(expected.get(k) == str(v) for k, v in removed)
+            child = re.escape(source.path.rstrip("/")) + r"/{[^/}]+}"
+            if not (
+                source.method == "POST"
+                and record.response
+                and record.response.status == 201
+                and re.fullmatch(child, op.path)
+            ):
+                continue
+            for link in applicable(self.links, record):
+                values = {
+                    name: value(expression, record)
+                    for location, name, expression in link.values
+                    if location == "path_parameters"
+                }
+                if (
+                    link.target == op.operation_id
+                    and values
+                    and all(v is not None and expected.get(k) == str(v) for k, v in values.items())
+                ):
+                    created = True
+        return created
 
     def listing(self, source: Operation, path: Mapping[str, Any]) -> Any:
         """Read the collection once. None means that it cannot serve as evidence."""
@@ -355,6 +471,7 @@ class Sequence:
                 if (item.method, item.path) == (case.method.upper(), case.path)
             )
         ]
+        self.verification = None
         path = dict(case.path_parameters or {})
         key = resource(op.operation_id, path)
         if op.method == "DELETE" and key not in self.owned and not self.declared(op, path):
@@ -369,39 +486,52 @@ class Sequence:
             and self.allowed(self.registry.operations[link.target])
         ]
         guess = bool(cleaners) and all(link.inferred for link in cleaners)
-        held = len(self.pending) - (key in self.pending)
-        # Hold capacity for one delete, plus the second listing when ownership is inferred.
-        self.budget.reserved = held + bool(cleaners) + guess
+        deleting = op.method == "DELETE" and key in self.pending
+        # Hold capacity for every other pending delete and its verification, for the read that
+        # verifies this delete, and for the second listing when ownership is inferred.
+        cleanup = max(
+            (self.cost(self.registry.operations[link.target]) for link in cleaners), default=0
+        )
+        self.budget.reserved = (
+            self.held(without=key) + (deleting and self.cost(op) - 1) + cleanup + guess
+        )
         try:
             before = self.listing(op, path) if guess else None
             record = self.transport.send(
                 case, op, "stateful", negative_input=negative, judged=judged
             )
         finally:
-            self.budget.reserved = len(self.pending)
+            self.budget.reserved = self.held()
         wire = self.transport.stateful_response
         self.transport.stateful_response = None
-        record = record.model_copy(
-            update={
-                "phase": self.phase,
-                "kind": self.phase,
-                "sequence_id": self.id,
-                "step_index": len(self.records),
-            }
-        )
+        record = self.stamp(record)
         verify(self.config, record, self.previous)
+        status = record.response.status if record.response else 0
+        if (
+            op.method == "GET"
+            and not negative
+            and case.generation_mode != GenerationMode.NEGATIVE
+            and status in (404, 410)
+            and not any(c.name == "stateful_inconsistency" for c in record.checks)
+            and self.just_created(op, path)
+        ):
+            record.checks.append(
+                CheckResult(name="stateful_inconsistency", result="fail", message=UNREADABLE)
+            )
         self.previous = op.operation_id
         self.records.append(record)
-        status = record.response.status if record.response else 0
-        gone = op.method == "DELETE" and (200 <= status < 300 or status in (404, 410))
-        if gone and key in self.pending:
+        gone = deleting and (200 <= status < 300 or status in (404, 410))
+        if gone:
             del self.pending[key]
             self.stats["deleted"] += 1
             self.stats["teardown"] += self.budget.cleaning
         self.record(record)
+        if gone:
+            self.budget.reserved = self.held()
+            self.confirm_removed(op, path)
         if cleaners and (not status or 200 <= status < 300):
             self.track(op, path, record, before)
-        self.budget.reserved = len(self.pending)
+        self.budget.reserved = self.held()
         return record, wire
 
     def track(self, op: Operation, path: dict[str, Any], record: CaseRecord, before: Any) -> None:
@@ -445,10 +575,8 @@ def verify(config: RunConfig, record: CaseRecord, previous: str) -> None:
     body = record.response.body
     if previous == crud["delete"]:
         ok = status in (404, 410)
-        for check in record.checks:
-            # The refusal is the expected result, not a rejected valid request.
-            if ok and check.name == "positive_data_acceptance":
-                check.result, check.message = "skip", ""
+        if ok:
+            refusal_expected(record)
     elif previous == crud["update"]:
         ok = (
             status < 300
@@ -462,7 +590,7 @@ def verify(config: RunConfig, record: CaseRecord, previous: str) -> None:
             CheckResult(
                 name="stateful_inconsistency",
                 result="fail",
-                message="Lifecycle read did not match expected state",
+                message=LIFECYCLE_MISMATCH,
             )
         )
 
@@ -477,14 +605,26 @@ def repeat(
 
     binder = Rebinder(steps.links, steps.registry)
     results = []
+    previous: CaseRecord | None = None
     try:
         for item in records:
             op = steps.registry.operations.get(item.operation_id)
             if not op:
                 raise ValueError("Missing replay operation")
-            case = restore(steps.schema, op, item)
-            binder.apply(case, op.operation_id)
-            actual, _ = steps.call(case, negative=negative_input(item), judged=judged(item))
+            checked = steps.verification
+            if (
+                checked
+                and previous
+                and checked.operation_id == item.operation_id
+                and item.request.path == previous.request.path
+            ):
+                # Replaying the delete already made this recorded verification read.
+                actual, steps.verification = checked, None
+            else:
+                case = restore(steps.schema, op, item)
+                binder.apply(case, op.operation_id)
+                actual, _ = steps.call(case, negative=negative_input(item), judged=judged(item))
+            previous = item
             binder.observe(item, actual)
             results.append(actual)
             if done:
@@ -602,8 +742,9 @@ def stateful(execution: "Execution", registry: Registry) -> None:
                 self.steps.cleanup()
             finally:
                 # The confirmed scenario reports after trying a shorter sequence.
-                for item in self.steps.records[: 0 if crud else count]:
-                    if failing(item):
+                # From teardown only a delete that did not remove is a finding.
+                for index, item in enumerate([] if crud else self.steps.records):
+                    if failing(item) if index < count else still_present(item):
                         report(item, self.steps.records)
 
     def failing(record: CaseRecord) -> bool:
@@ -679,8 +820,13 @@ def stateful(execution: "Execution", registry: Registry) -> None:
                     # The create response is already captured with its failed checks.
                     execution.details["lifecycle"] = "not completed"
                     return
-                steps = [update, read, delete] if short else [read, update, read, delete, read]
-                for op in steps:
+                steps = [update, read, delete] if short else [read, update, read, delete]
+                for op in [*steps, None]:
+                    if op is None:
+                        # An accepted delete was already read back. Read after a refused one too.
+                        if records[-1].operation_id != delete.operation_id:
+                            break
+                        op = read
                     kwargs = (
                         {"body": crud["changes"], "media_type": "application/json"}
                         if op == update

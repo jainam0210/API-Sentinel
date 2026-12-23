@@ -454,8 +454,11 @@ changes = {{ revision = 1 }}
         runner = CliRunner()
         args = ["test", "spec.json", "--strategies", "stateful", "--report-dir", "out", "--save"]
         result = runner.invoke(main.app, args)
-        assert result.exit_code == 0, (result.output, result.exception)
-        run_id = read_report(tmp_path / "out" / "run.json").run.id
+        # The fixture never applies the update, which the default stateful policy fails.
+        assert result.exit_code == 1, (result.output, result.exception)
+        report = read_report(tmp_path / "out" / "run.json")
+        assert {f.category for f in report.failures} == {"stateful_inconsistency"}
+        run_id = report.run.id
         repo = Repository.open()
         try:
             stored = [c for c in repo.cases(run_id) if c.phase == "stateful"]

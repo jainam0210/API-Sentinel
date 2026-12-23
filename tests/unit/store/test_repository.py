@@ -204,6 +204,27 @@ def test_case_redacts_before_capping_both_bodies(repo):
         assert MASK in body
 
 
+def test_case_and_failure_keep_their_time_in_utc(repo):
+    from datetime import datetime, timedelta, timezone
+
+    _, _, run_config = configured(repo)
+    run = repo.create_run(run_config)
+    moment = datetime(2026, 12, 1, 10, 30, 5, 250000, tzinfo=timezone(timedelta(hours=2)))
+    original = record(run.id, "timed", response_status=500, failing=True)
+    original.timestamp = moment
+    # A short credential made of digits must not mask the time.
+    with credential_scope(values=["2026"]):
+        stored = repo.save_case(original)
+    finding = classify(stored, "not_a_server_error")
+    saved = repo.save_failure(failure_record(stored, finding, "not_a_server_error", 42))
+    for found in (repo.cases(run.id)[0], repo.failure(saved.id), repo.failures(run_id=run.id)[0]):
+        assert found.timestamp == moment
+        assert found.timestamp.utcoffset() == timedelta(0)
+    assert repo.save_failure(saved) == saved
+    untimed = repo.save_case(record(run.id, "untimed"))
+    assert repo.cases(run.id)[-1].timestamp is None is untimed.timestamp
+
+
 def test_schema_redaction_preserves_field_types(repo):
     _, _, _ = configured(repo)
     project = repo.create_project("schemas")
@@ -259,11 +280,30 @@ def test_upgrade_existing_0001_database(tmp_path, monkeypatch):
         assert upgraded.settings().retention_runs == 20
         with upgraded.engine.connect() as conn:
             assert (
-                conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0002"
+                conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0003"
             )
             assert conn.exec_driver_sql("PRAGMA foreign_key_check").fetchall() == []
     finally:
         upgraded.engine.dispose()
+
+
+def test_timestamps_survive_storage_and_upgrade_leaves_old_rows_unknown(tmp_path, monkeypatch):
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import inspect
+
+    from api_sentinel.store.database import database
+
+    monkeypatch.setenv("API_SENTINEL_DB", str(tmp_path / "timed.db"))
+    command.upgrade(Config("alembic.ini"), "0002")
+    engine = database()
+    assert "timestamp" not in {c["name"] for c in inspect(engine).get_columns("failure")}
+    command.upgrade(Config("alembic.ini"), "head")
+    for table in ("case_record", "failure"):
+        assert "timestamp" in {c["name"] for c in inspect(engine).get_columns(table)}
+    command.downgrade(Config("alembic.ini"), "0002")
+    assert "timestamp" not in {c["name"] for c in inspect(engine).get_columns("case_record")}
+    engine.dispose()
 
 
 def test_urlencoded_and_raw_multipart_captures_redact_form_credentials():
@@ -282,3 +322,25 @@ def test_urlencoded_and_raw_multipart_captures_redact_form_credentials():
     result = safe_case(source)
     assert result.request.body == MASK
     assert result.request.body_truncated
+
+
+def test_group_representative_is_the_latest_runs_first_observation(repo):
+    """Later observations, often from a sequence that changed data, do not take its place."""
+    _, _, configuration = configured(repo)
+    saved = []
+    for run_id in ("older", "newer"):
+        run = repo.create_run(configuration, identifier=run_id)
+        for i in range(3):
+            original = repo.save_case(
+                record(run.id, f"{run.id}-{i}", response_status=500, failing=True)
+            )
+            item = failure_record(
+                original,
+                classify(original, "not_a_server_error"),
+                "not_a_server_error",
+                42,
+                message="same",
+            )
+            saved.append(repo.save_failure(item))
+    (group,) = repo.groups(configuration.project_id)
+    assert group.representative_failure_id == saved[3].id

@@ -71,14 +71,18 @@ def bounded_payload(payload: dict[str, Any]) -> dict[str, Any]:
 
 def safe_case(case: CaseRecord) -> CaseRecord:
     data = case.model_dump(mode="json")
-    safe = redact({key: value for key, value in data.items() if key not in {"request", "response"}})
+    kept = {"request", "response", "timestamp"}
+    safe = redact({key: value for key, value in data.items() if key not in kept})
+    # A short credential could mask digits and make the time unreadable.
+    safe["timestamp"] = data["timestamp"]
     # The Cookie container is sensitive because of its values. Keep its keys for coverage.
     safe["request"] = bounded_payload(data["request"])
     safe["response"] = bounded_payload(data["response"]) if case.response else None
-    from api_sentinel.engine.capture import captured_metrics
+    from api_sentinel.engine.capture import captured_metrics, request_size
 
     if "body" not in case.request.model_fields_set:
         safe["request"].pop("body", None)
     result = CaseRecord.model_validate(safe)
     safe["request"]["body_size"] = captured_metrics(result.request)
+    safe["request"]["size"] = request_size(result.request).model_dump()
     return CaseRecord.model_validate(safe)

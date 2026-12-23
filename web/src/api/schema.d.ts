@@ -677,15 +677,6 @@ export interface components {
              */
             scopes: string[];
         };
-        /** BodySize */
-        BodySize: {
-            /** Json Bytes */
-            json_bytes: number;
-            /** Nodes */
-            nodes: number;
-            /** String Length */
-            string_length: number;
-        };
         /** CaseRecord */
         CaseRecord: {
             /** Id */
@@ -714,6 +705,11 @@ export interface components {
             sequence_id?: string | null;
             /** Step Index */
             step_index?: number | null;
+            /**
+             * Timestamp
+             * @description When the request was sent.
+             */
+            timestamp?: string | null;
         };
         /** Change */
         Change: {
@@ -917,6 +913,11 @@ export interface components {
             seed: number;
             /** Fingerprint */
             fingerprint: string;
+            /**
+             * Timestamp
+             * @description When the original failing request was sent.
+             */
+            timestamp?: string | null;
         };
         /** FailureGroup */
         FailureGroup: {
@@ -1152,6 +1153,12 @@ export interface components {
             cleanup?: {
                 [key: string]: number;
             };
+            /**
+             * Withheld Deletes
+             * @description Delete cases naming a valid identifier, not sent after one was accepted.
+             * @default 0
+             */
+            withheld_deletes: number;
             /** Stateful Minimization */
             stateful_minimization?: ("supported" | "not achieved") | null;
         };
@@ -1220,7 +1227,8 @@ export interface components {
         /** RequestRecord */
         RequestRecord: {
             /** Body Size */
-            body_size?: components["schemas"]["BodySize"] | "unavailable" | null;
+            body_size?: components["schemas"]["SizeMetrics"] | "unavailable" | null;
+            size?: components["schemas"]["RequestSize"] | null;
             /** Method */
             method: string;
             /** Path Template */
@@ -1249,6 +1257,19 @@ export interface components {
             body_truncated: boolean;
             /** Content Type */
             content_type?: string | null;
+        };
+        /**
+         * RequestSize
+         * @description Size of what a request carried, by part. Secret values and cookies are not counted.
+         */
+        RequestSize: {
+            path: components["schemas"]["SizeMetrics"];
+            query: components["schemas"]["SizeMetrics"];
+            headers: components["schemas"]["SizeMetrics"];
+            /** Body */
+            body: components["schemas"]["SizeMetrics"] | "unavailable";
+            /** Total */
+            total: components["schemas"]["SizeMetrics"] | "unavailable";
         };
         /** ResponseRecord */
         ResponseRecord: {
@@ -1507,6 +1528,15 @@ export interface components {
              * @default 1
              */
             max_concurrent_runs: number;
+        };
+        /** SizeMetrics */
+        SizeMetrics: {
+            /** Json Bytes */
+            json_bytes: number;
+            /** Nodes */
+            nodes: number;
+            /** String Length */
+            string_length: number;
         };
         /** SpecChange */
         SpecChange: {

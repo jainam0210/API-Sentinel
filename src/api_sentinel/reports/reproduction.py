@@ -10,8 +10,8 @@ from urllib.parse import quote, unquote, urlencode
 from pydantic import BaseModel, Field
 
 from api_sentinel.contracts.config import AuthConfig
-from api_sentinel.contracts.results import CaseRecord, Data, Failure
-from api_sentinel.engine.capture import captured_metrics
+from api_sentinel.contracts.results import CaseRecord, Data, Failure, RequestSize
+from api_sentinel.engine.capture import request_size
 from api_sentinel.security.redact import MASK, clean_text, redact, sensitive
 from api_sentinel.store.capture import env_credentials, run_scope, safe_case
 from api_sentinel.store.spec_data import spec_data
@@ -22,8 +22,9 @@ class ReplayCase(BaseModel):
     failure: Failure
     base_url: str
     authorization_scheme: str | None = None
-    original_size: dict[str, int] | Literal["unavailable"]
-    minimized_size: dict[str, int] | Literal["unavailable"] | None = None
+    # The plain dictionary and "unavailable" forms load exports written before contracts 5.0.0.
+    original_size: RequestSize | dict[str, int] | Literal["unavailable"]
+    minimized_size: RequestSize | dict[str, int] | Literal["unavailable"] | None = None
     expectation: Data = Field(default_factory=dict)
     specification: Data | None = None
     engine_versions: dict[str, str] = Field(default_factory=dict)
@@ -75,11 +76,11 @@ def build(
         )
         return ReplayCase(
             case=case.model_copy(update={"request": request}),
-            failure=Failure.model_validate(redact(failure.model_dump(mode="json"))),
+            failure=Failure.model_validate(redact(failure.model_dump())),
             base_url=clean_text(base_url),
             authorization_scheme="Basic" if auth.kind == "basic" else "Bearer",
-            original_size=captured_metrics(safe_original.request),
-            minimized_size=captured_metrics(safe_minimized.request) if safe_minimized else None,
+            original_size=request_size(safe_original.request),
+            minimized_size=request_size(safe_minimized.request) if safe_minimized else None,
             expectation=spec_data(expectation or {}),
         )
 

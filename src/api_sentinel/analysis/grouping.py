@@ -47,6 +47,7 @@ def failure_record(
             else "not_reproduced"
         ),
         seed=seed,
+        timestamp=case.timestamp,
         fingerprint=fingerprint(
             case.operation_id,
             finding.category,

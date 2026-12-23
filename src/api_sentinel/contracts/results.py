@@ -7,14 +7,25 @@ from .config import Contract, RunConfig
 Data = dict[str, JsonValue]
 
 
-class BodySize(Contract):
+class SizeMetrics(Contract):
     json_bytes: int
     nodes: int
     string_length: int
 
 
+class RequestSize(Contract):
+    """Size of what a request carried, by part. Secret values and cookies are not counted."""
+
+    path: SizeMetrics
+    query: SizeMetrics
+    headers: SizeMetrics
+    body: SizeMetrics | Literal["unavailable"]
+    total: SizeMetrics | Literal["unavailable"]
+
+
 class RequestRecord(Contract):
-    body_size: BodySize | Literal["unavailable"] | None = None
+    body_size: SizeMetrics | Literal["unavailable"] | None = None
+    size: RequestSize | None = None
     method: str
     path_template: str
     path: Data = Field(default_factory=dict)
@@ -55,6 +66,7 @@ class CaseRecord(Contract):
     checks: list[CheckResult]
     sequence_id: str | None = None
     step_index: int | None = None
+    timestamp: AwareDatetime | None = Field(default=None, description="When the request was sent.")
 
 
 class Failure(Contract):
@@ -93,6 +105,9 @@ class Failure(Contract):
     reproducibility: Literal["deterministic", "flaky", "not_reproduced", "not_attempted"]
     seed: int
     fingerprint: str
+    timestamp: AwareDatetime | None = Field(
+        default=None, description="When the original failing request was sent."
+    )
 
 
 class FailureGroup(Contract):
@@ -300,6 +315,10 @@ class PhaseSummary(Contract):
     restarts: int | None = None
     reproduction: dict[str, int] = Field(default_factory=dict)
     cleanup: dict[str, int] = Field(default_factory=dict)
+    withheld_deletes: int = Field(
+        default=0,
+        description="Delete cases naming a valid identifier, not sent after one was accepted.",
+    )
     stateful_minimization: Literal["supported", "not achieved"] | None = None
 
 

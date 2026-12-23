@@ -38,9 +38,20 @@ def formats(value: list[str]) -> list[Format]:
     return [cast(Format, item) for item in dict.fromkeys(value)]
 
 
+POLICIES = ("server-error", "contract", "regression", "perf", "stateful", "invariant")
+DEFAULT_FAIL_ON = ",".join(POLICIES)
+# Policies that fail a run on a failure category, whatever its classification.
+CATEGORY_POLICIES = {
+    "unexpected_server_error": "server-error",
+    "performance_regression": "perf",
+    "stateful_inconsistency": "stateful",
+    "invariant_violation": "invariant",
+}
+
+
 def policy_tokens(tokens: list[str]) -> set[str]:
     policies = set(tokens)
-    if policies - {"server-error", "contract", "regression", "perf"}:
+    if policies - set(POLICIES):
         raise ValueError("Unknown run failure policy")
     return policies
 
@@ -143,11 +154,9 @@ def exit_code(
     for failure in report.failures:
         if not actionable(failure):
             continue
-        if failure.category == "unexpected_server_error" and "server-error" in policies:
+        if CATEGORY_POLICIES.get(failure.category) in policies:
             return 1
         if failure.classification == "confirmed_contract_violation" and "contract" in policies:
-            return 1
-        if failure.category == "performance_regression" and "perf" in policies:
             return 1
     if (
         compared is not None

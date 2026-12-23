@@ -2,10 +2,11 @@
 
 import json
 import zlib
+from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import JSON, Dialect, LargeBinary, String
+from sqlalchemy import JSON, DateTime, Dialect, LargeBinary, String
 from sqlalchemy.types import TypeDecorator
 
 from api_sentinel.contracts.config import AuthConfig, RunConfig
@@ -82,3 +83,16 @@ class CompressedSpec(TypeDecorator[bytes]):
 
     def process_result_value(self, value: bytes | None, dialect: Dialect) -> bytes | None:
         return zlib.decompress(value) if value is not None else None
+
+
+class UTCDateTime(TypeDecorator[datetime]):
+    """SQLite drops the zone. Contracts require it back."""
+
+    impl = DateTime
+    cache_ok = True
+
+    def process_bind_param(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+        return value.astimezone(UTC).replace(tzinfo=None) if value else None
+
+    def process_result_value(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+        return value.replace(tzinfo=UTC) if value else None

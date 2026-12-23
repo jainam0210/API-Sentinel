@@ -1,6 +1,6 @@
 # Copy to sentinel.toml or pass --config examples/sentinel.toml.
 strategies = "positive,boundary"
-fail_on = "server-error,contract,regression,perf"
+fail_on = "server-error,contract,regression,perf,stateful,invariant"
 format = "json,html,junit,sarif"
 report_dir = "reports"
 

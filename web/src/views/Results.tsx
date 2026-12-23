@@ -53,13 +53,16 @@ function Latency({ operations }: { operations: Data['OperationPerf'][] }) {
 }
 
 const cleanupTitles: [string, string][] = [
-  ['created', 'created'], ['deleted', 'deletes accepted'], ['teardown', 'of them at teardown'], ['unconfirmed', 'unconfirmed leftovers'],
+  ['created', 'created'], ['deleted', 'deletes accepted'], ['removed', 'confirmed removed'],
+  ['still_present', 'accepted but still present'], ['unverified', 'removal not verified'],
+  ['teardown', 'of them at teardown'], ['unconfirmed', 'unconfirmed leftovers'],
   ['unidentified', 'unidentified'], ['failed', 'failed deletes'], ['refused', 'refused deletes'],
 ]
 
 function phaseFacts(phase: Data['PhaseSummary']): [string, string][] {
   const facts: [string, string][] = []
   if (phase.label) facts.push(['Label', phase.label])
+  if (phase.withheld_deletes) facts.push(['Repeat deletes withheld', String(phase.withheld_deletes)])
   if (phase.stopped) facts.push(['Stopped early', phase.stopped])
   if (phase.skipped_reason) facts.push(['Not run', phase.skipped_reason])
   if (phase.lifecycle) facts.push(['Lifecycle', phase.lifecycle])

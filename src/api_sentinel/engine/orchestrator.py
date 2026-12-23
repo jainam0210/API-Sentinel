@@ -15,6 +15,7 @@ from time import monotonic
 from typing import Any
 
 import schemathesis as st
+from schemathesis.core.parameters import ParameterLocation
 
 from api_sentinel.contracts import CaseRecord, Operation, RunConfig, RunSummary
 from api_sentinel.security.redact import clean_text, credential_scope, redact
@@ -24,7 +25,7 @@ from api_sentinel.spec.validate import load
 
 from .auth import Credentials
 from .budget import Budget, StopRun
-from .capture import captured_metrics, encoded
+from .capture import encoded, request_size
 from .checks import ACCEPTANCE
 from .events import Events, Sink
 from .invariants import parse
@@ -45,6 +46,8 @@ class Execution:
         self.events = events
         self.budget = transport.credentials.budget
         self.skipped = 0
+        # Delete operations that already removed something in a fuzzing phase.
+        self.deleted: set[tuple[str, str]] = set()
         self.record_lock = Lock()
         self.details: dict[str, Any] = {}
         self.attempts = {"complete": 0, "incomplete": 0}
@@ -83,8 +86,8 @@ class Execution:
             "failure",
             original_case_id=first.id,
             minimized_case_id=final.id if final else None,
-            original_size=captured_metrics(first.request),
-            minimized_size=captured_metrics(final.request) if final else None,
+            original_size=request_size(first.request).model_dump(),
+            minimized_size=request_size(final.request).model_dump() if final else None,
             classification="environment"
             if any(c.name == "environment" for c in first.checks)
             else None,
@@ -172,13 +175,39 @@ class Execution:
         self.events.emit("progress", cases=self.row.cases, requests=self.budget.count)
         return record
 
+    def fuzz(self, case: Case, op: Operation, phase: str) -> CaseRecord | None:
+        """Send a generated case, limiting what delete operations destroy.
+
+        One accepted delete shows that the operation answers as documented. Further deletes
+        naming a valid identifier in the phase would only remove data that reads still
+        need, so they are withheld, even when another part of them is invalid. An invalid
+        identifier is still sent, as is every user case. An accepted delete that failed a
+        check is not counted, so that it can be shrunk.
+        """
+        destructive = phase != "user" and op.method == "DELETE" and names_resource(case)
+        key = (phase, op.operation_id)
+        if destructive and key in self.deleted:
+            with self.record_lock:
+                self.details["withheld_deletes"] = self.details.get("withheld_deletes", 0) + 1
+            return None
+        record = self.send(case, op, phase)
+        if (
+            destructive
+            and record
+            and record.response
+            and 200 <= record.response.status < 300
+            and not any(c.result == "fail" for c in record.checks)
+        ):
+            self.deleted.add(key)
+        return record
+
     def operation(
         self, op: Operation, schema: Any, phase: str, users: list[dict[str, Any]]
     ) -> None:
         config = self.row.config
 
         def send(case: Case) -> CaseRecord | None:
-            return self.send(case, op, phase)
+            return self.fuzz(case, op, phase)
 
         generate(
             schema[op.path][op.method],
@@ -457,9 +486,22 @@ def restore(schema: Any, op: Operation, record: CaseRecord) -> Case:
 
 
 def judged(record: CaseRecord) -> bool:
-    """A recorded skip of both acceptance checks holds for every replay of that input."""
+    """A recorded skip of both acceptance checks holds for every replay of that input.
+
+    Invalid input answered with 404 was refused because nothing was there, not because of
+    what was wrong with it, so a later success proves nothing about that input.
+    """
+    if negative_input(record) and record.response and record.response.status == 404:
+        return False
     results = [c.result for c in record.checks if c.name in ACCEPTANCE]
     return not results or any(result != "skip" for result in results)
+
+
+def names_resource(case: Case) -> bool:
+    """Whether the identifier a delete carries, in its path or else its query, is valid."""
+    components = case.meta.components if case.meta else {}
+    identifier = components.get(ParameterLocation.PATH) or components.get(ParameterLocation.QUERY)
+    return identifier is None or identifier.mode != st.GenerationMode.NEGATIVE
 
 
 def negative_input(record: CaseRecord) -> bool:

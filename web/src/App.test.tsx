@@ -431,7 +431,9 @@ test('Results shows phase cleanup, reproduction, link source, label and unmeasur
     phases: [
       { phase: 'examples', skipped: 0, reproduction: { complete: 0, incomplete: 0 } },
       { phase: 'stateful', skipped: 0, reproduction: { complete: 3, incomplete: 2 },
-        cleanup: { created: 9, deleted: 7, unconfirmed: 4 }, stateful_minimization: 'not achieved' },
+        cleanup: { created: 9, deleted: 7, removed: 5, still_present: 1, unverified: 1, unconfirmed: 4 },
+        stateful_minimization: 'not achieved' },
+      { phase: 'negative', skipped: 0, withheld_deletes: 6 },
       { phase: 'performance', skipped: 0, label: 'controlled measurement, not a load test', requests: 50,
         duration_seconds: 2, requests_per_second: 25, concurrency: 4 },
     ],
@@ -439,6 +441,9 @@ test('Results shows phase cleanup, reproduction, link source, label and unmeasur
   open('/runs/r')
   const stateful = within(await screen.findByRole('region', { name: 'stateful phase' }))
   expect(stateful.getByText(/unconfirmed leftovers 4/)).toBeVisible()
+  expect(stateful.getByText(/confirmed removed 5, accepted but still present 1, removal not verified 1/)).toBeVisible()
+  const negative = within(screen.getByRole('region', { name: 'negative phase' }))
+  expect(negative.getByText('Repeat deletes withheld').parentElement).toHaveTextContent('6')
   expect(stateful.getByText('3 measured with three replays, 2 incomplete')).toBeVisible()
   expect(stateful.getByText('not achieved')).toBeVisible()
   const performance = within(screen.getByRole('region', { name: 'performance phase' }))
@@ -490,7 +495,14 @@ test('Failure inspector compares captures and supports replay, export, and histo
   await user.click((await screen.findAllByRole('link', { name: 'listBooks' }))[0])
   expect(await screen.findByRole('heading', { name: 'Original case' })).toBeVisible()
   expect(screen.getByRole('heading', { name: 'Minimized case' })).toBeVisible()
-  expect(screen.getByText('Size reduction')).toBeVisible()
+  // (64 - 26) / 64 of the whole request, with the body and query listed by themselves.
+  expect(screen.getByText('Size reduction').nextSibling).toHaveTextContent('59.4%')
+  const sizes = within(screen.getByRole('region', { name: 'Request size by part' }))
+  expect(sizes.getByRole('row', { name: /body/i })).toHaveTextContent('51 → 13')
+  expect(sizes.getByRole('row', { name: /query/i })).toHaveTextContent('13 → 13')
+  expect(sizes.getByRole('row', { name: /total/i })).toHaveTextContent('64 → 26')
+  expect(screen.getByText('Observed').nextSibling)
+    .toHaveTextContent(new Date('2026-12-18T08:30:05Z').toLocaleString())
   expect(screen.getByText(/The response omitted the documented total/)).toBeVisible()
   expect(await screen.findByRole('link', { name: 'View operation in API Explorer' }))
     .toHaveAttribute('href', '/explorer?project=p&version=v&operation=listBooks')
