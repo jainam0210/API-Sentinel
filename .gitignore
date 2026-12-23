@@ -18,3 +18,4 @@ __pycache__/
 .bin/
 *.tsbuildinfo
 .pnpm-store/
+docker-compose.override.yml

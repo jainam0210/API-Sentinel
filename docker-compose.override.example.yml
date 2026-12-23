@@ -1,0 +1,11 @@
+# Copy to docker-compose.override.yml, which git ignores; Compose reads it automatically.
+# Run configurations hold references such as env:BOOK_KEY, never values. List here each
+# variable your references name. A bare name passes it through from your shell (or a
+# local .env file, also ignored), and Compose leaves it unset when you have not set it.
+# Do not write secret values into this file.
+services:
+  api-sentinel:
+    environment:
+      - API_SENTINEL_TOKEN # Optional. When set, every /api request must present it.
+      - BOOK_KEY           # Demo bookstore API key, as in examples/bookstore.toml.
+      - BOOK_BEARER        # Demo bookstore bearer token.
