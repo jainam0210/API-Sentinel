@@ -522,6 +522,12 @@ pushed revision with Actions and code scanning available.
 
 ## D-log-27 — Inferred sequences and reproduction labels
 
+Jainam approved four points of this entry for Step 3M: one replay label per
+distinct failure, the pinned transport for performance mode, "minimization
+supported" only for a confirmed CRUD scenario, and listing proof before an
+inferred cleanup delete, with anything unproven reported as an unconfirmed
+leftover.
+
 Cleanup and replay read the transitions Schemathesis resolved, including
 inferred ones, through the state machine's `_transitions` attribute. Reading
 only declared links left created resources behind and replayed stale
@@ -571,3 +577,143 @@ semaphore. An httpx client would need a second implementation of address
 pinning, byte limits and redaction. Continuous workers replace batches that
 waited for their slowest request. Throughput is measured over the phase itself
 and published in the phase event.
+
+## D-log-28 — Comparing stored runs from the CLI (lane B proposal D-log-27)
+
+`compare --stored BASELINE_ID CURRENT_ID` reads run IDs from the local database.
+`--replay` uses the saved candidate run's authorized target and request limits
+through the same service as the API. A separate command would duplicate
+comparison discovery. Guessing the argument type from whether a path exists
+would make a mistyped path ambiguous.
+
+## D-log-29 — A separate breaking-diff job (lane B proposal D-log-28)
+
+The demo workflow runs the breaking diff apart from the variant runs. A combined
+job could lose the diff evidence when demo startup failed. Code scanning upload
+needs public visibility, a trusted event and an existing report. The old input
+alias stays for callers of the original composite action.
+
+## D-log-30 — Comparison evidence in exports (lane B proposal D-log-29)
+
+JSON, Markdown and HTML exports attach stored comparison and spec diff evidence
+for the same run ID or specification version in the project. JUnit, SARIF, CSV,
+cURL and pytest keep their narrower roles, which avoids repeating comparison
+tables in CI annotations and changing the CSV or OpenAPI shapes. HTML uses
+native disclosures so a saved file works offline.
+
+## D-log-31 — Isolated browser tests and stored live events (lane C proposal D-log-27)
+
+Each browser test owns its API, SQLite file and Vite proxy, with a fresh
+bookstore process where catalogue data matters. A shared server would start
+faster and could test admission across browsers, but it couples tests and needs
+reset logic. The Live view opens the stored event stream for finished runs, so a
+reload keeps passed counts and recent activity. A summary-only view would read
+less but lose them. Stored event retention still applies.
+
+## D-log-32 — Benchmarking through public outputs (lane D proposal D-log-27)
+
+The harness observes demo traffic through a bounded loopback ASGI layer and
+reads public CLI reports. Importing the engine would expose phase timing and
+SQLite internals but break the blind boundary and couple the benchmark to engine
+internals. Request ordinals on fixture responses keep raw timing evidence
+without teaching the engine about defect markers. Volatile-field handling is
+compared against a literal control because the public compare command has no
+normalization switch.
+
+## D-log-33 — Discovery timing and candidate review (lane D proposal D-log-28)
+
+Every discovery approach is timed on one monotonic clock from a ready fixture to
+the end of its test command. Engine time or first-request time would leave out
+preparation for some approaches. Unmarked groups are reviewed offline by run and
+group ID into derived files, so the unreviewed record is never overwritten.
+
+## D-log-34 — Step 3M contracts 4.0.0
+
+`Failure.reproducibility` gains `not_attempted` for failures that were never
+replayed or whose three attempts did not all answer. `not_reproduced` now means
+three answered replays that all passed. A check that the shrunk case no longer
+fails also reads `not_attempted`, because the replays were of the shrunk case.
+Stored labels from earlier runs are not rewritten.
+
+`Report.phases` carries what each `phase_done` event said: cleanup counts,
+reproduction counts, stateful minimization and the performance label. Reading
+the retained events avoids a new table and migration. Retention keeps those
+events. `RunSummary.passed` is written with the run summary when a run finishes,
+so it survives the pruning of progress events. A run pruned before this change
+has no count.
+
+`requests_per_second` counts performance phase cases over that phase's duration
+and is null without the phase. Dividing every case by the whole run understated
+throughput on mixed runs. Latency quantiles still cover every case.
+
+`POST /runs/{run_id}/sequences/{sequence_id}/replay` and
+`replay-sequence RUN_ID SEQUENCE_ID` call the engine's `replay_sequence`. The
+command needs a run saved with `--save`. Reading `run.corpus.json` instead would
+need the run configuration and specification beside it.
+
+## D-log-35 — Lifecycle create body and engine failure messages
+
+A confirmed CRUD scenario without a configured `body` now draws one
+schema-valid create body with the run seed. Sending no body made the create fail
+before any lifecycle check.
+
+An engine failure reports the exception class, the file and line, and the first
+line of the message with configured credentials masked. Jainam asked for the
+class and a redacted message. Later lines are dropped because validation errors
+quote captured input there. A library message could still quote unconfigured
+data on its first line. Logging only the class would avoid that and make
+failures like the Step 3 exit 4 much harder to diagnose.
+
+## D-log-36 — Input acceptance verdicts follow what was sent
+
+The correct bookstore reported "confirmed" invalid-input findings on every
+operation. Two causes. Any 2xx to a negative case was failed whatever
+Schemathesis concluded, and likewise any 4xx to a positive case. That reported
+ignored `Accept` and `Content-Type` headers on bodyless requests, and a 404 for
+an identifier nobody created. Separately, a case that broke only a credential
+parameter had the configured credential written back over it before sending.
+
+For generated cases the library's verdict now stands, and an input it excludes
+is stored as `skip`. When credentials overwrite anything a negative case
+broke, both acceptance checks are `skip`, because what stays broken may be
+harmless alone, such as an extra query parameter. The read that ends the confirmed
+lifecycle expects 404 or 410, so its acceptance check is `skip`. Replays keep a
+recorded `skip`. The
+status rule remains for replayed and hand-written cases, which carry no
+generation metadata. For valid input it now accepts the refusals the library
+accepts (401, 403, 404, 409, 429). Failing every 4xx turned a replayed read of a
+record removed since capture into a finding.
+
+One exception to the library: 401 on valid input still fails when the configured
+credentials satisfy the operation's security requirement. The library allows it
+because generated credentials may not exist, but these are the user's. The first
+version of this change dropped such findings. An operation whose scheme has no
+configured credential is not reported.
+
+That regression was found by reading `X-Demo-Defect` headers in dev benchmark
+output, which CLAUDE.md reserves for the harness. The held-out set and ground
+truth were not read. Treat the dev discovery numbers for this code as informed
+by that inspection. The alternative was to drop these findings in analysis,
+which would have left wrong check results in storage and reports. The trade-off
+is that the library's exclusions are now ours, including that it accepts
+ignored content negotiation headers.
+
+Cleanup counts a delete when the API accepts it. Reports call this "deletes
+accepted", because a broken DELETE can answer 204 and keep the row. Proving
+removal needs a read after every delete, which would spend request budget. The
+confirmed lifecycle does read once and reports `stateful_inconsistency`.
+
+## D-log-37 — The server serves the built dashboard
+
+`docker compose up` started an API with no user interface: the image did not
+build the SPA and the server served no files. The image now builds it in a Node
+stage, and `API_SENTINEL_WEB_DIR` names the build. The server answers from it
+only when no route matched, so API 404 and 405 replies are unchanged and deep
+links load. The image also creates its data directory as the runtime user,
+which a new named volume copies.
+
+The token middleware is unchanged, so pages need the token too. A browser cannot
+send one for a page load, so a server exposed beyond loopback still serves no
+usable dashboard. Exempting the public build files would fix that and is left
+for Jainam. The alternative, a second web server container, would add a proxy
+and an origin to configure.

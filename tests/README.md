@@ -118,3 +118,34 @@ Paths are relative to tests/. Each fault was observed failing in a temporary cop
 | F-20 workflow policy and configuration | `e2e/test_bookstore_flow.py::test_demo_ci` executes the composite shell step against both fixture variants and checks configurable strategies, policy exits and artifacts. `test_workflow_configuration` rejects duplicate YAML keys, checks the SARIF guard and example inputs, and executes the breaking diff job command. |
 | F-21 report evidence and safety | `integration/server/test_live_api.py::test_failure_analysis_exports_replay_comparison_and_sse` checks that JSON, Markdown and script-free HTML exports include relevant comparisons and spec changes. `integration/cli/test_engine_commands.py::test_cli_runs_policies_precedence_reports_and_compare` checks baseline evidence in run files and confirms the enriched JSON is still comparable. `unit/reports/test_exports.py` checks metadata, redaction and escaping. |
 | Retention and GC | `integration/test_round1.py::test_installed_gc_preserves_failure_corpus_and_summaries` runs the installed command on a disposable SQLite database and checks actual pruning, repeat cleanup, preserved findings and unchanged summaries. `integration/server/test_live_api.py::test_typed_gc_preserves_summary_and_corpus` checks the API cleanup route. |
+
+## Step 3 lane C
+
+[e2e/README.md](e2e/README.md) maps each browser acceptance row to
+`web/e2e/bookstore.spec.ts`, `shell.spec.ts` and `dashboard.spec.ts`. Every
+browser test starts its own API, database and Vite proxy (`web/e2e/fixtures.ts`).
+
+## Step 3 lane D
+
+| Requirements | Test |
+|---|---|
+| §§7–8 bookstore defects and markers | `demo/test_bookstore.py` |
+| §§7–8 held-out library and every defect witness | `demo/test_library.py` |
+| §8 request budget, representative joins, seed summaries, schema-valid draws, manual-baseline adapter | `demo/test_benchmark_harness.py` |
+| §7 / F-13 labelled spec pairs, importer-compatible YAML | `demo/test_spec_pairs.py` |
+| §8 raw evidence and all six scenario drivers | `make bench-smoke` |
+
+## Step 3M integration
+
+| Requirement | Test |
+|---|---|
+| Confirmed CRUD creates send a JSON body and Content-Type through the real CLI | `e2e/test_bookstore_flow.py::test_cli_confirmed_lifecycle` |
+| Engine failures name the exception class without credentials or a traceback | `integration/cli/test_engine_commands.py::test_engine_failure_names_the_exception_without_leaking` |
+| F-11 labels in CLI reports and stored worker rows, including `not_attempted` | `integration/cli/test_replay_labels.py` |
+| Replay by sequence ID through API and CLI with fresh IDs and cleanup | `integration/server/test_live_api.py::test_sequence_replay_by_id_over_api_and_cli` |
+| Throughput over the performance phase; passed count after `gc` | `integration/cli/test_reporting.py`, `unit/analysis/test_coverage_perf.py` |
+| Phase cleanup, reproduction, minimization, link source and label in every report format | `unit/reports/test_exports.py::test_run_formats_show_phase_evidence` |
+| The same evidence in the dashboard, and the stored passed count in the live view | `web/src/App.test.tsx` |
+| Smoke: acceptance verdicts follow what was sent, survive replay, and repeat malformed content types | `integration/engine/test_acceptance.py` |
+| Smoke: the confirmed lifecycle on a correct API reports nothing | `e2e/test_bookstore_flow.py::test_cli_confirmed_lifecycle` |
+| Smoke: the server serves the built dashboard and leaves the API unchanged | `integration/server/test_web.py` |
