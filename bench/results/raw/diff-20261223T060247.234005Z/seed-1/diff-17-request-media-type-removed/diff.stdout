@@ -1,0 +1,37 @@
+{
+  "changes": [
+    {
+      "direction": "request",
+      "explanation": "Request (client → server): removed the media type `application/xml` from the request body. Existing clients may send requests the new server rejects.",
+      "new": null,
+      "old": {
+        "schema": {
+          "properties": {
+            "code": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        }
+      },
+      "operation_id": "createItem",
+      "severity": "breaking"
+    },
+    {
+      "direction": "both",
+      "explanation": "API surface (client ↔ server): the API version changed from `1.0.0` to `2.0.0`. Existing clients can continue using the previously documented operations.",
+      "new": "2.0.0",
+      "old": "1.0.0",
+      "operation_id": "(specification)",
+      "severity": "non_breaking"
+    }
+  ],
+  "id": "2f1894d291f847d8be3177f533e7cd8b",
+  "new_version_id": "new.yaml",
+  "oasdiff_version": "1.46.0",
+  "old_version_id": "old.yaml",
+  "project_id": "cli"
+}

@@ -1,0 +1,4309 @@
+{
+  "cases": [
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "negative_data_rejection",
+          "name": "negative_data_rejection",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "skip"
+        }
+      ],
+      "elapsed_ms": 4.545895999399363,
+      "id": "95363f6435264f9bad512fd53279dd50",
+      "kind": "stateful",
+      "operation_id": "listBooks",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "items": [
+            {
+              "author": "Mina Shah",
+              "description": "Essays on the orchards that once bordered a growing city.",
+              "id": 1,
+              "price_cents": 1599,
+              "tags": [],
+              "title": "The Paper Orchard"
+            },
+            {
+              "author": "Avery Chen",
+              "id": 2,
+              "price_cents": 1299,
+              "tags": [],
+              "title": "Waterline Atlas"
+            },
+            {
+              "author": "Teresa Costa",
+              "id": 3,
+              "price_cents": 0,
+              "tags": [],
+              "title": "Night Trains"
+            },
+            {
+              "author": "Dara King",
+              "id": 4,
+              "price_cents": 2500,
+              "tags": [],
+              "title": "Field Notes from São Paulo"
+            },
+            {
+              "author": "Avery Chen",
+              "id": 5,
+              "price_cents": 1100,
+              "tags": [],
+              "title": "Small Hours"
+            },
+            {
+              "author": "Ana Ribeiro",
+              "id": 6,
+              "price_cents": 1800,
+              "tags": [],
+              "title": "Rivers in Winter"
+            }
+          ],
+          "next_offset": null,
+          "total": 6
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "636",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:55 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "1"
+        },
+        "size": 636,
+        "status": 200
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "52a3c321c39742e3bb1448dd1709d347",
+      "step_index": 0
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "negative_data_rejection",
+          "name": "negative_data_rejection",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "skip"
+        }
+      ],
+      "elapsed_ms": 3.031555999768898,
+      "id": "5c386be396f94be5b3b98772a07bf314",
+      "kind": "stateful",
+      "operation_id": "deleteBook",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "DELETE",
+        "path": {
+          "book_id": 4
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": null,
+        "body_truncated": false,
+        "content_type": null,
+        "headers": {
+          "date": "Wed, 23 Dec 2026 06:42:55 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "2"
+        },
+        "size": 0,
+        "status": 204
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "52a3c321c39742e3bb1448dd1709d347",
+      "step_index": 1
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "skip"
+        }
+      ],
+      "elapsed_ms": 2.912131999437406,
+      "id": "c87833dbb7354e19b5fc16e992a9efcf",
+      "kind": "stateful",
+      "operation_id": "getBook",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {
+          "book_id": 4
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Book not found"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "28",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:55 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "3"
+        },
+        "size": 28,
+        "status": 404
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "52a3c321c39742e3bb1448dd1709d347",
+      "step_index": 2
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "skip"
+        }
+      ],
+      "elapsed_ms": 2.4169709995476296,
+      "id": "b56f6b62b6eb47b5b23e1e92ed437d1d",
+      "kind": "stateful",
+      "operation_id": "getBook",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {
+          "book_id": 4
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Book not found"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "28",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:55 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "4"
+        },
+        "size": 28,
+        "status": 404
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "52a3c321c39742e3bb1448dd1709d347",
+      "step_index": 3
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "skip"
+        }
+      ],
+      "elapsed_ms": 2.2649789998467895,
+      "id": "e64da485b59645be99d1cc723af665c0",
+      "kind": "stateful",
+      "operation_id": "deleteBook",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "DELETE",
+        "path": {
+          "book_id": 4
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Book not found"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "28",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:55 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "5"
+        },
+        "size": 28,
+        "status": 404
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "52a3c321c39742e3bb1448dd1709d347",
+      "step_index": 4
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "skip"
+        }
+      ],
+      "elapsed_ms": 2.4304890002895263,
+      "id": "ede943fb10f749329419b0e84d03b67c",
+      "kind": "stateful",
+      "operation_id": "getBook",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {
+          "book_id": 4
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Book not found"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "28",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:55 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "6"
+        },
+        "size": 28,
+        "status": 404
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "52a3c321c39742e3bb1448dd1709d347",
+      "step_index": 5
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "skip"
+        }
+      ],
+      "elapsed_ms": 2.3791599996911827,
+      "id": "be0976e868274dba813d9ab418ca6316",
+      "kind": "stateful",
+      "operation_id": "getBook",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {
+          "book_id": 4
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Book not found"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "28",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:55 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "7"
+        },
+        "size": 28,
+        "status": 404
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "52a3c321c39742e3bb1448dd1709d347",
+      "step_index": 6
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "skip"
+        }
+      ],
+      "elapsed_ms": 2.6451189996805624,
+      "id": "fd54e31db74b41689af70133fbcd5a53",
+      "kind": "stateful",
+      "operation_id": "updateBook",
+      "phase": "stateful",
+      "request": {
+        "body": {
+          "price_cents": 0
+        },
+        "body_size": {
+          "json_bytes": 17,
+          "nodes": 2,
+          "string_length": 0
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "PATCH",
+        "path": {
+          "book_id": 4
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Book not found"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "28",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:55 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "8"
+        },
+        "size": 28,
+        "status": 404
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "52a3c321c39742e3bb1448dd1709d347",
+      "step_index": 7
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.6805580000655027,
+      "id": "1b9709d0c773467d811ced86a3bb9eae",
+      "kind": "stateful",
+      "operation_id": "listBooks",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/books",
+        "query": {
+          "offset": "1"
+        }
+      },
+      "response": {
+        "body": {
+          "items": [
+            {
+              "author": "Mina Shah",
+              "description": "Essays on the orchards that once bordered a growing city.",
+              "id": 1,
+              "price_cents": 1599,
+              "tags": [],
+              "title": "The Paper Orchard"
+            },
+            {
+              "author": "Avery Chen",
+              "id": 2,
+              "price_cents": 1299,
+              "tags": [],
+              "title": "Waterline Atlas"
+            },
+            {
+              "author": "Teresa Costa",
+              "id": 3,
+              "price_cents": 0,
+              "tags": [],
+              "title": "Night Trains"
+            },
+            {
+              "author": "Avery Chen",
+              "id": 5,
+              "price_cents": 1100,
+              "tags": [],
+              "title": "Small Hours"
+            },
+            {
+              "author": "Ana Ribeiro",
+              "id": 6,
+              "price_cents": 1800,
+              "tags": [],
+              "title": "Rivers in Winter"
+            }
+          ],
+          "next_offset": null,
+          "total": 5
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "539",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:55 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "9",
+          "x-demo-defect": "BKS-09"
+        },
+        "size": 539,
+        "status": 200
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "584fa4b0542b42bc9fb3a957a605e826",
+      "step_index": 0
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "fail"
+        }
+      ],
+      "elapsed_ms": 2.770500000224274,
+      "id": "d44fbbc7ac8d4462855b4044b93accd6",
+      "kind": "stateful",
+      "operation_id": "createOrder",
+      "phase": "stateful",
+      "request": {
+        "body": {
+          "book_id": 3,
+          "quantity": 1,
+          "user_id": 1099474507.0
+        },
+        "body_size": {
+          "json_bytes": 49,
+          "nodes": 4,
+          "string_length": 0
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/orders",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "User not found"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "28",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:55 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "10"
+        },
+        "size": 28,
+        "status": 404
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "584fa4b0542b42bc9fb3a957a605e826",
+      "step_index": 1
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "fail"
+        }
+      ],
+      "elapsed_ms": 2.2824200004833983,
+      "id": "167f7c601bcc4557bc2fd12616854348",
+      "kind": "stateful",
+      "operation_id": "createOrder",
+      "phase": "stateful",
+      "request": {
+        "body": {
+          "book_id": 6,
+          "quantity": 5,
+          "user_id": 18825258
+        },
+        "body_size": {
+          "json_bytes": 45,
+          "nodes": 4,
+          "string_length": 0
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/orders",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "User not found"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "28",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:55 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "11"
+        },
+        "size": 28,
+        "status": 404
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "584fa4b0542b42bc9fb3a957a605e826",
+      "step_index": 2
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.342270000553981,
+      "id": "f76f43bdf4db4bf499af7a942ddc65bc",
+      "kind": "stateful",
+      "operation_id": "getBook",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {
+          "book_id": 6
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "author": "Ana Ribeiro",
+          "id": 6,
+          "price_cents": 1800,
+          "tags": [],
+          "title": "Rivers in Winter"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "87",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:55 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "12"
+        },
+        "size": 87,
+        "status": 200
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "584fa4b0542b42bc9fb3a957a605e826",
+      "step_index": 3
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.882646000216482,
+      "id": "98feb4b107404320b31a811475a6fc2d",
+      "kind": "stateful",
+      "operation_id": "createBook",
+      "phase": "stateful",
+      "request": {
+        "body": {
+          "author": "ÁY",
+          "description": null,
+          "price_cents": 64,
+          "tags": [],
+          "title": "7𕃟×{Þ"
+        },
+        "body_size": {
+          "json_bytes": 83,
+          "nodes": 6,
+          "string_length": 7
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "author": "ÁY",
+          "id": 1001,
+          "price_cents": 64,
+          "tags": [],
+          "title": "7𕃟×{Þ"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "74",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:55 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "13"
+        },
+        "size": 74,
+        "status": 201
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "89f9dafebb47479897de36bf5bb5e6f9",
+      "step_index": 0
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.6905369995802175,
+      "id": "4e15a92f609e4e31a02212c75b1c1aa7",
+      "kind": "stateful",
+      "operation_id": "createBook",
+      "phase": "stateful",
+      "request": {
+        "body": {
+          "author": "ü'W[£@i\n~󥑓à",
+          "description": "Ó",
+          "price_cents": 4730,
+          "subtitle": null,
+          "tags": [
+            "h¾íÁo",
+            "É\u0006,񇲸",
+            "YÃ"
+          ],
+          "title": "O\u001a-􏐟à"
+        },
+        "body_size": {
+          "json_bytes": 160,
+          "nodes": 10,
+          "string_length": 32
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "author": "ü'W[£@i\n~󥑓à",
+          "description": "Ó",
+          "id": 1002,
+          "price_cents": 4730,
+          "tags": [
+            "h¾íÁo",
+            "É\u0006,񇲸",
+            "YÃ"
+          ],
+          "title": "O\u001a-􏐟à"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "154",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:55 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "14"
+        },
+        "size": 154,
+        "status": 201
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "89f9dafebb47479897de36bf5bb5e6f9",
+      "step_index": 1
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.761221999207919,
+      "id": "4b95acbd10f6465f8520f0bc5a8f93be",
+      "kind": "stateful",
+      "operation_id": "updateBook",
+      "phase": "stateful",
+      "request": {
+        "body": {
+          "price_cents": 34
+        },
+        "body_size": {
+          "json_bytes": 18,
+          "nodes": 2,
+          "string_length": 0
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "PATCH",
+        "path": {
+          "book_id": 1002
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "author": "ü'W[£@i\n~󥑓à",
+          "description": "Ó",
+          "id": 1002,
+          "price_cents": 34,
+          "tags": [
+            "h¾íÁo",
+            "É\u0006,񇲸",
+            "YÃ"
+          ],
+          "title": "O\u001a-􏐟à"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "152",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:55 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "15"
+        },
+        "size": 152,
+        "status": 200
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "89f9dafebb47479897de36bf5bb5e6f9",
+      "step_index": 2
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "fail"
+        }
+      ],
+      "elapsed_ms": 2.5776120000955416,
+      "id": "818dbe9f46b04abfa411147b257d8556",
+      "kind": "stateful",
+      "operation_id": "getBook",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {
+          "book_id": 1002
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Catalogue key rejected"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "36",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "16",
+          "x-demo-defect": "BKS-08"
+        },
+        "size": 36,
+        "status": 401
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "89f9dafebb47479897de36bf5bb5e6f9",
+      "step_index": 3
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "fail"
+        }
+      ],
+      "elapsed_ms": 2.6135690004593926,
+      "id": "db2d5e5fd12645c0b2888d92c7ac6805",
+      "kind": "stateful",
+      "operation_id": "createOrder",
+      "phase": "stateful",
+      "request": {
+        "body": {
+          "book_id": 1002,
+          "quantity": 2,
+          "user_id": 81931077861
+        },
+        "body_size": {
+          "json_bytes": 51,
+          "nodes": 4,
+          "string_length": 0
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/orders",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "User not found"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "28",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "17"
+        },
+        "size": 28,
+        "status": 404
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "89f9dafebb47479897de36bf5bb5e6f9",
+      "step_index": 4
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.9593379995276337,
+      "id": "d1c0161dcad64fc78e95251538a8084a",
+      "kind": "stateful",
+      "operation_id": "createOrder",
+      "phase": "stateful",
+      "request": {
+        "body": {
+          "book_id": 1002,
+          "quantity": 5.0,
+          "user_id": 1.0
+        },
+        "body_size": {
+          "json_bytes": 45,
+          "nodes": 4,
+          "string_length": 0
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/orders",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "book_id": 1002,
+          "id": 1,
+          "quantity": 5,
+          "status": "placed",
+          "user_id": 1
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "66",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "18"
+        },
+        "size": 66,
+        "status": 201
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "89f9dafebb47479897de36bf5bb5e6f9",
+      "step_index": 5
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.7009060004274943,
+      "id": "29080486ab754c85aa41252393687609",
+      "kind": "stateful",
+      "operation_id": "getOrder",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {
+          "order_id": 1
+        },
+        "path_template": "/orders/{order_id}",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "book_id": 1002,
+          "id": 1,
+          "quantity": 5,
+          "status": "placed",
+          "user_id": 1
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "66",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "19"
+        },
+        "size": 66,
+        "status": 200
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "89f9dafebb47479897de36bf5bb5e6f9",
+      "step_index": 6
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "skip"
+        }
+      ],
+      "elapsed_ms": 2.635116000419657,
+      "id": "c8c748e5435c4e8f909a55193aaeba09",
+      "kind": "stateful",
+      "operation_id": "getBook",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]",
+          "`A+": "true"
+        },
+        "method": "GET",
+        "path": {
+          "book_id": 1002
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Catalogue key rejected"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "36",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "20",
+          "x-demo-defect": "BKS-08"
+        },
+        "size": 36,
+        "status": 401
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "89f9dafebb47479897de36bf5bb5e6f9",
+      "step_index": 7
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.6884429998972337,
+      "id": "61917c33d8234292b3fd4cab64896cc9",
+      "kind": "stateful",
+      "operation_id": "deleteBook",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "DELETE",
+        "path": {
+          "book_id": 1001
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": null,
+        "body_truncated": false,
+        "content_type": null,
+        "headers": {
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "21"
+        },
+        "size": 0,
+        "status": 204
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "89f9dafebb47479897de36bf5bb5e6f9",
+      "step_index": 8
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.2517220004374394,
+      "id": "4a863b5e07274fd0baae9a6aca272045",
+      "kind": "stateful",
+      "operation_id": "deleteBook",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "DELETE",
+        "path": {
+          "book_id": 1002
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": null,
+        "body_truncated": false,
+        "content_type": null,
+        "headers": {
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "22"
+        },
+        "size": 0,
+        "status": 204
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "89f9dafebb47479897de36bf5bb5e6f9",
+      "step_index": 9
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.744371000517276,
+      "id": "8eb3fb40f9fa49dca9106ca211a80a55",
+      "kind": "stateful",
+      "operation_id": "listBooks",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/books",
+        "query": {
+          "limit": "31",
+          "offset": "0"
+        }
+      },
+      "response": {
+        "body": {
+          "items": [
+            {
+              "author": "Mina Shah",
+              "description": "Essays on the orchards that once bordered a growing city.",
+              "id": 1,
+              "price_cents": 1599,
+              "tags": [],
+              "title": "The Paper Orchard"
+            },
+            {
+              "author": "Avery Chen",
+              "id": 2,
+              "price_cents": 1299,
+              "tags": [],
+              "title": "Waterline Atlas"
+            },
+            {
+              "author": "Teresa Costa",
+              "id": 3,
+              "price_cents": 0,
+              "tags": [],
+              "title": "Night Trains"
+            },
+            {
+              "author": "Avery Chen",
+              "id": 5,
+              "price_cents": 1100,
+              "tags": [],
+              "title": "Small Hours"
+            },
+            {
+              "author": "Ana Ribeiro",
+              "id": 6,
+              "price_cents": 1800,
+              "tags": [],
+              "title": "Rivers in Winter"
+            },
+            {
+              "author": "ÁY",
+              "id": 1001,
+              "price_cents": 64,
+              "tags": [],
+              "title": "7𕃟×{Þ"
+            },
+            {
+              "author": "ü'W[£@i\n~󥑓à",
+              "description": "Ó",
+              "id": 1002,
+              "price_cents": 4730,
+              "tags": [
+                "h¾íÁo",
+                "É\u0006,񇲸",
+                "YÃ"
+              ],
+              "title": "O\u001a-􏐟à"
+            }
+          ],
+          "next_offset": null,
+          "total": 7
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "769",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "23",
+          "x-demo-defect": "BKS-06"
+        },
+        "size": 769,
+        "status": 200
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "52aa6e23c68a49d79253c84b49570895",
+      "step_index": 0
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.7321690004100674,
+      "id": "5811becb87f54a51971f0d66f4b36142",
+      "kind": "stateful",
+      "operation_id": "listBooks",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/books",
+        "query": {
+          "limit": "7",
+          "offset": "196013"
+        }
+      },
+      "response": {
+        "body": {
+          "items": [],
+          "next_offset": null,
+          "total": 7
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "41",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "24",
+          "x-demo-defect": "BKS-06"
+        },
+        "size": 41,
+        "status": 200
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "52aa6e23c68a49d79253c84b49570895",
+      "step_index": 1
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "skip"
+        }
+      ],
+      "elapsed_ms": 2.6077570000779815,
+      "id": "d2d9ec7df9bc4126935fbc026823d120",
+      "kind": "stateful",
+      "operation_id": "createBook",
+      "phase": "stateful",
+      "request": {
+        "body": {
+          "author": 7.202621283567819e+54,
+          "description": null,
+          "price_cents": -3.3717680069741574e-156,
+          "tags": true,
+          "title": "Ùê2¡"
+        },
+        "body_size": {
+          "json_bytes": 120,
+          "nodes": 6,
+          "string_length": 4
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Request does not match the API contract"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "53",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "25"
+        },
+        "size": 53,
+        "status": 400
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "52aa6e23c68a49d79253c84b49570895",
+      "step_index": 2
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "fail"
+        }
+      ],
+      "elapsed_ms": 2.4123000002873596,
+      "id": "ab94fb078279487095b6dbd25c9930ff",
+      "kind": "stateful",
+      "operation_id": "createOrder",
+      "phase": "stateful",
+      "request": {
+        "body": {
+          "book_id": 3785,
+          "quantity": 3,
+          "user_id": 5520263951677277
+        },
+        "body_size": {
+          "json_bytes": 56,
+          "nodes": 4,
+          "string_length": 0
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/orders",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "User not found"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "28",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "26"
+        },
+        "size": 28,
+        "status": 404
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "52aa6e23c68a49d79253c84b49570895",
+      "step_index": 3
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.516968999771052,
+      "id": "e4fc79c1e7044d5283080306828c7446",
+      "kind": "stateful",
+      "operation_id": "createBook",
+      "phase": "stateful",
+      "request": {
+        "body": {
+          "author": "J±&\u001e",
+          "price_cents": 306,
+          "title": "\u001bþ"
+        },
+        "body_size": {
+          "json_bytes": 60,
+          "nodes": 4,
+          "string_length": 6
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "author": "J±&\u001e",
+          "id": 1003,
+          "price_cents": 306,
+          "tags": [],
+          "title": "\u001bþ"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "80",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "27"
+        },
+        "size": 80,
+        "status": 201
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "52aa6e23c68a49d79253c84b49570895",
+      "step_index": 4
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.1953949999442557,
+      "id": "3ed910602aec4c8db195413a7fe8a998",
+      "kind": "stateful",
+      "operation_id": "deleteBook",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "DELETE",
+        "path": {
+          "book_id": 1002
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": null,
+        "body_truncated": false,
+        "content_type": null,
+        "headers": {
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "28"
+        },
+        "size": 0,
+        "status": 204
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "52aa6e23c68a49d79253c84b49570895",
+      "step_index": 5
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "fail"
+        }
+      ],
+      "elapsed_ms": 2.202272999966226,
+      "id": "6e63fd50e5b64e16b28a6ef8ae9c9ea6",
+      "kind": "stateful",
+      "operation_id": "deleteBook",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "DELETE",
+        "path": {
+          "book_id": 1002
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Book not found"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "28",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "29"
+        },
+        "size": 28,
+        "status": 404
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "52aa6e23c68a49d79253c84b49570895",
+      "step_index": 6
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "skip"
+        }
+      ],
+      "elapsed_ms": 2.545364000070549,
+      "id": "9e78c180f7e04d9e9b4e6c7d252bce4a",
+      "kind": "stateful",
+      "operation_id": "getBook",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {
+          "book_id": 1002
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Book not found"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "28",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "30"
+        },
+        "size": 28,
+        "status": 404
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "52aa6e23c68a49d79253c84b49570895",
+      "step_index": 7
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.4695330002941773,
+      "id": "3100ca73788e4e779b38edf84276b7b7",
+      "kind": "stateful",
+      "operation_id": "deleteBook",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "DELETE",
+        "path": {
+          "book_id": 1003
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": null,
+        "body_truncated": false,
+        "content_type": null,
+        "headers": {
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "31"
+        },
+        "size": 0,
+        "status": 204
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "52aa6e23c68a49d79253c84b49570895",
+      "step_index": 8
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.355036000153632,
+      "id": "e83fbc30888043a0a2254804d57c3c5b",
+      "kind": "stateful",
+      "operation_id": "createBook",
+      "phase": "stateful",
+      "request": {
+        "body": {
+          "author": "񉎩÷",
+          "description": "",
+          "price_cents": 1164,
+          "subtitle": "L·á\u0011\u0002®뉺\u0001}ñc\u001d\u001a#]",
+          "tags": [
+            "򂺖t2Ø",
+            "\boaW\u001e𮞳õ6î\u0016",
+            "å",
+            "Ç򏪑",
+            "¬",
+            "ï񦉢zÈ𨄂?\u0014𦢔"
+          ],
+          "title": "4񄜒'ØÏ󱥿0\u0013¶}"
+        },
+        "body_size": {
+          "json_bytes": 258,
+          "nodes": 13,
+          "string_length": 60
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "author": "񉎩÷",
+          "description": "",
+          "id": 1004,
+          "price_cents": 1164,
+          "subtitle": "L·á\u0011\u0002®뉺\u0001}ñc\u001d\u001a#]",
+          "tags": [
+            "򂺖t2Ø",
+            "\boaW\u001e𮞳õ6î\u0016",
+            "å",
+            "Ç򏪑",
+            "¬",
+            "ï񦉢zÈ𨄂?\u0014𦢔"
+          ],
+          "title": "4񄜒'ØÏ󱥿0\u0013¶}"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "268",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "32"
+        },
+        "size": 268,
+        "status": 201
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "f63147a27d4a424abcfa8052f1056239",
+      "step_index": 0
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.3160850005297107,
+      "id": "45d1bc4ac5f84de8977fedb2a0337758",
+      "kind": "stateful",
+      "operation_id": "createOrder",
+      "phase": "stateful",
+      "request": {
+        "body": {
+          "book_id": 1004,
+          "quantity": 1,
+          "user_id": 1
+        },
+        "body_size": {
+          "json_bytes": 41,
+          "nodes": 4,
+          "string_length": 0
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/orders",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "book_id": 1004,
+          "id": 2,
+          "quantity": 1,
+          "status": "placed",
+          "user_id": 1
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "66",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "33"
+        },
+        "size": 66,
+        "status": 201
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "f63147a27d4a424abcfa8052f1056239",
+      "step_index": 1
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "skip"
+        }
+      ],
+      "elapsed_ms": 2.5554029998602346,
+      "id": "3a913d65d5b44b24b7390094dc9e35a5",
+      "kind": "stateful",
+      "operation_id": "updateBook",
+      "phase": "stateful",
+      "request": {
+        "body": {},
+        "body_size": {
+          "json_bytes": 2,
+          "nodes": 1,
+          "string_length": 0
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "PATCH",
+        "path": {
+          "book_id": 1004
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Request does not match the API contract"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "53",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "34"
+        },
+        "size": 53,
+        "status": 400
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "f63147a27d4a424abcfa8052f1056239",
+      "step_index": 2
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "fail"
+        }
+      ],
+      "elapsed_ms": 2.5517819995002355,
+      "id": "4d40d0eae9944feeac03cd437e7d8286",
+      "kind": "stateful",
+      "operation_id": "createOrder",
+      "phase": "stateful",
+      "request": {
+        "body": {
+          "book_id": 168767.0,
+          "quantity": 2.0,
+          "user_id": 17920.0
+        },
+        "body_size": {
+          "json_bytes": 53,
+          "nodes": 4,
+          "string_length": 0
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/orders",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "User not found"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "28",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "35"
+        },
+        "size": 28,
+        "status": 404
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "f63147a27d4a424abcfa8052f1056239",
+      "step_index": 3
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.496127999620512,
+      "id": "3d0611d2231243c0b1b56572d0f9e3b3",
+      "kind": "stateful",
+      "operation_id": "createOrder",
+      "phase": "stateful",
+      "request": {
+        "body": {
+          "book_id": 1004,
+          "quantity": 1,
+          "user_id": 1
+        },
+        "body_size": {
+          "json_bytes": 41,
+          "nodes": 4,
+          "string_length": 0
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/orders",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "book_id": 1004,
+          "id": 3,
+          "quantity": 1,
+          "status": "placed",
+          "user_id": 1
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "66",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "36"
+        },
+        "size": 66,
+        "status": 201
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "f63147a27d4a424abcfa8052f1056239",
+      "step_index": 4
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "fail"
+        }
+      ],
+      "elapsed_ms": 2.5853170000118553,
+      "id": "28e5d5e4a4364972ad19455128bb9e67",
+      "kind": "stateful",
+      "operation_id": "getOrder",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {
+          "order_id": 96
+        },
+        "path_template": "/orders/{order_id}",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Order not found"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "29",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "37"
+        },
+        "size": 29,
+        "status": 404
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "f63147a27d4a424abcfa8052f1056239",
+      "step_index": 5
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.4325690001205658,
+      "id": "a192a9bb9afa4132ab8b56dd47630821",
+      "kind": "stateful",
+      "operation_id": "deleteBook",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "DELETE",
+        "path": {
+          "book_id": 1004
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": null,
+        "body_truncated": false,
+        "content_type": null,
+        "headers": {
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "38"
+        },
+        "size": 0,
+        "status": 204
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "f63147a27d4a424abcfa8052f1056239",
+      "step_index": 6
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.499895000255492,
+      "id": "baaf173073a8499e8f16e52f0670a21c",
+      "kind": "stateful",
+      "operation_id": "createBook",
+      "phase": "stateful",
+      "request": {
+        "body": {
+          "author": "Êêã«Ä",
+          "price_cents": 76,
+          "subtitle": ".񱟤",
+          "title": "I𽼛QÑ]»ìeE|\r¸񋠲¯"
+        },
+        "body_size": {
+          "json_bytes": 106,
+          "nodes": 5,
+          "string_length": 26
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "author": "Êêã«Ä",
+          "id": 1005,
+          "price_cents": 76,
+          "subtitle": ".񱟤",
+          "tags": [],
+          "title": "I𽼛QÑ]»ìeE|\r¸񋠲¯"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "126",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "39"
+        },
+        "size": 126,
+        "status": 201
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "f63147a27d4a424abcfa8052f1056239",
+      "step_index": 7
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.0553539998218184,
+      "id": "8fe24e473bc14377af04352a3fcaacd6",
+      "kind": "stateful",
+      "operation_id": "deleteBook",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "DELETE",
+        "path": {
+          "book_id": 1005
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": null,
+        "body_truncated": false,
+        "content_type": null,
+        "headers": {
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "40"
+        },
+        "size": 0,
+        "status": 204
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "f63147a27d4a424abcfa8052f1056239",
+      "step_index": 8
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "fail"
+        }
+      ],
+      "elapsed_ms": 2.481754000655201,
+      "id": "781234f11305411d8e39d0308a313fe8",
+      "kind": "stateful",
+      "operation_id": "createOrder",
+      "phase": "stateful",
+      "request": {
+        "body": {
+          "book_id": 242,
+          "quantity": 5,
+          "user_id": 15042428
+        },
+        "body_size": {
+          "json_bytes": 47,
+          "nodes": 4,
+          "string_length": 0
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/orders",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "User not found"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "28",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "41"
+        },
+        "size": 28,
+        "status": 404
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "6e97fa4180974872ad086ba7492183a5",
+      "step_index": 0
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.5286710006184876,
+      "id": "34f7d6e063a34e16aca3deb7fb9d142e",
+      "kind": "stateful",
+      "operation_id": "createOrder",
+      "phase": "stateful",
+      "request": {
+        "body": {
+          "book_id": 1,
+          "quantity": 1,
+          "user_id": 1
+        },
+        "body_size": {
+          "json_bytes": 38,
+          "nodes": 4,
+          "string_length": 0
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/orders",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "book_id": 1,
+          "id": 4,
+          "quantity": 1,
+          "status": "placed",
+          "user_id": 1
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "63",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "42"
+        },
+        "size": 63,
+        "status": 201
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "6e97fa4180974872ad086ba7492183a5",
+      "step_index": 1
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.5451259998590103,
+      "id": "b468c79e285d437ebf14136744997746",
+      "kind": "stateful",
+      "operation_id": "getOrder",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {
+          "order_id": 4
+        },
+        "path_template": "/orders/{order_id}",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "book_id": 1,
+          "id": 4,
+          "quantity": 1,
+          "status": "placed",
+          "user_id": 1
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "63",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "43"
+        },
+        "size": 63,
+        "status": 200
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "6e97fa4180974872ad086ba7492183a5",
+      "step_index": 2
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "negative_data_rejection",
+          "name": "negative_data_rejection",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "skip"
+        }
+      ],
+      "elapsed_ms": 2.690953000637819,
+      "id": "e91e154d1ed04d01a58f7e8416c664a6",
+      "kind": "stateful",
+      "operation_id": "updateBook",
+      "phase": "stateful",
+      "request": {
+        "body": {
+          "price_cents": 1985
+        },
+        "body_size": {
+          "json_bytes": 20,
+          "nodes": 2,
+          "string_length": 0
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "17Kc": "EG}Wy WmWJC/*`n",
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "UuB!H5": "",
+          "W": "1p>m-{hPY<ax",
+          "X-API-Key": "[REDACTED]",
+          "YTyuuhl!9TH2^^URPL2m6": "]XgWh/9sYG",
+          "m": "O9_\\ag(e}j6"
+        },
+        "method": "PATCH",
+        "path": {
+          "book_id": 1
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "author": "Mina Shah",
+          "description": "Essays on the orchards that once bordered a growing city.",
+          "id": 1,
+          "price_cents": 1985,
+          "tags": [],
+          "title": "The Paper Orchard"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "160",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "44"
+        },
+        "size": 160,
+        "status": 200
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "6e97fa4180974872ad086ba7492183a5",
+      "step_index": 3
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "fail"
+        }
+      ],
+      "elapsed_ms": 2.583112999673176,
+      "id": "e040780149694d54ab8fb233def9262b",
+      "kind": "stateful",
+      "operation_id": "getOrder",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {
+          "order_id": 3535
+        },
+        "path_template": "/orders/{order_id}",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Order not found"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "29",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "45"
+        },
+        "size": 29,
+        "status": 404
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "6e97fa4180974872ad086ba7492183a5",
+      "step_index": 4
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.419209999970917,
+      "id": "e41e08129c294884900bfb3d4297c2a7",
+      "kind": "stateful",
+      "operation_id": "deleteBook",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "DELETE",
+        "path": {
+          "book_id": 1
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": null,
+        "body_truncated": false,
+        "content_type": null,
+        "headers": {
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "46"
+        },
+        "size": 0,
+        "status": 204
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "6e97fa4180974872ad086ba7492183a5",
+      "step_index": 5
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.331730999685533,
+      "id": "429ff94dc70745169e6cdbbaee6054c8",
+      "kind": "stateful",
+      "operation_id": "deleteBook",
+      "phase": "stateful",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "DELETE",
+        "path": {
+          "book_id": 2
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": null,
+        "body_truncated": false,
+        "content_type": null,
+        "headers": {
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "47"
+        },
+        "size": 0,
+        "status": 204
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "6e97fa4180974872ad086ba7492183a5",
+      "step_index": 6
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 3.1418789994859253,
+      "id": "6dfda0df53da4dfd8c23f7afc6f73ef0",
+      "kind": "stateful",
+      "operation_id": "updateBook",
+      "phase": "stateful",
+      "request": {
+        "body": {
+          "price_cents": 437
+        },
+        "body_size": {
+          "json_bytes": 19,
+          "nodes": 2,
+          "string_length": 0
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "PATCH",
+        "path": {
+          "book_id": 5
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "author": "Avery Chen",
+          "id": 5,
+          "price_cents": 437,
+          "tags": [],
+          "title": "Small Hours"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "80",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:42:56 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "48"
+        },
+        "size": 80,
+        "status": 200
+      },
+      "run_id": "1351439ee0a844a0a7666f18910af135",
+      "sequence_id": "6e97fa4180974872ad086ba7492183a5",
+      "step_index": 7
+    }
+  ],
+  "run_id": "1351439ee0a844a0a7666f18910af135"
+}

@@ -1,8 +1,9 @@
 export PATH := $(CURDIR)/.venv/bin:$(CURDIR)/.bin:$(PATH)
-.PHONY: check e2e bench-smoke dev gen-client demo demo-correct demo-defective demo-v2
+.PHONY: check e2e bench-smoke dev gen-client demo demo-correct demo-defective demo-v2 demo-library petstore
 
 PORT ?= 8081
 DEMO_VARIANT ?= correct
+PETSTORE_PORT ?= 8083
 
 check:
 	ruff check src tests
@@ -20,7 +21,7 @@ e2e:
 	pnpm -C web e2e
 
 bench-smoke:
-	scripts/bench.sh
+	python bench/run_bench.py --suite all --seeds 1 --budget 48 --smoke
 
 dev:
 	scripts/dev.sh
@@ -34,3 +35,9 @@ demo-v2: DEMO_VARIANT = v2
 
 demo demo-correct demo-defective demo-v2:
 	DEMO_VARIANT="$(DEMO_VARIANT)" uv run uvicorn demo.bookstore.app:app --host 127.0.0.1 --port "$(PORT)"
+
+demo-library:
+	DEMO_VARIANT="$(DEMO_VARIANT)" python -m uvicorn demo.library.app:app --host 127.0.0.1 --port "$(PORT)"
+
+petstore:
+	PETSTORE_PORT="$(PETSTORE_PORT)" docker compose --profile demo up -d petstore

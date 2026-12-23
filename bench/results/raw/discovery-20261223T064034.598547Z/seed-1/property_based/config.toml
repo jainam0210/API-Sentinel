@@ -1,0 +1,45 @@
+seed = 1
+
+[target]
+allowed_methods = ["GET", "POST", "PATCH", "DELETE"]
+
+[selection]
+exclude = ["reset"]
+operation_ids = []
+
+[limits]
+max_requests_total = 2000
+max_examples_per_op = 125
+max_run_seconds = 40
+request_timeout_s = 4
+rate_limit_rps = 100
+concurrency = 1
+max_stateful_steps = 8
+
+[checks]
+enabled = ["not_a_server_error", "status_code_conformance", "content_type_conformance", "response_schema_conformance", "response_headers_conformance", "negative_data_rejection", "positive_data_acceptance"]
+
+[auth]
+kind = "headers"
+
+[auth.values]
+"X-API-Key" = "env:BENCH_DEMO_KEY"
+Authorization = "env:BENCH_DEMO_AUTHORIZATION"
+
+[strategies.examples]
+enabled = false
+
+[strategies.positive]
+enabled = true
+
+[strategies.negative]
+enabled = true
+
+[strategies.boundary]
+enabled = false
+
+[strategies.stateful]
+enabled = false
+
+[strategies.performance]
+enabled = false

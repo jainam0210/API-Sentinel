@@ -1,0 +1,1 @@
+{"approach": "minimize", "dataset": "dev", "defects": {"BKS-14": {"requests": 3, "seconds": 0.38355469703674316}}, "eligible": ["BKS-01", "BKS-02", "BKS-03", "BKS-04", "BKS-05", "BKS-06", "BKS-07", "BKS-08", "BKS-09", "BKS-10", "BKS-11", "BKS-12", "BKS-14", "BKS-15"], "seed": 1}

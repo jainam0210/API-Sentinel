@@ -1,0 +1,218 @@
+openapi: 3.1.0
+info:
+  title: Library room reservations
+  version: 1.0.0
+paths:
+  /health:
+    get:
+      operationId: health
+      responses:
+        '200':
+          description: Service is ready
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {const: ok}
+  /rooms:
+    get:
+      operationId: listRooms
+      responses:
+        '200':
+          description: Study rooms
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Room'}}
+  /rooms/{room_id}:
+    parameters:
+      - $ref: '#/components/parameters/Room'
+    get:
+      operationId: getRoom
+      responses:
+        '200':
+          description: Study room
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Room'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+  /rooms/{room_id}/schedule:
+    get:
+      operationId: getSchedule
+      parameters:
+        - $ref: '#/components/parameters/Room'
+        - $ref: '#/components/parameters/Day'
+      responses:
+        '200':
+          description: Reservations in start-time order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Reservation'}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+  /rooms/{room_id}/availability:
+    get:
+      operationId: getAvailability
+      parameters:
+        - $ref: '#/components/parameters/Room'
+        - $ref: '#/components/parameters/Day'
+      responses:
+        '200':
+          description: Unreserved minutes during the booking window
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available_minutes]
+                properties:
+                  available_minutes: {type: integer, minimum: 0, maximum: 780}
+        '400': {$ref: '#/components/responses/BadRequest'}
+  /reservations:
+    post:
+      operationId: createReservation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Booking'}
+            example: {room_id: maple, day: '2030-05-18', start_minute: 600, duration_minutes: 45}
+      responses:
+        '201':
+          description: Reservation created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Reservation'}
+          links:
+            read:
+              operationId: getReservation
+              parameters: {reservation_id: '$response.body#/id'}
+            update:
+              operationId: updateReservation
+              parameters: {reservation_id: '$response.body#/id'}
+            cancel:
+              operationId: cancelReservation
+              parameters: {reservation_id: '$response.body#/id'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /reservations/{reservation_id}:
+    parameters:
+      - name: reservation_id
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+    get:
+      operationId: getReservation
+      responses:
+        '200':
+          description: Current reservation
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Reservation'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      operationId: updateReservation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [duration_minutes]
+              properties:
+                duration_minutes: {$ref: '#/components/schemas/Duration'}
+            example: {duration_minutes: 30}
+      responses:
+        '200':
+          description: Updated reservation
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Reservation'}
+          links:
+            read:
+              operationId: getReservation
+              parameters: {reservation_id: '$response.body#/id'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+    delete:
+      operationId: cancelReservation
+      responses:
+        '204':
+          description: Reservation cancelled
+          links:
+            read:
+              operationId: getReservation
+              parameters: {reservation_id: '$request.path.reservation_id'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+components:
+  parameters:
+    Room:
+      name: room_id
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/RoomId'}
+    Day:
+      name: day
+      in: query
+      required: true
+      schema: {$ref: '#/components/schemas/Day'}
+  responses:
+    BadRequest:
+      description: Invalid booking or input
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    NotFound:
+      description: Reservation does not exist
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Conflict:
+      description: Reservation overlaps an existing reservation
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+  schemas:
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message: {type: string}
+    RoomId: {type: string, enum: [maple, willow]}
+    Day: {type: string, format: date, examples: ['2030-05-18']}
+    Duration: {type: integer, minimum: 15, maximum: 180}
+    Room:
+      type: object
+      additionalProperties: false
+      required: [id, name, capacity, equipment]
+      properties:
+        id: {$ref: '#/components/schemas/RoomId'}
+        name: {type: string}
+        capacity: {type: integer, minimum: 1}
+        equipment: {type: array, items: {type: string}}
+    Booking:
+      type: object
+      additionalProperties: false
+      required: [room_id, day, start_minute, duration_minutes]
+      properties:
+        room_id: {$ref: '#/components/schemas/RoomId'}
+        day: {$ref: '#/components/schemas/Day'}
+        start_minute: {type: integer, minimum: 480, maximum: 1260}
+        duration_minutes: {$ref: '#/components/schemas/Duration'}
+    Reservation:
+      type: object
+      additionalProperties: false
+      required: [id, room_id, day, start_minute, duration_minutes]
+      properties:
+        id: {type: integer, minimum: 1}
+        room_id: {$ref: '#/components/schemas/RoomId'}
+        day: {$ref: '#/components/schemas/Day'}
+        start_minute: {type: integer, minimum: 480, maximum: 1260}
+        duration_minutes: {$ref: '#/components/schemas/Duration'}

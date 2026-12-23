@@ -1,0 +1,38 @@
+seed = 1
+
+[target]
+allowed_methods = ["GET", "POST", "PATCH", "DELETE"]
+
+[selection]
+exclude = ["reset"]
+operation_ids = ["health"]
+
+[limits]
+max_requests_total = 48
+max_examples_per_op = 6
+max_run_seconds = 30
+request_timeout_s = 4
+rate_limit_rps = 200
+concurrency = 16
+max_stateful_steps = 8
+
+[checks]
+enabled = ["not_a_server_error", "status_code_conformance", "content_type_conformance", "response_schema_conformance", "response_headers_conformance", "negative_data_rejection", "positive_data_acceptance"]
+
+[strategies.examples]
+enabled = false
+
+[strategies.positive]
+enabled = false
+
+[strategies.negative]
+enabled = false
+
+[strategies.boundary]
+enabled = false
+
+[strategies.stateful]
+enabled = false
+
+[strategies.performance]
+enabled = true

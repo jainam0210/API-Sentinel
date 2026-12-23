@@ -1,0 +1,2735 @@
+{
+  "cases": [
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 3.501718999359582,
+      "id": "5104198020eb446b81ba5112978cc883",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": "0",
+          "price_cents": 0,
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 42,
+          "nodes": 4,
+          "string_length": 2
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "author": "0",
+          "id": 1001,
+          "price_cents": 0,
+          "tags": [],
+          "title": "0"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "62",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:02 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "1"
+        },
+        "size": 62,
+        "status": 201
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.8799680003430694,
+      "id": "bfbc00ef31a949eda21961cd12dfbb2a",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": "0",
+          "price_cents": 0,
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 42,
+          "nodes": 4,
+          "string_length": 2
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "author": "0",
+          "id": 1002,
+          "price_cents": 0,
+          "tags": [],
+          "title": "0"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "62",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:02 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "2"
+        },
+        "size": 62,
+        "status": 201
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "not_a_server_error",
+          "name": "not_a_server_error",
+          "result": "fail"
+        },
+        {
+          "message": "status_code_conformance",
+          "name": "status_code_conformance",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.6501049997023074,
+      "id": "71637cc72e29485bb007c9b873c246d7",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": ">ýp;'Øaÿ",
+          "description": null,
+          "price_cents": 99999.0,
+          "subtitle": "",
+          "tags": [
+            "2\u0018Ú",
+            "Ó±©񶇬\\",
+            "T硆°򃎺򌒷¤򠓱`k",
+            "Ë\bÚæÊÚl",
+            "CëCicÇ¦§\u0015)"
+          ],
+          "title": "󀚑#ÉðÉ񴰒"
+        },
+        "body_size": {
+          "json_bytes": 216,
+          "nodes": 12,
+          "string_length": 54
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Could not store empty subtitle"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "44",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:02 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "3",
+          "x-demo-defect": "BKS-14"
+        },
+        "size": 44,
+        "status": 500
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "not_a_server_error",
+          "name": "not_a_server_error",
+          "result": "fail"
+        },
+        {
+          "message": "status_code_conformance",
+          "name": "status_code_conformance",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.2302850002233754,
+      "id": "5756107eab21437b9c5284d145ccd94d",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": ">ýp;'Øaÿ",
+          "description": null,
+          "price_cents": 99999.0,
+          "subtitle": "",
+          "tags": [
+            "2\u0018Ú",
+            "Ó±©񶇬\\",
+            "T硆°򃎺򌒷¤򠓱`k",
+            "Ë\bÚæÊÚl",
+            "CëCicÇ¦§\u0015)"
+          ],
+          "title": "󀚑#ÉðÉ񴰒"
+        },
+        "body_size": {
+          "json_bytes": 216,
+          "nodes": 12,
+          "string_length": 54
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Could not store empty subtitle"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "44",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:02 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "4",
+          "x-demo-defect": "BKS-14"
+        },
+        "size": 44,
+        "status": 500
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "not_a_server_error",
+          "name": "not_a_server_error",
+          "result": "fail"
+        },
+        {
+          "message": "status_code_conformance",
+          "name": "status_code_conformance",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.5737860003355308,
+      "id": "fc40066a998442a9ab48532cbc3a38ab",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": ">ýp;'Øaÿ",
+          "description": null,
+          "price_cents": 99999.0,
+          "subtitle": "",
+          "tags": [
+            "2\u0018Ú",
+            "Ó±©񶇬\\",
+            "T硆°򃎺򌒷¤򠓱`k",
+            "Ë\bÚæÊÚl",
+            "CëCicÇ¦§\u0015)"
+          ],
+          "title": "󀚑#ÉðÉ񴰒"
+        },
+        "body_size": {
+          "json_bytes": 216,
+          "nodes": 12,
+          "string_length": 54
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Could not store empty subtitle"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "44",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:02 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "5",
+          "x-demo-defect": "BKS-14"
+        },
+        "size": 44,
+        "status": 500
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "not_a_server_error",
+          "name": "not_a_server_error",
+          "result": "fail"
+        },
+        {
+          "message": "status_code_conformance",
+          "name": "status_code_conformance",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.45791700015252,
+      "id": "159074ac398246a7ab2cf18df751797a",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": ">ýp;'Øaÿ",
+          "description": null,
+          "price_cents": 99999.0,
+          "subtitle": "",
+          "tags": [
+            "2\u0018Ú",
+            "Ó±©񶇬\\",
+            "T硆°򃎺򌒷¤򠓱`k",
+            "Ë\bÚæÊÚl",
+            "CëCicÇ¦§\u0015)"
+          ],
+          "title": "󀚑#ÉðÉ񴰒"
+        },
+        "body_size": {
+          "json_bytes": 216,
+          "nodes": 12,
+          "string_length": 54
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Could not store empty subtitle"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "44",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:02 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "6",
+          "x-demo-defect": "BKS-14"
+        },
+        "size": 44,
+        "status": 500
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "not_a_server_error",
+          "name": "not_a_server_error",
+          "result": "fail"
+        },
+        {
+          "message": "status_code_conformance",
+          "name": "status_code_conformance",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.4653409998572897,
+      "id": "892cadadd4f7484e9fb2a468b42cb7f6",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": ">ýp;'Øaÿ",
+          "description": null,
+          "price_cents": 99999,
+          "subtitle": "",
+          "tags": [
+            "2\u0018Ú",
+            "Ó±©񶇬\\",
+            "T硆°򃎺򌒷¤򠓱`k",
+            "Ë\bÚæÊÚl",
+            "CëCicÇ¦§\u0015)"
+          ],
+          "title": "󀚑#ÉðÉ񴰒"
+        },
+        "body_size": {
+          "json_bytes": 214,
+          "nodes": 12,
+          "string_length": 54
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Could not store empty subtitle"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "44",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:02 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "7",
+          "x-demo-defect": "BKS-14"
+        },
+        "size": 44,
+        "status": 500
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "not_a_server_error",
+          "name": "not_a_server_error",
+          "result": "fail"
+        },
+        {
+          "message": "status_code_conformance",
+          "name": "status_code_conformance",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.5011370005595381,
+      "id": "bc26c9308e154aac81155b9514ea59da",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": ">ýp;'Øaÿ",
+          "description": "",
+          "price_cents": 99999,
+          "subtitle": "",
+          "tags": [],
+          "title": "󀚑#ÉðÉ񴰒"
+        },
+        "body_size": {
+          "json_bytes": 113,
+          "nodes": 7,
+          "string_length": 15
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Could not store empty subtitle"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "44",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:02 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "8",
+          "x-demo-defect": "BKS-14"
+        },
+        "size": 44,
+        "status": 500
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "not_a_server_error",
+          "name": "not_a_server_error",
+          "result": "fail"
+        },
+        {
+          "message": "status_code_conformance",
+          "name": "status_code_conformance",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.4992090000305325,
+      "id": "13ebac97476842a9aeb77b30effe1245",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": ">ýp;'Øaÿ",
+          "description": "",
+          "price_cents": 99999,
+          "subtitle": "",
+          "tags": [],
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 99,
+          "nodes": 7,
+          "string_length": 10
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Could not store empty subtitle"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "44",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:02 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "9",
+          "x-demo-defect": "BKS-14"
+        },
+        "size": 44,
+        "status": 500
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "not_a_server_error",
+          "name": "not_a_server_error",
+          "result": "fail"
+        },
+        {
+          "message": "status_code_conformance",
+          "name": "status_code_conformance",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.4612799996029935,
+      "id": "bf524dc5b0dd4962a4a02c8056504303",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": "0",
+          "description": "",
+          "price_cents": 99999,
+          "subtitle": "",
+          "tags": [],
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 87,
+          "nodes": 7,
+          "string_length": 2
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Could not store empty subtitle"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "44",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:02 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "10",
+          "x-demo-defect": "BKS-14"
+        },
+        "size": 44,
+        "status": 500
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "not_a_server_error",
+          "name": "not_a_server_error",
+          "result": "fail"
+        },
+        {
+          "message": "status_code_conformance",
+          "name": "status_code_conformance",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.7488590001448756,
+      "id": "a16a97cc13cf4e668ed233a909d63d10",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": "0",
+          "description": "",
+          "price_cents": 99999,
+          "subtitle": "",
+          "tags": [],
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 87,
+          "nodes": 7,
+          "string_length": 2
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Could not store empty subtitle"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "44",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:02 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "11",
+          "x-demo-defect": "BKS-14"
+        },
+        "size": 44,
+        "status": 500
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "not_a_server_error",
+          "name": "not_a_server_error",
+          "result": "fail"
+        },
+        {
+          "message": "status_code_conformance",
+          "name": "status_code_conformance",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.9547350002540043,
+      "id": "f73184b38d3b491eb66f7d1d3d141996",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": "0",
+          "description": "",
+          "price_cents": 0,
+          "subtitle": "",
+          "tags": [],
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 83,
+          "nodes": 7,
+          "string_length": 2
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Could not store empty subtitle"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "44",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:02 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "12",
+          "x-demo-defect": "BKS-14"
+        },
+        "size": 44,
+        "status": 500
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "not_a_server_error",
+          "name": "not_a_server_error",
+          "result": "fail"
+        },
+        {
+          "message": "status_code_conformance",
+          "name": "status_code_conformance",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.0608200002243393,
+      "id": "19bcc475f4ef478c9d19c38a3154cd3a",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": "0",
+          "description": "0",
+          "price_cents": 0,
+          "subtitle": "",
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 74,
+          "nodes": 6,
+          "string_length": 3
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Could not store empty subtitle"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "44",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:02 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "13",
+          "x-demo-defect": "BKS-14"
+        },
+        "size": 44,
+        "status": 500
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.0708089996333,
+      "id": "4ee2ebbbd628420db9870b293cb92646",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": "0",
+          "description": "0",
+          "price_cents": 0,
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 60,
+          "nodes": 5,
+          "string_length": 3
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "author": "0",
+          "description": "0",
+          "id": 1003,
+          "price_cents": 0,
+          "tags": [],
+          "title": "0"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "80",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:02 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "14"
+        },
+        "size": 80,
+        "status": 201
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.8675179999263491,
+      "id": "cfcab2cf090d47bd94c6227f24f4b50b",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": "0",
+          "description": "",
+          "price_cents": 0,
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 59,
+          "nodes": 5,
+          "string_length": 2
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "author": "0",
+          "description": "",
+          "id": 1004,
+          "price_cents": 0,
+          "tags": [],
+          "title": "0"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "79",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:02 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "15"
+        },
+        "size": 79,
+        "status": 201
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.6077890004453366,
+      "id": "01144d05c7524c68b9c6b1decd3d0a5d",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": "0",
+          "price_cents": 0,
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 42,
+          "nodes": 4,
+          "string_length": 2
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "author": "0",
+          "id": 1005,
+          "price_cents": 0,
+          "tags": [],
+          "title": "0"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "62",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:02 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "16"
+        },
+        "size": 62,
+        "status": 201
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "not_a_server_error",
+          "name": "not_a_server_error",
+          "result": "fail"
+        },
+        {
+          "message": "status_code_conformance",
+          "name": "status_code_conformance",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.1385449999797856,
+      "id": "21dc5384c4f44a108c98d8c4690ebd34",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": "0",
+          "description": "0",
+          "price_cents": 0,
+          "subtitle": "",
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 74,
+          "nodes": 6,
+          "string_length": 3
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Could not store empty subtitle"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "44",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:02 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "17",
+          "x-demo-defect": "BKS-14"
+        },
+        "size": 44,
+        "status": 500
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "not_a_server_error",
+          "name": "not_a_server_error",
+          "result": "fail"
+        },
+        {
+          "message": "status_code_conformance",
+          "name": "status_code_conformance",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.518825000151992,
+      "id": "056b91d58a5d4bb18de3e30d15d8b647",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": "0",
+          "description": "",
+          "price_cents": 0,
+          "subtitle": "",
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 73,
+          "nodes": 6,
+          "string_length": 2
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Could not store empty subtitle"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "44",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:02 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "18",
+          "x-demo-defect": "BKS-14"
+        },
+        "size": 44,
+        "status": 500
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.630046000376751,
+      "id": "c8aea43e744a41cda6e4871a02aadc7b",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": "0",
+          "description": "0",
+          "price_cents": 0,
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 60,
+          "nodes": 5,
+          "string_length": 3
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "author": "0",
+          "description": "0",
+          "id": 1006,
+          "price_cents": 0,
+          "tags": [],
+          "title": "0"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "80",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:02 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "19"
+        },
+        "size": 80,
+        "status": 201
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.0510080003077746,
+      "id": "b245195e3961461abe24302716c204ae",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": "0",
+          "description": "",
+          "price_cents": 0,
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 59,
+          "nodes": 5,
+          "string_length": 2
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "author": "0",
+          "description": "",
+          "id": 1007,
+          "price_cents": 0,
+          "tags": [],
+          "title": "0"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "79",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:02 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "20"
+        },
+        "size": 79,
+        "status": 201
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.975008999783313,
+      "id": "0177a36617d249b7a8289132504370d8",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": "0",
+          "price_cents": 0,
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 42,
+          "nodes": 4,
+          "string_length": 2
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "author": "0",
+          "id": 1008,
+          "price_cents": 0,
+          "tags": [],
+          "title": "0"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "62",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:03 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "21"
+        },
+        "size": 62,
+        "status": 201
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.3862550006015226,
+      "id": "e44a0cadbe224584a13c0d6ca243a65b",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": "0",
+          "description": "",
+          "price_cents": 0,
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 59,
+          "nodes": 5,
+          "string_length": 2
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "author": "0",
+          "description": "",
+          "id": 1009,
+          "price_cents": 0,
+          "tags": [],
+          "title": "0"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "79",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:03 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "22"
+        },
+        "size": 79,
+        "status": 201
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "not_a_server_error",
+          "name": "not_a_server_error",
+          "result": "fail"
+        },
+        {
+          "message": "status_code_conformance",
+          "name": "status_code_conformance",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.0560969996950007,
+      "id": "b025c27b58ea47c583e055457402aaaf",
+      "kind": "positive",
+      "operation_id": "createBook",
+      "phase": "positive",
+      "request": {
+        "body": {
+          "author": "0",
+          "description": "",
+          "price_cents": 0,
+          "subtitle": "",
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 73,
+          "nodes": 6,
+          "string_length": 2
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Could not store empty subtitle"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "44",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:03 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "23",
+          "x-demo-defect": "BKS-14"
+        },
+        "size": 44,
+        "status": 500
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "not_a_server_error",
+          "name": "not_a_server_error",
+          "result": "fail"
+        },
+        {
+          "message": "status_code_conformance",
+          "name": "status_code_conformance",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.938178000273183,
+      "id": "a4b13605354a4985a7e2f33edcecea59",
+      "kind": "replay",
+      "operation_id": "createBook",
+      "phase": "replay",
+      "request": {
+        "body": {
+          "author": "0",
+          "description": "",
+          "price_cents": 0,
+          "subtitle": "",
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 73,
+          "nodes": 6,
+          "string_length": 2
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Could not store empty subtitle"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "44",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:03 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "24",
+          "x-demo-defect": "BKS-14"
+        },
+        "size": 44,
+        "status": 500
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "not_a_server_error",
+          "name": "not_a_server_error",
+          "result": "fail"
+        },
+        {
+          "message": "status_code_conformance",
+          "name": "status_code_conformance",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.895608000268112,
+      "id": "7409c01d3a3749bf8090506328fc953a",
+      "kind": "replay",
+      "operation_id": "createBook",
+      "phase": "replay",
+      "request": {
+        "body": {
+          "author": "0",
+          "description": "",
+          "price_cents": 0,
+          "subtitle": "",
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 73,
+          "nodes": 6,
+          "string_length": 2
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Could not store empty subtitle"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "44",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:03 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "25",
+          "x-demo-defect": "BKS-14"
+        },
+        "size": 44,
+        "status": 500
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "not_a_server_error",
+          "name": "not_a_server_error",
+          "result": "fail"
+        },
+        {
+          "message": "status_code_conformance",
+          "name": "status_code_conformance",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.9029139994017896,
+      "id": "7eb8720c248342ad97f7e3f7f6afd900",
+      "kind": "replay",
+      "operation_id": "createBook",
+      "phase": "replay",
+      "request": {
+        "body": {
+          "author": "0",
+          "description": "",
+          "price_cents": 0,
+          "subtitle": "",
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 73,
+          "nodes": 6,
+          "string_length": 2
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "message": "Could not store empty subtitle"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "44",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:03 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "26",
+          "x-demo-defect": "BKS-14"
+        },
+        "size": 44,
+        "status": 500
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "negative_data_rejection",
+          "name": "negative_data_rejection",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "skip"
+        }
+      ],
+      "elapsed_ms": 2.6653770000848453,
+      "id": "b7cebae75e054bb0831f2894c1088460",
+      "kind": "negative",
+      "operation_id": "createBook",
+      "phase": "negative",
+      "request": {
+        "body": {
+          "author": "0",
+          "price_cents": 0,
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 42,
+          "nodes": 4,
+          "string_length": 2
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "author": "0",
+          "id": 1010,
+          "price_cents": 0,
+          "tags": [],
+          "title": "0"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "62",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:03 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "27"
+        },
+        "size": 62,
+        "status": 201
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "negative_data_rejection",
+          "name": "negative_data_rejection",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "skip"
+        }
+      ],
+      "elapsed_ms": 2.6203070001429296,
+      "id": "c52eeaaa73eb4d94a4877e2dbb1195a6",
+      "kind": "negative",
+      "operation_id": "createBook",
+      "phase": "negative",
+      "request": {
+        "body": {
+          "author": "0",
+          "price_cents": 0,
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 42,
+          "nodes": 4,
+          "string_length": 2
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "author": "0",
+          "id": 1011,
+          "price_cents": 0,
+          "tags": [],
+          "title": "0"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "62",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:03 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "28"
+        },
+        "size": 62,
+        "status": 201
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "negative_data_rejection",
+          "name": "negative_data_rejection",
+          "result": "fail"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "skip"
+        }
+      ],
+      "elapsed_ms": 2.4616919999971287,
+      "id": "fc48884b8a6b4d3389eb2e556de64bf5",
+      "kind": "negative",
+      "operation_id": "createBook",
+      "phase": "negative",
+      "request": {
+        "body": {
+          "author": "0",
+          "price_cents": 0,
+          "title": "0"
+        },
+        "body_size": {
+          "json_bytes": 42,
+          "nodes": 4,
+          "string_length": 2
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "Content-Type": "application/json",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "POST",
+        "path": {},
+        "path_template": "/books",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "author": "0",
+          "id": 1012,
+          "price_cents": 0,
+          "tags": [],
+          "title": "0"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "62",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:03 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "29"
+        },
+        "size": 62,
+        "status": 201
+      },
+      "run_id": "2ea708b4fe2743a0872aebc7420fde8b",
+      "sequence_id": null,
+      "step_index": null
+    }
+  ],
+  "run_id": "2ea708b4fe2743a0872aebc7420fde8b"
+}

@@ -1,0 +1,367 @@
+{
+  "coverage": {
+    "documented_status_hits": 4,
+    "documented_status_total": 33,
+    "label": "API specification coverage — not source code coverage",
+    "operations": [
+      {
+        "documented_status_hits": 1,
+        "documented_status_total": 1,
+        "documented_statuses": [
+          "200"
+        ],
+        "documented_statuses_observed": 1,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [
+          200
+        ],
+        "operation_id": "health",
+        "parameters_exercised": [
+          "query.sample"
+        ],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 0,
+        "documented_status_total": 2,
+        "documented_statuses": [
+          "204",
+          "401"
+        ],
+        "documented_statuses_observed": 0,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [],
+        "operation_id": "reset",
+        "parameters_exercised": [],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 1,
+        "documented_status_total": 3,
+        "documented_statuses": [
+          "200",
+          "400",
+          "401"
+        ],
+        "documented_statuses_observed": 1,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [
+          200
+        ],
+        "operation_id": "listBooks",
+        "parameters_exercised": [
+          "query.limit"
+        ],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 0,
+        "documented_status_total": 3,
+        "documented_statuses": [
+          "201",
+          "400",
+          "401"
+        ],
+        "documented_statuses_observed": 0,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [],
+        "operation_id": "createBook",
+        "parameters_exercised": [],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 1,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "200",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 1,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [
+          200
+        ],
+        "operation_id": "getBook",
+        "parameters_exercised": [
+          "path.book_id"
+        ],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 0,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "200",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 0,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [],
+        "operation_id": "updateBook",
+        "parameters_exercised": [],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 0,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "204",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 0,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [],
+        "operation_id": "deleteBook",
+        "parameters_exercised": [],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 1,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "200",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 1,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [
+          200
+        ],
+        "operation_id": "getUser",
+        "parameters_exercised": [
+          "path.user_id"
+        ],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 0,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "201",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 0,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [],
+        "operation_id": "createOrder",
+        "parameters_exercised": [],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 0,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "200",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 0,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [],
+        "operation_id": "getOrder",
+        "parameters_exercised": [],
+        "positive": 0
+      }
+    ],
+    "operations_tested": 4,
+    "operations_total": 10,
+    "run_id": "868ae5c1b2794c0a9f9dcbeefbbcb288"
+  },
+  "failures": [],
+  "groups": [],
+  "limitations": [],
+  "performance": {
+    "operations": [
+      {
+        "error_rate": 0.0,
+        "max_ms": 2.5070309993679984,
+        "mean_ms": 2.5070309993679984,
+        "median_ms": 2.5070309993679984,
+        "min_ms": 2.5070309993679984,
+        "n": 1,
+        "operation_id": "getBook",
+        "p95_ms": 2.5070309993679984,
+        "p99_ms": null,
+        "requests_per_second": 0.25930751926979,
+        "timeout_rate": 0.0
+      },
+      {
+        "error_rate": 0.0,
+        "max_ms": 2.462388000822102,
+        "mean_ms": 2.462388000822102,
+        "median_ms": 2.462388000822102,
+        "min_ms": 2.462388000822102,
+        "n": 1,
+        "operation_id": "getUser",
+        "p95_ms": 2.462388000822102,
+        "p99_ms": null,
+        "requests_per_second": 0.25930751926979,
+        "timeout_rate": 0.0
+      },
+      {
+        "error_rate": 0.0,
+        "max_ms": 82.87201300026936,
+        "mean_ms": 77.7626653999808,
+        "median_ms": 77.49943499948131,
+        "min_ms": 76.96308400045382,
+        "n": 45,
+        "operation_id": "health",
+        "p95_ms": 78.74373539962107,
+        "p99_ms": null,
+        "requests_per_second": 11.66883836714055,
+        "timeout_rate": 0.0
+      },
+      {
+        "error_rate": 0.0,
+        "max_ms": 3.933182999389828,
+        "mean_ms": 3.933182999389828,
+        "median_ms": 3.933182999389828,
+        "min_ms": 3.933182999389828,
+        "n": 1,
+        "operation_id": "listBooks",
+        "p95_ms": 3.933182999389828,
+        "p99_ms": null,
+        "requests_per_second": 0.25930751926979,
+        "timeout_rate": 0.0
+      }
+    ],
+    "run_id": "868ae5c1b2794c0a9f9dcbeefbbcb288"
+  },
+  "run": {
+    "cases": 48,
+    "config": {
+      "allow_unsafe_production": false,
+      "auth": {
+        "kind": "headers",
+        "location": null,
+        "name": null,
+        "scopes": [],
+        "token_url": null,
+        "values": {
+          "Authorization": "env:BENCH_DEMO_AUTHORIZATION",
+          "X-API-Key": "env:BENCH_DEMO_KEY"
+        }
+      },
+      "checks": {
+        "enabled": [
+          "not_a_server_error",
+          "status_code_conformance",
+          "content_type_conformance",
+          "response_schema_conformance",
+          "response_headers_conformance",
+          "negative_data_rejection",
+          "positive_data_acceptance"
+        ],
+        "ignore_volatile": [],
+        "invariants": []
+      },
+      "engine_versions": {
+        "api-sentinel": "0.1.0",
+        "hypothesis": "6.177.1",
+        "openapi-spec-validator": "0.9.0",
+        "schemathesis": "4.36.3"
+      },
+      "limits": {
+        "concurrency": 1,
+        "max_examples_per_op": 45,
+        "max_request_bytes": 1048576,
+        "max_requests_total": 48,
+        "max_response_bytes": 1048576,
+        "max_run_seconds": 30,
+        "max_stateful_steps": 8,
+        "rate_limit_rps": 100.0,
+        "request_timeout_s": 4.0
+      },
+      "project_id": "cli",
+      "seed": 1,
+      "selection": {
+        "exclude": [
+          "reset"
+        ],
+        "methods": [],
+        "operation_ids": [
+          "health",
+          "listBooks",
+          "getBook",
+          "getUser"
+        ],
+        "path_glob": "*",
+        "tags": []
+      },
+      "spec_version_id": "local",
+      "strategies": {
+        "boundary": {
+          "enabled": false,
+          "options": {}
+        },
+        "examples": {
+          "enabled": false,
+          "options": {}
+        },
+        "negative": {
+          "enabled": false,
+          "options": {}
+        },
+        "performance": {
+          "enabled": false,
+          "options": {}
+        },
+        "positive": {
+          "enabled": false,
+          "options": {}
+        },
+        "stateful": {
+          "enabled": false,
+          "options": {}
+        }
+      },
+      "target": {
+        "allow_private_network": false,
+        "allowed_methods": [
+          "GET",
+          "POST",
+          "PATCH",
+          "DELETE"
+        ],
+        "authorized_at": "2026-12-23T06:43:22.083824Z",
+        "authorized_by": "jainam-modi",
+        "base_url": "http://127.0.0.1:35419/",
+        "env_kind": "local",
+        "extra_allowed_hosts": [],
+        "name": "127.0.0.1"
+      }
+    },
+    "environment": {
+      "os": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43",
+      "python": "3.12.11"
+    },
+    "failures": 0,
+    "finished_at": "2026-12-23T06:43:26.029693Z",
+    "id": "868ae5c1b2794c0a9f9dcbeefbbcb288",
+    "spec_sha256": "2dad32bf62f327cf330804c40750f5d484b7171b46252d1709d1b3ec2e606bc8",
+    "started_at": "2026-12-23T06:43:22.173268Z",
+    "status": "completed",
+    "unique_groups": 0
+  }
+}

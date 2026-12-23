@@ -1,0 +1,473 @@
+{
+  "coverage": {
+    "documented_status_hits": 3,
+    "documented_status_total": 33,
+    "label": "API specification coverage — not source code coverage",
+    "operations": [
+      {
+        "documented_status_hits": 1,
+        "documented_status_total": 1,
+        "documented_statuses": [
+          "200"
+        ],
+        "documented_statuses_observed": 1,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [
+          200
+        ],
+        "operation_id": "health",
+        "parameters_exercised": [
+          "query.sample"
+        ],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 0,
+        "documented_status_total": 2,
+        "documented_statuses": [
+          "204",
+          "401"
+        ],
+        "documented_statuses_observed": 0,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [],
+        "operation_id": "reset",
+        "parameters_exercised": [],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 0,
+        "documented_status_total": 3,
+        "documented_statuses": [
+          "200",
+          "400",
+          "401"
+        ],
+        "documented_statuses_observed": 0,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [
+          500
+        ],
+        "operation_id": "listBooks",
+        "parameters_exercised": [
+          "query.limit"
+        ],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 0,
+        "documented_status_total": 3,
+        "documented_statuses": [
+          "201",
+          "400",
+          "401"
+        ],
+        "documented_statuses_observed": 0,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [],
+        "operation_id": "createBook",
+        "parameters_exercised": [],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 1,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "200",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 1,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [
+          200
+        ],
+        "operation_id": "getBook",
+        "parameters_exercised": [
+          "path.book_id"
+        ],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 0,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "200",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 0,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [],
+        "operation_id": "updateBook",
+        "parameters_exercised": [],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 0,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "204",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 0,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [],
+        "operation_id": "deleteBook",
+        "parameters_exercised": [],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 1,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "200",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 1,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [
+          200
+        ],
+        "operation_id": "getUser",
+        "parameters_exercised": [
+          "path.user_id"
+        ],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 0,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "201",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 0,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [],
+        "operation_id": "createOrder",
+        "parameters_exercised": [],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 0,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "200",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 0,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [],
+        "operation_id": "getOrder",
+        "parameters_exercised": [],
+        "positive": 0
+      }
+    ],
+    "operations_tested": 4,
+    "operations_total": 10,
+    "run_id": "b41533ed88884d9782812a362173c477"
+  },
+  "failures": [
+    {
+      "category": "unexpected_server_error",
+      "check_name": "not_a_server_error",
+      "classification": "potential_implementation_defect",
+      "explanation": "The server returned a 5xx response to input of unverified validity.",
+      "fingerprint": "57532c209945f00505a27bcba7ef364227e42f21",
+      "group_id": "cli:57532c209945f00505a27bcba7ef364227e42f21",
+      "id": "818c49bd206b4d1b8c2cf6881395ac95",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "listBooks",
+      "original_case_id": "3c87830a331041dc9180ef6f1ca0e6dc",
+      "reproducibility": "not_reproduced",
+      "run_id": "b41533ed88884d9782812a362173c477",
+      "seed": 1
+    },
+    {
+      "category": "undocumented_status",
+      "check_name": "status_code_conformance",
+      "classification": "spec_ambiguity",
+      "explanation": "The specification documents no responses in this status class.",
+      "fingerprint": "35de5f74806a671335b0fafe1f5c1d5669ed0a96",
+      "group_id": "cli:35de5f74806a671335b0fafe1f5c1d5669ed0a96",
+      "id": "604402b0d1fa4831aba587a149292c8e",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "listBooks",
+      "original_case_id": "3c87830a331041dc9180ef6f1ca0e6dc",
+      "reproducibility": "not_reproduced",
+      "run_id": "b41533ed88884d9782812a362173c477",
+      "seed": 1
+    },
+    {
+      "category": "response_schema_violation",
+      "check_name": "response_schema_conformance",
+      "classification": "confirmed_contract_violation",
+      "explanation": "The response violates the documented schema. The implementation or the spec may be wrong.",
+      "fingerprint": "e27e8463c7807abf77151f11b6a24ef0dd2392b3",
+      "group_id": "cli:e27e8463c7807abf77151f11b6a24ef0dd2392b3",
+      "id": "46cb6493bb144573b8dda3ae54b64ecd",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "getBook",
+      "original_case_id": "5b1d42ec5e2d4096a70389c706a2d304",
+      "reproducibility": "not_reproduced",
+      "run_id": "b41533ed88884d9782812a362173c477",
+      "seed": 1
+    },
+    {
+      "category": "response_schema_violation",
+      "check_name": "response_schema_conformance",
+      "classification": "confirmed_contract_violation",
+      "explanation": "The response violates the documented schema. The implementation or the spec may be wrong.",
+      "fingerprint": "ebbfae874043b470991cd7e81b45dbaaa772dd5f",
+      "group_id": "cli:ebbfae874043b470991cd7e81b45dbaaa772dd5f",
+      "id": "b4faff099115423780eeb318a2394562",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "getUser",
+      "original_case_id": "fa756c44bdaa4c77addb118e5c6974f5",
+      "reproducibility": "not_reproduced",
+      "run_id": "b41533ed88884d9782812a362173c477",
+      "seed": 1
+    }
+  ],
+  "groups": [
+    {
+      "fingerprint": "57532c209945f00505a27bcba7ef364227e42f21",
+      "first_seen_run": "b41533ed88884d9782812a362173c477",
+      "id": "cli:57532c209945f00505a27bcba7ef364227e42f21",
+      "last_seen_run": "b41533ed88884d9782812a362173c477",
+      "occurrences": 1,
+      "project_id": "cli",
+      "representative_failure_id": "818c49bd206b4d1b8c2cf6881395ac95",
+      "status": "open"
+    },
+    {
+      "fingerprint": "35de5f74806a671335b0fafe1f5c1d5669ed0a96",
+      "first_seen_run": "b41533ed88884d9782812a362173c477",
+      "id": "cli:35de5f74806a671335b0fafe1f5c1d5669ed0a96",
+      "last_seen_run": "b41533ed88884d9782812a362173c477",
+      "occurrences": 1,
+      "project_id": "cli",
+      "representative_failure_id": "604402b0d1fa4831aba587a149292c8e",
+      "status": "open"
+    },
+    {
+      "fingerprint": "e27e8463c7807abf77151f11b6a24ef0dd2392b3",
+      "first_seen_run": "b41533ed88884d9782812a362173c477",
+      "id": "cli:e27e8463c7807abf77151f11b6a24ef0dd2392b3",
+      "last_seen_run": "b41533ed88884d9782812a362173c477",
+      "occurrences": 1,
+      "project_id": "cli",
+      "representative_failure_id": "46cb6493bb144573b8dda3ae54b64ecd",
+      "status": "open"
+    },
+    {
+      "fingerprint": "ebbfae874043b470991cd7e81b45dbaaa772dd5f",
+      "first_seen_run": "b41533ed88884d9782812a362173c477",
+      "id": "cli:ebbfae874043b470991cd7e81b45dbaaa772dd5f",
+      "last_seen_run": "b41533ed88884d9782812a362173c477",
+      "occurrences": 1,
+      "project_id": "cli",
+      "representative_failure_id": "b4faff099115423780eeb318a2394562",
+      "status": "open"
+    }
+  ],
+  "limitations": [],
+  "performance": {
+    "operations": [
+      {
+        "error_rate": 1.0,
+        "max_ms": 3.1421170001522114,
+        "mean_ms": 3.1421170001522114,
+        "median_ms": 3.1421170001522114,
+        "min_ms": 3.1421170001522114,
+        "n": 1,
+        "operation_id": "getBook",
+        "p95_ms": 3.1421170001522114,
+        "p99_ms": null,
+        "requests_per_second": 1.3534730117481457,
+        "timeout_rate": 0.0
+      },
+      {
+        "error_rate": 1.0,
+        "max_ms": 2.544897999996465,
+        "mean_ms": 2.544897999996465,
+        "median_ms": 2.544897999996465,
+        "min_ms": 2.544897999996465,
+        "n": 1,
+        "operation_id": "getUser",
+        "p95_ms": 2.544897999996465,
+        "p99_ms": null,
+        "requests_per_second": 1.3534730117481457,
+        "timeout_rate": 0.0
+      },
+      {
+        "error_rate": 0.0,
+        "max_ms": 1.8240280001009523,
+        "mean_ms": 1.2248990222259535,
+        "median_ms": 1.2153679999755695,
+        "min_ms": 0.6572349998350546,
+        "n": 45,
+        "operation_id": "health",
+        "p95_ms": 1.7753863999587336,
+        "p99_ms": null,
+        "requests_per_second": 60.90628552866655,
+        "timeout_rate": 0.0
+      },
+      {
+        "error_rate": 1.0,
+        "max_ms": 4.00442899990594,
+        "mean_ms": 4.00442899990594,
+        "median_ms": 4.00442899990594,
+        "min_ms": 4.00442899990594,
+        "n": 1,
+        "operation_id": "listBooks",
+        "p95_ms": 4.00442899990594,
+        "p99_ms": null,
+        "requests_per_second": 1.3534730117481457,
+        "timeout_rate": 0.0
+      }
+    ],
+    "run_id": "b41533ed88884d9782812a362173c477"
+  },
+  "run": {
+    "cases": 48,
+    "config": {
+      "allow_unsafe_production": false,
+      "auth": {
+        "kind": "headers",
+        "location": null,
+        "name": null,
+        "scopes": [],
+        "token_url": null,
+        "values": {
+          "Authorization": "env:BENCH_DEMO_AUTHORIZATION",
+          "X-API-Key": "env:BENCH_DEMO_KEY"
+        }
+      },
+      "checks": {
+        "enabled": [
+          "not_a_server_error",
+          "status_code_conformance",
+          "content_type_conformance",
+          "response_schema_conformance",
+          "response_headers_conformance",
+          "negative_data_rejection",
+          "positive_data_acceptance"
+        ],
+        "ignore_volatile": [],
+        "invariants": []
+      },
+      "engine_versions": {
+        "api-sentinel": "0.1.0",
+        "hypothesis": "6.177.1",
+        "openapi-spec-validator": "0.9.0",
+        "schemathesis": "4.36.3"
+      },
+      "limits": {
+        "concurrency": 1,
+        "max_examples_per_op": 45,
+        "max_request_bytes": 1048576,
+        "max_requests_total": 48,
+        "max_response_bytes": 1048576,
+        "max_run_seconds": 30,
+        "max_stateful_steps": 8,
+        "rate_limit_rps": 100.0,
+        "request_timeout_s": 4.0
+      },
+      "project_id": "cli",
+      "seed": 1,
+      "selection": {
+        "exclude": [
+          "reset"
+        ],
+        "methods": [],
+        "operation_ids": [
+          "health",
+          "listBooks",
+          "getBook",
+          "getUser"
+        ],
+        "path_glob": "*",
+        "tags": []
+      },
+      "spec_version_id": "local",
+      "strategies": {
+        "boundary": {
+          "enabled": false,
+          "options": {}
+        },
+        "examples": {
+          "enabled": false,
+          "options": {}
+        },
+        "negative": {
+          "enabled": false,
+          "options": {}
+        },
+        "performance": {
+          "enabled": false,
+          "options": {}
+        },
+        "positive": {
+          "enabled": false,
+          "options": {}
+        },
+        "stateful": {
+          "enabled": false,
+          "options": {}
+        }
+      },
+      "target": {
+        "allow_private_network": false,
+        "allowed_methods": [
+          "GET",
+          "POST",
+          "PATCH",
+          "DELETE"
+        ],
+        "authorized_at": "2026-12-23T05:59:32.598764Z",
+        "authorized_by": "jainam-modi",
+        "base_url": "http://127.0.0.1:45985/",
+        "env_kind": "local",
+        "extra_allowed_hosts": [],
+        "name": "127.0.0.1"
+      }
+    },
+    "environment": {
+      "os": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43",
+      "python": "3.12.11"
+    },
+    "failures": 4,
+    "finished_at": "2026-12-23T05:59:33.398284Z",
+    "id": "b41533ed88884d9782812a362173c477",
+    "spec_sha256": "2dad32bf62f327cf330804c40750f5d484b7171b46252d1709d1b3ec2e606bc8",
+    "started_at": "2026-12-23T05:59:32.659444Z",
+    "status": "completed",
+    "unique_groups": 4
+  }
+}

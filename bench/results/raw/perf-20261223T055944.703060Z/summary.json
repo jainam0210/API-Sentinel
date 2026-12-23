@@ -1,0 +1,248 @@
+{
+  "dataset": "dev",
+  "results": [
+    {
+      "approach": "engine_vs_raw_httpx_c1",
+      "dataset": "dev",
+      "metrics": {
+        "engine_seconds": {
+          "mean": 0.508729,
+          "n": 1,
+          "std": 0.0
+        },
+        "orchestration_and_pacing_difference_seconds": {
+          "mean": 0.36119483699995425,
+          "n": 1,
+          "std": 0.0
+        },
+        "raw_httpx_requests_per_second": {
+          "mean": 325.34837371860186,
+          "n": 1,
+          "std": 0.0
+        },
+        "raw_httpx_seconds": {
+          "mean": 0.14753416300004574,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests": {
+          "mean": 48,
+          "n": 1,
+          "std": 0.0
+        }
+      },
+      "trials": 1
+    },
+    {
+      "approach": "perf_c1",
+      "dataset": "dev",
+      "metrics": {
+        "cli_peak_rss_bytes": {
+          "mean": 126754816,
+          "n": 1,
+          "std": 0.0
+        },
+        "cli_wall_seconds": {
+          "mean": 1.9616262689999076,
+          "n": 1,
+          "std": 0.0
+        },
+        "engine_seconds": {
+          "mean": 0.508729,
+          "n": 1,
+          "std": 0.0
+        },
+        "health_error_rate": {
+          "mean": 0.0,
+          "n": 1,
+          "std": 0.0
+        },
+        "health_p95_ms": {
+          "mean": 1.550975200018456,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests": {
+          "mean": 48,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_per_second": {
+          "mean": 94.35278900947263,
+          "n": 1,
+          "std": 0.0
+        },
+        "sample_count": {
+          "mean": 48,
+          "n": 1,
+          "std": 0.0
+        }
+      },
+      "trials": 1
+    },
+    {
+      "approach": "perf_c16",
+      "dataset": "dev",
+      "metrics": {
+        "cli_peak_rss_bytes": {
+          "mean": 127102976,
+          "n": 1,
+          "std": 0.0
+        },
+        "cli_wall_seconds": {
+          "mean": 1.8453253709999444,
+          "n": 1,
+          "std": 0.0
+        },
+        "engine_seconds": {
+          "mean": 0.515299,
+          "n": 1,
+          "std": 0.0
+        },
+        "health_error_rate": {
+          "mean": 0.0,
+          "n": 1,
+          "std": 0.0
+        },
+        "health_p95_ms": {
+          "mean": 3.672030750021803,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests": {
+          "mean": 48,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_per_second": {
+          "mean": 93.14980234776316,
+          "n": 1,
+          "std": 0.0
+        },
+        "sample_count": {
+          "mean": 48,
+          "n": 1,
+          "std": 0.0
+        }
+      },
+      "trials": 1
+    },
+    {
+      "approach": "perf_c4",
+      "dataset": "dev",
+      "metrics": {
+        "cli_peak_rss_bytes": {
+          "mean": 126717952,
+          "n": 1,
+          "std": 0.0
+        },
+        "cli_wall_seconds": {
+          "mean": 1.7034903310000118,
+          "n": 1,
+          "std": 0.0
+        },
+        "engine_seconds": {
+          "mean": 0.401277,
+          "n": 1,
+          "std": 0.0
+        },
+        "health_error_rate": {
+          "mean": 0.0,
+          "n": 1,
+          "std": 0.0
+        },
+        "health_p95_ms": {
+          "mean": 1.6619871999409952,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests": {
+          "mean": 48,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_per_second": {
+          "mean": 119.61811915459894,
+          "n": 1,
+          "std": 0.0
+        },
+        "sample_count": {
+          "mean": 48,
+          "n": 1,
+          "std": 0.0
+        }
+      },
+      "trials": 1
+    },
+    {
+      "approach": "persist_and_export_c1",
+      "dataset": "dev",
+      "metrics": {
+        "persistence_cli_difference_seconds": {
+          "mean": 0.26584165400004167,
+          "n": 1,
+          "std": 0.0
+        },
+        "persistence_engine_difference_seconds": {
+          "mean": 0.26667700000000005,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_in_memory": {
+          "mean": 48,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_saved": {
+          "mean": 48,
+          "n": 1,
+          "std": 0.0
+        },
+        "saved_cli_peak_rss_bytes": {
+          "mean": 131973120,
+          "n": 1,
+          "std": 0.0
+        },
+        "saved_engine_seconds": {
+          "mean": 0.775406,
+          "n": 1,
+          "std": 0.0
+        },
+        "saved_report_cli_seconds": {
+          "mean": 1.2758769360000315,
+          "n": 1,
+          "std": 0.0
+        }
+      },
+      "trials": 1
+    },
+    {
+      "approach": "schemathesis_positive_case_generation",
+      "dataset": "dev",
+      "metrics": {
+        "cases_per_second": {
+          "mean": 472.25776229585426,
+          "n": 1,
+          "std": 0.0
+        },
+        "generated_cases": {
+          "mean": 49,
+          "n": 1,
+          "std": 0.0
+        },
+        "scheduled_cases": {
+          "mean": 48,
+          "n": 1,
+          "std": 0.0
+        },
+        "seconds": {
+          "mean": 0.10375689700003932,
+          "n": 1,
+          "std": 0.0
+        }
+      },
+      "trials": 1
+    }
+  ],
+  "suite": "perf"
+}

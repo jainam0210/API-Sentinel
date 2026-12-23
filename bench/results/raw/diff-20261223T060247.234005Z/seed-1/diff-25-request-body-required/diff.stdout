@@ -1,0 +1,25 @@
+{
+  "changes": [
+    {
+      "direction": "request",
+      "explanation": "Request (client → server): request body became required. Existing clients may send requests the new server rejects.",
+      "new": true,
+      "old": false,
+      "operation_id": "createItem",
+      "severity": "breaking"
+    },
+    {
+      "direction": "both",
+      "explanation": "API surface (client ↔ server): the API version changed from `1.0.0` to `2.0.0`. Existing clients can continue using the previously documented operations.",
+      "new": "2.0.0",
+      "old": "1.0.0",
+      "operation_id": "(specification)",
+      "severity": "non_breaking"
+    }
+  ],
+  "id": "cc5cdb23a8834237afbb14f6b24b51a2",
+  "new_version_id": "new.yaml",
+  "oasdiff_version": "1.46.0",
+  "old_version_id": "old.yaml",
+  "project_id": "cli"
+}

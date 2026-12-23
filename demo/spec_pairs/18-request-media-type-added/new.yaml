@@ -19,7 +19,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: &id001
+            schema:
               type: object
               properties:
                 code:
@@ -27,4 +27,10 @@ paths:
               required:
               - code
           application/xml:
-            schema: *id001
+            schema:
+              type: object
+              properties:
+                code:
+                  type: string
+              required:
+              - code

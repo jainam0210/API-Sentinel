@@ -1,0 +1,158 @@
+# API Sentinel evaluation harness
+
+Run from the repository root with Python 3.12. Install the locked Python
+dependencies with `uv sync` and the verified diff binary with
+`scripts/install_oasdiff.sh`. The Makefile adds `.venv/bin` and `.bin` to
+`PATH`. For direct commands, use the virtual environment and put the diff binary
+on `PATH`.
+
+```sh
+make bench-smoke
+PATH="$PWD/.bin:$PATH" uv run python bench/run_bench.py --suite diff --seeds 5
+uv run python bench/run_bench.py --suite discovery --seeds 5 --manual-command /absolute/path/to/adapter
+```
+
+The suite names are `discovery`, `minimization`, `stateful`, `regression`,
+`diff`, `perf`, and `all`. `--seeds N` runs seeds 1 through N. The default is
+five seeds and a 2,000-request ceiling per approach. All live traffic goes to
+fresh demo apps on random IPv4 loopback ports. In
+discovery, the fixture uses the bookstore credential appropriate to each route.
+The seven configured checks cover server errors, response contract conformance
+and positive and negative input acceptance. The harness uses the library
+dataset only when explicitly selected with `--dataset held-out` for Step 7.
+Petstore is available separately through `make petstore`. The local OpenAPI
+document is at `http://127.0.0.1:8083/api/v3/openapi.json`.
+
+The smoke uses one dev seed, a 48-request ceiling, two spec pairs and at most
+one fresh replay. It records the manual control as unavailable when the
+separate-session adapter is absent. A full six-way discovery comparison
+requires that adapter. Use `--suite discovery --seeds 1 --automated-only` for
+a dev-only diagnostic at the default 2,000-request ceiling. Each trial enforces
+the request ceiling in the CLI and at the fixture.
+A phase can finish before it consumes the ceiling. Request counts include actual
+demo traffic from generation, shrinking and replay within that phase. Explicit
+post-run replays have their own scoped budgets.
+
+## Measurements
+
+| Suite | Method |
+| --- | --- |
+| Discovery | Manual baseline, schema-valid Schemathesis draws with shrinking disabled, property-based, boundary/negative, stateful, and all phases. Random draws go to the CLI as explicit cases with the same configured checks. The denominator includes all defects active on the defective variant, including stateful and latency defects. |
+| Minimization | Target the create operation and measure original and minimized JSON bytes, nodes and string length, then replay a minimized example on a fresh fixture and require the same check and marker. The elapsed interval between the original and minimized response is available when the CLI corpus contains both request IDs. |
+| Stateful | Compare independent endpoint generation with automatic state machines. Count observed sequences, adjacent operations, links from the CLI report, and the deterministic reproduction rate for marked stateful findings. Seconds per request includes generation, checks and transport. |
+| Regression | Compare the same labelled requests on the correct fixture and on the defective and latency-injected variants. Score regressions by operation and retain the individual CLI signals. Use distinct requests on an instrumented health route to compare CLI normalization with a literal response-body control on a volatile UUID field. |
+| Diff | Score the breaking decision for each labelled pair with oasdiff plus the Sentinel mapping. Report direction where the dataset supplies a direction-sensitive label and list ambiguity with each original label. |
+| Perf | Time positive case generation and run the bounded performance phase at concurrency 1, 4 and 16. Compare the same serialized GET targets at concurrency 1 against a raw httpx loop using fresh connections, then repeat with SQLite persistence and export the saved report. RSS is sampled for the CLI process. |
+
+The public CLI supplies final minimization and reproducibility statuses.
+Phase-isolated shrink time and attempt counts remain unavailable and appear as
+null in the raw records. The CLI timings include interpreter, renderer, and
+process startup where labelled. Supervised-worker RSS remains open with the
+public CLI interface. The [Step 2M worker trial](results/raw/step2m-worker-rss.json)
+records worker RSS from an earlier checkout. The stateful suite uses the
+ordinary link-driven phase. A confirmed CRUD probe against the bookstore sent
+the create request without a JSON Content-Type and failed before recording a
+lifecycle. The full comparison here measures the automatic link-driven results.
+
+## Output and hand labels
+
+Each execution writes `bench/results/raw/<suite>-<UTC timestamp>/`. Use
+`--output-root` to write elsewhere. Each directory holds `env.json`,
+`commands.jsonl`, `trials.jsonl`, `summary.json`, and raw CLI JSON reports
+and fixture request JSONL by seed and approach. Environment metadata includes
+CPU, RAM, operating system, Python and installed packages, git SHA and tracked
+worktree status. The suite directory belongs to one dataset.
+
+The harness joins against `X-Demo-Defect` on the exported representative
+failure's response. For a group that qualifies, earlier failures carrying the
+same marker can establish the first observation. When available, the response
+ordinal and fixture response timestamp provide the request count and elapsed
+time from trial start. A discovery trial starts after its loopback fixture is
+ready and before case generation, CLI setup, or adapter launch. First detection
+uses the matching response time, and `total_seconds` ends when the test command
+returns. `pre_request_seconds` measures the interval to the first request,
+including random case generation or manual adapter setup. The clock is
+monotonic. Fixture startup, shutdown, and harness scoring are outside the
+timed interval. Missing observations remain null. Request traces are written
+for completed and failed commands. A discovery command with a failed approach
+still attempts the remaining approaches and exits nonzero with an incomplete summary.
+
+Unmarked groups and unrecognized markers appear in
+`false_positive_candidates.jsonl` with a blank label for hand review. Copy the
+candidate rows from a new run to a separate JSONL file. Use the recorded
+`run_id` and `group_id` and set `label` to `false_positive` or
+`spec_ambiguity`. Keep pending labels null or omit those rows.
+
+```sh
+uv run python bench/run_bench.py --review-run bench/results/raw/<run-directory> --labels /path/to/labels.jsonl
+```
+
+Review writes `reviewed_candidates.jsonl`, `reviewed_trials.jsonl`, and
+`reviewed_summary.json` alongside the raw files. They record reviewed false
+positives, reviewed spec ambiguities, and pending candidates separately.
+Summary entries report the sample mean, sample
+standard deviation and number of seed values for each metric. A single seed
+reports zero dispersion. A per-defect time uses the seeds in which it was
+observed.
+
+## Manual baseline adapter
+
+In Step 3M, run the six-way dev discovery from the merged checkout. The pytest
+adapter defaults to `bench/manual_baseline/` and accepts an explicit directory
+or test file through `--baseline-path`.
+
+```sh
+uv run python bench/run_bench.py --suite discovery --seeds 5 \
+  --baseline-path bench/manual_baseline/
+```
+
+An absolute path selects the enclosing pytest project in a separate checkout.
+For example, use
+`--baseline-path /path/to/as3-e-manual-baseline/bench/manual_baseline/test_bookstore.py`.
+The adapter runs `uv run pytest -c ./pyproject.toml --confcutdir=./bench/manual_baseline ./bench/manual_baseline/test_bookstore.py`
+from that project with a reporting plugin and the harness's installed
+environment. Discovery supplies the loopback fixture URL and demo credentials.
+Configure the variable names before invocation when using a different baseline.
+
+| Name override | Default name passed to pytest |
+| --- | --- |
+| `BENCH_BASELINE_BASE_URL_ENV` | `BOOKSTORE_BASE_URL` |
+| `BENCH_BASELINE_API_KEY_ENV` | `BOOKSTORE_API_KEY` |
+| `BENCH_BASELINE_BEARER_TOKEN_ENV` | `BOOKSTORE_BEARER_TOKEN` |
+
+Each failed test call forms a group. Its last completed fixture response is the
+representative, selected by elapsed time. A failure with zero responses becomes
+a candidate. A pytest setup or teardown error invalidates the baseline trial.
+A missing or invalid baseline records the manual trial as an error, runs the
+automated approaches, and exits nonzero with an incomplete summary.
+The request trace and pytest outcomes remain available for reviewing tests
+that make several requests before an assertion.
+
+Use `--manual-command` for an external executable that implements the JSON
+adapter protocol. The baseline author works from the correct OpenAPI spec and
+its public README. The executable receives `BENCH_BASE_URL`, `BENCH_SPEC`,
+`BENCH_DATASET`, `BENCH_SEED`, `BENCH_REQUEST_BUDGET` and `BENCH_RESULT`.
+It may use the demo-only credential variables `BENCH_DEMO_KEY` and
+`BENCH_DEMO_BEARER` when applicable. It sends requests only to the supplied
+origin and writes the benchmark JSON to `BENCH_RESULT`. Exit 0 means the test
+program completed. Exit 1 may represent completed tests that found API
+failures. Both require a complete JSON record.
+
+Use the canonical `groups`, `failures` and `cases` lists in the record.
+Every group supplies `id`, `fingerprint` and its
+`representative_failure_id`. Every failure supplies `id`, `group_id`,
+`original_case_id`, `operation_id`, `classification`, `check_name` and
+`explanation`. `minimized_case_id` is optional. Every case supplies its
+`id` and the response status and headers. Preserve all response headers as
+opaque observations so the benchmark can perform the join. The adapter can
+emit empty lists when its tests pass.
+
+## Acceptance evidence in this lane
+
+| Requirements | Automated evidence |
+| --- | --- |
+| SPEC §§7–8, held-out contract and every defect witness | `tests/demo/test_library.py` |
+| SPEC §8, absolute budget, representative joins, seed summaries, schema-valid generation | `tests/demo/test_benchmark_harness.py` |
+| SPEC §8, raw evidence and all six scenario drivers | `make bench-smoke` |
+| SPEC §§7–8, complete dev spec-pair corpus and importer-compatible YAML | `tests/demo/test_spec_pairs.py` and `bench/run_bench.py --suite diff --seeds 1` |
+| SPEC §7, local service startup and Petstore digest | `make demo-library PORT=8082` and `make petstore`, then fetch the local OpenAPI documents |

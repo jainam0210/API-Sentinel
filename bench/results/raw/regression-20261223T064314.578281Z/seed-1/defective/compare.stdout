@@ -1,0 +1,155 @@
+{
+  "behaviour_changed": [
+    {
+      "case_id": "bbb408bf31f646759b6c82b2b5682518",
+      "fields": {
+        "/body/items": {
+          "removed": [
+            {
+              "author": "string",
+              "description": "string",
+              "id": "integer",
+              "price_cents": "integer",
+              "tags": [],
+              "title": "string"
+            },
+            {
+              "author": "string",
+              "id": "integer",
+              "price_cents": "integer",
+              "tags": [],
+              "title": "string"
+            },
+            {
+              "author": "string",
+              "id": "integer",
+              "price_cents": "integer",
+              "tags": [],
+              "title": "string"
+            },
+            {
+              "author": "string",
+              "id": "integer",
+              "price_cents": "integer",
+              "tags": [],
+              "title": "string"
+            },
+            {
+              "author": "string",
+              "id": "integer",
+              "price_cents": "integer",
+              "tags": [],
+              "title": "string"
+            },
+            {
+              "author": "string",
+              "id": "integer",
+              "price_cents": "integer",
+              "tags": [],
+              "title": "string"
+            }
+          ]
+        },
+        "/body/message": {
+          "added": "string"
+        },
+        "/body/next_offset": {
+          "removed": "null"
+        },
+        "/body/total": {
+          "removed": "integer"
+        },
+        "/checks/not_a_server_error": {
+          "new": "fail",
+          "old": "pass"
+        },
+        "/checks/status_code_conformance": {
+          "new": "fail",
+          "old": "pass"
+        },
+        "/status": {
+          "new": 500,
+          "old": 200
+        }
+      },
+      "operation_id": "listBooks"
+    },
+    {
+      "case_id": "5aa58031e2e3439f9aaccc0d6dec8170",
+      "fields": {
+        "/body/author": {
+          "removed": "string"
+        },
+        "/checks/response_schema_conformance": {
+          "new": "fail",
+          "old": "pass"
+        }
+      },
+      "operation_id": "getBook"
+    },
+    {
+      "case_id": "15c0e4b4ebce4159aad51c927e9dbe72",
+      "fields": {
+        "/body/display_name": {
+          "added": "string"
+        },
+        "/checks/response_schema_conformance": {
+          "new": "fail",
+          "old": "pass"
+        }
+      },
+      "operation_id": "getUser"
+    }
+  ],
+  "id": "a4534c4129f443dfa765b9ecb3cf49b0",
+  "insufficient_samples": [
+    "getBook",
+    "getUser",
+    "listBooks"
+  ],
+  "kind": "compare",
+  "latency_changed": [
+    {
+      "case_id": "",
+      "fields": {
+        "new_median_ms": 1.673139999184059,
+        "old_median_ms": 1.3172689996281406,
+        "p_value": 2.777085620783962e-05
+      },
+      "operation_id": "health"
+    }
+  ],
+  "newly_failing": [
+    {
+      "case_id": "bbb408bf31f646759b6c82b2b5682518",
+      "fields": {},
+      "operation_id": "listBooks"
+    },
+    {
+      "case_id": "5aa58031e2e3439f9aaccc0d6dec8170",
+      "fields": {},
+      "operation_id": "getBook"
+    },
+    {
+      "case_id": "15c0e4b4ebce4159aad51c927e9dbe72",
+      "fields": {},
+      "operation_id": "getUser"
+    }
+  ],
+  "persistent": [],
+  "project_id": "cli",
+  "replay_omitted": 0,
+  "resolved": [],
+  "run_a": "d1845d49e3634b9cab322e7fec68c27a",
+  "run_b": "9d7892072b5944cd9d2787a6dc1358ad",
+  "status_changed": [
+    {
+      "case_id": "bbb408bf31f646759b6c82b2b5682518",
+      "fields": {
+        "new": 500,
+        "old": 200
+      },
+      "operation_id": "listBooks"
+    }
+  ]
+}

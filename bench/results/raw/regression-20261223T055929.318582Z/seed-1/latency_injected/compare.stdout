@@ -1,0 +1,29 @@
+{
+  "behaviour_changed": [],
+  "id": "4634795962984639a07becd8ce30de62",
+  "insufficient_samples": [
+    "getBook",
+    "getUser",
+    "listBooks"
+  ],
+  "kind": "compare",
+  "latency_changed": [
+    {
+      "case_id": "",
+      "fields": {
+        "new_median_ms": 77.54781300013747,
+        "old_median_ms": 1.2819150001632806,
+        "p_value": 1.4156562248495634e-09
+      },
+      "operation_id": "health"
+    }
+  ],
+  "newly_failing": [],
+  "persistent": [],
+  "project_id": "cli",
+  "replay_omitted": 0,
+  "resolved": [],
+  "run_a": "1a4126eec78c472f8093b9afa119a0ea",
+  "run_b": "3d1280319d3e4636b273ca9ad71ce10e",
+  "status_changed": []
+}

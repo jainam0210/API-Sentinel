@@ -1,0 +1,58 @@
+{
+  "dataset": "dev",
+  "results": [
+    {
+      "approach": "oasdiff + our mapping",
+      "dataset": "dev",
+      "metrics": {
+        "accuracy": {
+          "mean": 0.9459459459459459,
+          "n": 1,
+          "std": 0.0
+        },
+        "ambiguous_pairs": {
+          "mean": 4,
+          "n": 1,
+          "std": 0.0
+        },
+        "direction_accuracy_where_scored": {
+          "mean": 1.0,
+          "n": 1,
+          "std": 0.0
+        },
+        "fn": {
+          "mean": 2,
+          "n": 1,
+          "std": 0.0
+        },
+        "fp": {
+          "mean": 0,
+          "n": 1,
+          "std": 0.0
+        },
+        "pairs": {
+          "mean": 37,
+          "n": 1,
+          "std": 0.0
+        },
+        "precision": {
+          "mean": 1.0,
+          "n": 1,
+          "std": 0.0
+        },
+        "recall": {
+          "mean": 0.8947368421052632,
+          "n": 1,
+          "std": 0.0
+        },
+        "tp": {
+          "mean": 17,
+          "n": 1,
+          "std": 0.0
+        }
+      },
+      "trials": 1
+    }
+  ],
+  "suite": "diff"
+}

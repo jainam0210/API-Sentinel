@@ -1,0 +1,27 @@
+dev:
+  defective:
+    expected_operations: [listBooks, getBook, getUser]
+    cases:
+      - operation: listBooks
+        query: {limit: 50}
+      - operation: getBook
+        path_parameters: {book_id: 2}
+      - operation: getUser
+        path_parameters: {user_id: 1}
+  latency_injected:
+    expected_operations: [health]
+    seconds: 0.075
+held-out:
+  defective:
+    expected_operations: [getRoom, getSchedule]
+    cases:
+      - operation: getRoom
+        path_parameters: {room_id: willow}
+      - operation: getRoom
+        path_parameters: {room_id: maple}
+      - operation: getSchedule
+        path_parameters: {room_id: maple}
+        query: {day: '2030-05-18'}
+  latency_injected:
+    expected_operations: [health]
+    seconds: 0.075

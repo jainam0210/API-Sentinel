@@ -1,0 +1,39 @@
+{
+  "changes": [
+    {
+      "direction": "both",
+      "explanation": "API surface (client ↔ server): API path removed without deprecation. Existing clients may rely on the prior operation or contract.",
+      "new": null,
+      "old": {
+        "operationId": "exportItems",
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Success"
+          }
+        }
+      },
+      "operation_id": "exportItems",
+      "severity": "breaking"
+    },
+    {
+      "direction": "both",
+      "explanation": "API surface (client ↔ server): the API version changed from `1.0.0` to `2.0.0`. Existing clients can continue using the previously documented operations.",
+      "new": "2.0.0",
+      "old": "1.0.0",
+      "operation_id": "(specification)",
+      "severity": "non_breaking"
+    }
+  ],
+  "id": "b57b8dfba1ed48a1bfdc39a5f78076b6",
+  "new_version_id": "new.yaml",
+  "oasdiff_version": "1.46.0",
+  "old_version_id": "old.yaml",
+  "project_id": "cli"
+}

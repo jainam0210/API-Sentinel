@@ -1,0 +1,205 @@
+{
+  "dataset": "dev",
+  "results": [
+    {
+      "approach": "independent",
+      "dataset": "dev",
+      "metrics": {
+        "declared_link_coverage": {
+          "mean": 0.0,
+          "n": 1,
+          "std": 0.0
+        },
+        "declared_links_exercised": {
+          "mean": 0,
+          "n": 1,
+          "std": 0.0
+        },
+        "declared_links_total": {
+          "mean": 8,
+          "n": 1,
+          "std": 0.0
+        },
+        "defects_detected": {
+          "mean": 0,
+          "n": 1,
+          "std": 0.0
+        },
+        "end_to_end_seconds": {
+          "mean": 3.2492000740001004,
+          "n": 1,
+          "std": 0.0
+        },
+        "engine_seconds_per_request": {
+          "mean": 0.035712729166666665,
+          "n": 1,
+          "std": 0.0
+        },
+        "false_positive_candidates": {
+          "mean": 5,
+          "n": 1,
+          "std": 0.0
+        },
+        "recall": {
+          "mean": 0.0,
+          "n": 1,
+          "std": 0.0
+        },
+        "report_links_exercised": {
+          "mean": 0,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests": {
+          "mean": 48,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_to_BKS-02": {
+          "mean": 4,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_to_BKS-14": {
+          "mean": 17,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_to_BKS-15": {
+          "mean": 9,
+          "n": 1,
+          "std": 0.0
+        },
+        "seconds_to_BKS-02": {
+          "mean": 0.8052999973297119,
+          "n": 1,
+          "std": 0.0
+        },
+        "seconds_to_BKS-14": {
+          "mean": 1.1446056365966797,
+          "n": 1,
+          "std": 0.0
+        },
+        "seconds_to_BKS-15": {
+          "mean": 0.927088737487793,
+          "n": 1,
+          "std": 0.0
+        },
+        "sequence_steps": {
+          "mean": 0,
+          "n": 1,
+          "std": 0.0
+        },
+        "sequences": {
+          "mean": 0,
+          "n": 1,
+          "std": 0.0
+        },
+        "total_seconds": {
+          "mean": 1.714211,
+          "n": 1,
+          "std": 0.0
+        },
+        "unique_transitions": {
+          "mean": 0,
+          "n": 1,
+          "std": 0.0
+        }
+      },
+      "trials": 1
+    },
+    {
+      "approach": "stateful",
+      "dataset": "dev",
+      "metrics": {
+        "declared_link_coverage": {
+          "mean": 0.625,
+          "n": 1,
+          "std": 0.0
+        },
+        "declared_links_exercised": {
+          "mean": 5,
+          "n": 1,
+          "std": 0.0
+        },
+        "declared_links_total": {
+          "mean": 8,
+          "n": 1,
+          "std": 0.0
+        },
+        "defects_detected": {
+          "mean": 0,
+          "n": 1,
+          "std": 0.0
+        },
+        "end_to_end_seconds": {
+          "mean": 3.0465830279999864,
+          "n": 1,
+          "std": 0.0
+        },
+        "engine_seconds_per_request": {
+          "mean": 0.02849225,
+          "n": 1,
+          "std": 0.0
+        },
+        "extra_seconds_per_request": {
+          "mean": -0.007220479166666665,
+          "n": 1,
+          "std": 0.0
+        },
+        "false_positive_candidates": {
+          "mean": 6,
+          "n": 1,
+          "std": 0.0
+        },
+        "recall": {
+          "mean": 0.0,
+          "n": 1,
+          "std": 0.0
+        },
+        "report_links_exercised": {
+          "mean": 15,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests": {
+          "mean": 48,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_to_BKS-08": {
+          "mean": 16,
+          "n": 1,
+          "std": 0.0
+        },
+        "seconds_to_BKS-08": {
+          "mean": 0.7196044921875,
+          "n": 1,
+          "std": 0.0
+        },
+        "sequence_steps": {
+          "mean": 48,
+          "n": 1,
+          "std": 0.0
+        },
+        "sequences": {
+          "mean": 6,
+          "n": 1,
+          "std": 0.0
+        },
+        "total_seconds": {
+          "mean": 1.367628,
+          "n": 1,
+          "std": 0.0
+        },
+        "unique_transitions": {
+          "mean": 27,
+          "n": 1,
+          "std": 0.0
+        }
+      },
+      "trials": 1
+    }
+  ],
+  "suite": "stateful"
+}
