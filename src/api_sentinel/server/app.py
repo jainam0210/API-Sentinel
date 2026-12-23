@@ -1,14 +1,17 @@
 import os
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 from secrets import compare_digest
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
+from starlette.types import Receive, Scope, Send
 
 from api_sentinel.contracts import CONTRACT_VERSION
 from api_sentinel.diff.oasdiff_runner import DiffError
@@ -22,6 +25,28 @@ from .runs import Supervisor
 from .services import Services
 
 LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
+
+
+def serve_web(app: FastAPI, root: Path) -> None:
+    """Serve the built SPA, including its deep links, only where no route matched."""
+    files = StaticFiles(directory=root)
+    unmatched = app.router.default
+
+    async def pages(scope: Scope, receive: Receive, send: Send) -> None:
+        path = scope.get("path", "")
+        if (
+            scope["type"] != "http"
+            or scope["method"] not in ("GET", "HEAD")
+            or path == "/api"
+            or path.startswith("/api/")
+        ):
+            await unmatched(scope, receive, send)
+        elif path.startswith("/assets/"):
+            await files(scope, receive, send)
+        else:
+            await FileResponse(root / "index.html")(scope, receive, send)
+
+    app.router.default = pages
 
 
 def create_app(
@@ -75,6 +100,8 @@ def create_app(
     )
     app.include_router(router, prefix="/api/v1")
     app.include_router(sse.router, prefix="/api/v1")
+    if (web := os.getenv("API_SENTINEL_WEB_DIR")) and (Path(web) / "index.html").is_file():
+        serve_web(app, Path(web))
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
