@@ -40,23 +40,28 @@ function update(state: Activity, event: Data['Event']): Activity {
 
 function LiveActivity({ run }: { run: Data['RunSummary'] }) {
   const [activity, dispatch] = useReducer(update, { cases: 0, failures: 0, notices: [] })
-  const [connection, setConnection] = useState('')
+  const [connection, setConnection] = useState<string>()
   const [confirm, setConfirm] = useState(false)
   const [cancelRequested, setCancelRequested] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const client = useQueryClient()
   const runId = run.id
-  const initialActive = activeRun(run.status)
   const last = activity.last
-  const status = last && isTerminal(last) ? terminalStatus[last.type] : run.status
-  const active = initialActive && activeRun(status)
+  let status = run.status
+  if (activeRun(status)) {
+    if (last && isTerminal(last)) status = last.payload.status === 'interrupted' ? 'interrupted' : terminalStatus[last.type]
+    else if (activity.started) status = 'running'
+  }
+  const active = activeRun(status)
   useEffect(() => {
-    if (!initialActive) return
     const controller = new AbortController()
+    const runQuery = ['run', runId]
+    const stillRunning = () => activeRun(client.getQueryData<Data['RunSummary']>(runQuery)?.status ?? 'queued')
     let seq = 0
     let attempt = 0
     let reconnect: ReturnType<typeof setTimeout>
     async function connect() {
+      let problem = ''
       try {
         for await (const event of readEvents(runId, seq, controller.signal)) {
           seq = event.seq
@@ -64,24 +69,28 @@ function LiveActivity({ run }: { run: Data['RunSummary'] }) {
           setConnection('')
           dispatch(event)
           if (isTerminal(event)) {
-            void client.invalidateQueries({ queryKey: ['run', runId] })
-            void client.invalidateQueries({ queryKey: ['runs'] })
+            if (stillRunning()) {
+              void client.invalidateQueries({ queryKey: runQuery })
+              void client.invalidateQueries({ queryKey: ['runs'] })
+            }
             return
           }
         }
-        setConnection('Event stream disconnected. Reconnecting…')
       } catch (error) {
-        if (controller.signal.aborted) return
-        setConnection(`${error instanceof Error ? error.message : 'Connection lost.'} Reconnecting…`)
+        problem = error instanceof Error ? error.message : 'Connection lost.'
       }
-      if (!controller.signal.aborted) {
-        void client.invalidateQueries({ queryKey: ['run', runId] })
-        reconnect = setTimeout(connect, Math.min(750 * 2 ** attempt++, 10000))
+      if (controller.signal.aborted) return
+      if (!stillRunning()) {
+        setConnection(problem)
+        return
       }
+      setConnection(`${problem || 'Event stream disconnected.'} Reconnecting…`)
+      void client.invalidateQueries({ queryKey: runQuery })
+      reconnect = setTimeout(connect, Math.min(750 * 2 ** attempt++, 10000))
     }
     void connect()
     return () => { controller.abort(); clearTimeout(reconnect) }
-  }, [client, initialActive, runId])
+  }, [client, runId])
   useEffect(() => {
     if (!active) return
     const timer = setInterval(() => setNow(Date.now()), 1000)
@@ -116,10 +125,11 @@ function LiveActivity({ run }: { run: Data['RunSummary'] }) {
       {activity.total ? <progress aria-label="Cases completed" max={activity.total} value={Math.min(cases, activity.total)} /> : null}
       <dl className="details"><dt>Current operation</dt><dd><code>{activity.operation ?? '—'}</code></dd>
         <dt>Started</dt><dd>{stamp(start)}</dd><dt>Most recent event</dt><dd>{last ? words(last.type) : '—'}</dd></dl>
-      {active && connection && <p className="notice warn" role="status">{connection}</p>}
+      {connection && <p className="notice warn" role="status">{connection}</p>}
       {active && cancelRequested && <p role="status">Cancellation requested.</p>}
       {status === 'error' && <ErrorText error={new Error(string(last?.payload.message) ?? 'The run ended with an error.')} />}
-      {!last && <Empty>{active ? 'Waiting for the first live event.' : 'No live events are available for this run.'}</Empty>}
+      {!last && connection === undefined && <Empty>{active ? 'Waiting for the first live event.' : 'Loading run events…'}</Empty>}
+      {!last && connection === '' && <Empty>No live events are available for this run.</Empty>}
     </Panel>
     <div className="toasts" aria-live="polite" aria-relevant="additions">
       {activity.notices.map(event => <div className="toast" key={event.seq}><div><strong>Failure observed</strong>

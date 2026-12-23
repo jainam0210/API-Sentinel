@@ -1,82 +1,105 @@
-import { mkdir } from 'node:fs/promises'
-import { resolve } from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
-import { event, fixtureResponses, frame, hostile, minimized, operation, original } from '../src/test/fixtures'
+import { expect } from '@playwright/test'
+import type { Data } from '../src/api/client'
+import { bookKey, screenshot, test } from './fixtures'
+import { addTarget, configureRun, createProject, download, importBookstore, json, startRun } from './workflows'
 
-async function mockDashboard(page: Page, override: Record<string, object> = {}) {
-  await page.route('**/api/v1/**', async route => {
-    const path = new URL(route.request().url()).pathname.slice('/api/v1'.length)
-    const body = override[path] ?? fixtureResponses[path]
-    if (body === undefined) return route.fulfill({ status: 404, json: { detail: 'No fixture available' } })
-    await route.fulfill({ json: body })
-  })
-}
+test('compares real bookstore versions and exports the persisted compatibility report', async ({ page, bookstore }) => {
+  const project = await createProject(page, 'Bookstore compatibility')
+  const v1 = await importBookstore(page, 'v1')
+  const v2 = await importBookstore(page, 'v2')
+  const target = await addTarget(page, bookstore)
 
-test('scripts in spec descriptions and response bodies render inert', async ({ page }) => {
-  const dialogs: string[] = []
-  page.on('dialog', dialog => { dialogs.push(dialog.message()); void dialog.dismiss() })
-  await mockDashboard(page, {
-    '/specs/s/versions/v/operations': [{ ...operation, description: `Read about **pagination**. [Unsafe](javascript:alert%281%29).\n\n${hostile}` }],
-    '/runs/r/cases': [{ ...original, response: { ...original.response, body: hostile } }, minimized],
-  })
-  await page.goto('/explorer?project=p&spec=s&version=v')
-  await expect(page.getByText('pagination', { exact: true })).toBeVisible()
-  await expect(page.getByText('Unsafe')).not.toHaveAttribute('href')
-  await expect(page.locator('main script')).toHaveCount(0)
-  await page.goto('/failures/f')
-  await expect(page.getByText(hostile, { exact: true })).toBeVisible()
-  await expect(page.locator('main script')).toHaveCount(0)
-  expect(await page.evaluate(() => Reflect.get(window, 'dashboardInjected'))).toBeUndefined()
-  expect(dialogs).toEqual([])
+  await page.getByRole('link', { name: 'Spec Diff' }).click()
+  await page.getByLabel('Project', { exact: true }).selectOption(project)
+  await page.getByLabel('Specification', { exact: true }).selectOption(v1.spec_id)
+  await page.getByLabel('Old version').selectOption(v1.id)
+  await page.getByLabel('New version').selectOption(v2.id)
+  const compared = page.waitForResponse(response => response.url().endsWith('/api/v1/diffs') && response.request().method() === 'POST')
+  await page.getByRole('button', { name: 'Compare versions' }).click()
+  const diff = await json<Data['SpecDiffReport']>(await compared)
+  expect(diff).toMatchObject({ old_version_id: v1.id, new_version_id: v2.id, oasdiff_version: '1.46.0' })
+
+  await expect(page.getByRole('heading', { name: 'Compatibility changes' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('button', { name: `${v1.id} → ${v2.id}` })).toBeVisible()
+  const rows = page.getByRole('article')
+  const pageSize = rows.filter({ has: page.getByRole('heading', { name: 'listBooks', exact: true }) })
+    .filter({ has: page.getByText('breaking', { exact: true }) })
+  await expect(pageSize.getByText('Request · client → server')).toBeVisible()
+  await expect(pageSize.getByText('breaking', { exact: true })).toBeVisible()
+  await expect(pageSize.locator('pre').nth(0)).toContainText('"maximum": 50')
+  await expect(pageSize.locator('pre').nth(1)).toContainText('"maximum": 25')
+  await expect(rows.filter({ has: page.getByRole('heading', { name: 'getCatalogueSummary', exact: true }) })).toContainText('non breaking')
+  await screenshot(page, 'spec-diff')
+
+  await page.goto('/runs/new?' + new URLSearchParams({ project, spec: v1.spec_id, version: v1.id, operation: 'health' }))
+  await page.getByLabel('Target', { exact: true }).selectOption(target)
+  await page.getByLabel('Seed').fill('42')
+  const run = await startRun(page)
+  await expect(page.getByText('completed', { exact: true })).toBeVisible({ timeout: 20000 })
+  await page.getByRole('link', { name: 'View results' }).click()
+  await page.getByRole('link', { name: 'Export report' }).click()
+  const exported = JSON.parse(await download(page, 'JSON', `api-sentinel-${run.id}.json`))
+  expect(exported.spec_diffs).toEqual([diff])
 })
 
-const screens = [
-  ['projects', '/projects', 'Projects', 'Import spec'],
-  ['explorer', '/explorer?project=p&spec=s&version=v', 'API Explorer', 'List books'],
-  ['test-runs', '/runs', 'Test Runs', 'Run history'],
-  ['run-config', '/runs/new?project=p&spec=s&version=v&tag=Catalog', 'Run configuration', 'Budgets and limits'],
-  ['live-run', '/runs/live/live', 'Live run', 'Failure observed'],
-  ['results', '/runs/r', 'Run results', 'Latency by operation'],
-  ['failures', '/failures', 'Failures', 'Failure observations'],
-  ['failure-group', '/failures/groups/g', 'Failure group', 'Group history'],
-  ['failure-inspector', '/failures/f', 'Failure inspector', 'Minimized case'],
-  ['regressions', '/regressions?project=p&current=r&comparison=cmp', 'Regressions', 'Comparison results'],
-  ['spec-diff', '/diffs?project=p&spec=s&diff=d', 'Spec Diff', 'Compatibility changes'],
-  ['reports', '/reports?run=r', 'Reports', 'Export formats'],
-  ['settings', '/settings', 'Settings', 'Data storage'],
-] as const
+test('scripts in imported Markdown and captured bookstore responses stay inert', async ({ page, request, bookstore }) => {
+  const script = '<script>window.dashboardCanary = 1</script>'
+  const dialogs: string[] = []
+  page.on('dialog', dialog => { dialogs.push(dialog.message()); void dialog.dismiss() })
 
-for (const [name, path, title, ready] of screens) {
-  test(`capture ${name}`, async ({ page }) => {
-    test.skip(!process.env.API_SENTINEL_SCREENSHOTS, 'Screenshot capture is opt-in')
-    await mockDashboard(page)
-    if (name === 'live-run') {
-      const content = frame(event(1, 'progress', { cases: 30, total_cases: 48, passed: 27,
-        failures: 2, unique_groups: 1, operation_id: 'listBooks', phase: 'positive', elapsed_seconds: 38 }))
-        + frame(event(2, 'failure', { message: 'The response omitted the documented total field.', failure_id: 'f' }))
-      await page.addInitScript(sse => {
-        const fetchRequest = window.fetch.bind(window)
-        window.fetch = (input, init) => {
-          if (input instanceof Request && new URL(input.url).pathname.endsWith('/runs/live/events')) {
-            const stream = new ReadableStream({
-              start(controller) { controller.enqueue(new TextEncoder().encode(sse)) },
-            })
-            return Promise.resolve(new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } }))
-          }
-          return fetchRequest(input, init)
-        }
-      }, content)
-    }
-    await page.goto(path)
-    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
-    await expect(page.getByText(ready, { exact: true }).first()).toBeVisible()
-    if (name === 'run-config') {
-      await page.getByLabel('Target', { exact: true }).selectOption('t')
-      await page.getByRole('checkbox', { name: 'Stateful' }).check()
-    }
-    if (name === 'results') await expect(page.locator('.recharts-bar-rectangle').first()).toBeVisible()
-    const directory = resolve('..', '.handoff', 'screens')
-    await mkdir(directory, { recursive: true })
-    await page.screenshot({ path: resolve(directory, `${name}.png`), fullPage: true, animations: 'disabled' })
+  const book = await request.post(bookstore + '/books', {
+    headers: { 'X-API-Key': bookKey },
+    data: { title: script, author: 'Browser fixture', price_cents: 1200 },
   })
-}
+  expect(book.status()).toBe(201)
+  const { id } = await json<{ id: number }>(book)
+  await createProject(page, 'Bookstore text rendering')
+  const target = await addTarget(page, bookstore)
+  await page.getByRole('button', { name: 'Import spec' }).click()
+  const form = page.getByRole('dialog')
+  await form.getByLabel('Import source').selectOption('paste')
+  await form.getByLabel('Specification name').fill('Text rendering')
+  await form.getByLabel('Version label').fill('v1')
+  await form.getByLabel('OpenAPI document').fill(JSON.stringify({
+    openapi: '3.1.0', info: { title: 'Text rendering', version: '1' },
+    paths: {
+      [`/books/${id}`]: {
+        get: {
+          operationId: 'getFixtureBook',
+          summary: 'Read the fixture book',
+          description: `Read about **pagination**.\n\n${script}`,
+          responses: {
+            '200': {
+              description: 'Book',
+              content: { 'application/json': { schema: { type: 'object', required: ['fixture_only_field'] } } },
+            },
+          },
+        },
+      },
+    },
+  }))
+  await form.getByRole('button', { name: 'Import version' }).click()
+  await page.getByRole('link', { name: 'Explore', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Read the fixture book' })).toBeVisible()
+  await expect(page.locator('.markdown strong')).toHaveText('pagination')
+  await expect(page.locator('main script')).toHaveCount(0)
+  expect(await page.evaluate(() => Reflect.get(window, 'dashboardCanary'))).toBeUndefined()
+
+  await page.getByRole('link', { name: 'Configure run' }).click()
+  await configureRun(page, target, { rate: 10, maxExamples: 1 })
+  const run = await startRun(page)
+  await expect(page.getByText('completed', { exact: true })).toBeVisible({ timeout: 20000 })
+  const failures = await json<Data['Failure'][]>(await request.get(`/api/v1/runs/${run.id}/failures`))
+  expect(failures).toHaveLength(1)
+  await page.getByRole('link', { name: 'View results' }).click()
+  await page.getByRole('link', { name: `Group ${failures[0].group_id}` }).click()
+  await page.locator(`table a[href="/failures/${failures[0].id}"]`).click()
+  const capture = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Original case', exact: true }) })
+  await expect(capture.getByText('HTTP 200', { exact: true })).toBeVisible()
+  await expect(capture.locator('pre:visible').filter({ hasText: '"title"' })).toContainText(script)
+  await expect(page.locator('main script')).toHaveCount(0)
+  expect(await page.evaluate(() => Reflect.get(window, 'dashboardCanary'))).toBeUndefined()
+  expect(dialogs).toEqual([])
+  await screenshot(page, 'xss-inert-response')
+})
