@@ -133,3 +133,143 @@ paths:
               schema: {$ref: '#/components/schemas/Base/allOf/0'}
 """)
     assert index(doc).operations["GET /x"].unsupported == ["format: odd"]
+
+
+def operation_doc(version="3.0.3"):
+    doc = {
+        "swagger" if version == "2.0" else "openapi": version,
+        "info": {"title": "Test", "version": "1"},
+        "paths": {"/x": {"post": {"responses": {"200": {"description": "ok"}}}}},
+    }
+    return doc
+
+
+def put(doc, path, value):
+    *parents, last = path
+    for part in parents:
+        doc = doc.setdefault(part, {})
+    doc[last] = value
+
+
+ODD = {"type": "string", "format": "odd"}
+OP = ("paths", "/x", "post")
+BODY = (*OP, "requestBody", "content", "application/json", "schema")
+REPLY = (*OP, "responses", "200")
+
+
+@pytest.mark.parametrize(
+    "version,changes,expected",
+    [
+        ("3.0.3", {(*OP, "requestBody"): {"content": {"text/xml": {}}}}, ["XML"]),
+        ("3.0.3", {(*OP, "requestBody"): {"content": {"application/soap+xml": {}}}}, ["XML"]),
+        ("3.1.0", {(*REPLY, "content"): {"application/xml": {}}}, ["XML"]),
+        (
+            "3.0.3",
+            {
+                (*OP, "responses", "default"): {
+                    "description": "d",
+                    "content": {"application/xml": {}},
+                }
+            },
+            ["XML"],
+        ),
+        ("2.0", {("consumes",): ["application/soap+xml"]}, ["XML"]),
+        ("2.0", {(*OP, "produces"): ["text/xml"]}, ["XML"]),
+        ("3.0.3", {(*OP, "callbacks"): {}}, ["callbacks"]),
+        (
+            "3.0.3",
+            {(*OP, "parameters"): [{"in": "query", "name": "q", "schema": ODD}]},
+            ["format: odd"],
+        ),
+        (
+            "3.0.3",
+            {("paths", "/x", "parameters"): [{"in": "header", "name": "h", "schema": ODD}]},
+            ["format: odd"],
+        ),
+        ("3.1.0", {BODY: {"type": "array", "items": ODD}}, ["format: odd"]),
+        (
+            "3.0.3",
+            {BODY: {"type": "object", "properties": {"example": ODD, "default": ODD}}},
+            ["format: odd"],
+        ),
+        (
+            "3.0.3",
+            {(*REPLY, "content"): {"application/json": {"schema": {"anyOf": [ODD]}}}},
+            ["format: odd"],
+        ),
+        ("3.0.3", {(*REPLY, "headers"): {"X-Id": {"schema": ODD}}}, ["format: odd"]),
+        ("2.0", {(*REPLY, "schema"): ODD}, ["format: odd"]),
+        # Sample data and extensions are not schema keywords.
+        ("3.0.3", {BODY: {"type": "object", "example": {"format": "hardcover"}}}, []),
+        ("3.0.3", {BODY: {"type": "object", "default": {"format": "pdf"}}}, []),
+        ("3.0.3", {BODY: {"enum": [{"format": "pdf", "callbacks": 1}, "text/xml"]}}, []),
+        ("3.1.0", {BODY: {"const": {"format": "pdf"}, "examples": [{"format": "a"}]}}, []),
+        ("3.0.3", {(*OP, "x-note"): {"format": "weekly", "application/xml": 1}}, []),
+        ("3.0.3", {BODY: {"type": "object", "properties": {"callbacks": {"type": "string"}}}}, []),
+    ],
+)
+def test_unsupported_construct_matrix(version, changes, expected):
+    doc = operation_doc(version)
+    for path, value in changes.items():
+        put(doc, path, value)
+    registry = index(load(json.dumps(doc)))
+    assert registry.operations["POST /x"].unsupported == expected
+    assert registry.unsupported == [f"POST /x: {item}" for item in expected]
+
+
+SITE = "/paths/~1x/post/requestBody/content/application~1json/schema"
+
+
+@pytest.mark.parametrize(
+    "schema,message",
+    [
+        ({"$ref": "#/components/missing"}, f"{SITE}/$ref Unresolved JSON pointer"),
+        ({"$ref": "https://example.invalid/s"}, f"{SITE}/$ref Remote reference blocked"),
+        ({"$ref": "../outside.json"}, f"{SITE}/$ref Unconfined reference blocked"),
+        ({"$ref": "#anchor"}, f"{SITE}/$ref Only JSON pointer fragments are supported"),
+        ({"$ref": 7}, f"{SITE}/$ref Expected a string reference"),
+        ({"$dynamicRef": "#x"}, f"{SITE} Dynamic references are unsupported"),
+        ({"allOf": [{"$id": "urn:x"}]}, f"{SITE}/allOf/0 Dynamic references are unsupported"),
+    ],
+)
+def test_reference_errors_are_located(schema, message):
+    doc = operation_doc()
+    put(doc, BODY, schema)
+    with pytest.raises(ValueError) as caught:
+        load(json.dumps(doc))
+    assert str(caught.value) == message
+
+
+def test_depth_alias_and_size_errors_are_located():
+    nested = {"type": "string"}
+    for _ in range(60):
+        nested = {"items": nested}
+    doc = operation_doc()
+    put(doc, BODY, nested)
+    with pytest.raises(ValueError, match=rf"^{SITE}(/items)+ Maximum depth exceeded$"):
+        load(json.dumps(doc))
+    chain = operation_doc()
+    chain["components"] = {
+        "schemas": {f"S{i}": {"$ref": f"#/components/schemas/S{i + 1}"} for i in range(60)}
+    }
+    chain["components"]["schemas"]["S60"] = {"type": "string"}
+    with pytest.raises(
+        ValueError, match=r"^/components/schemas/S\d+/\$ref Reference depth exceeded$"
+    ):
+        load(json.dumps(chain))
+    with pytest.raises(ValueError, match="^/ YAML aliases are unsupported at line 2$"):
+        load("a: &x {b: 1}\nc: *x\n")
+    with pytest.raises(ValueError, match="^/ Spec bundle exceeds 5 MiB$"):
+        load("x" * 5242881)
+
+
+def test_errors_in_referenced_files_name_both_places(tmp_path):
+    doc = operation_doc()
+    put(doc, BODY, {"$ref": "part.json#/A"})
+    (tmp_path / "root.json").write_text(json.dumps(doc))
+    part = {"A": {"type": "object", "properties": {"b": {"$ref": "absent.json#/B"}}}}
+    (tmp_path / "part.json").write_text(json.dumps(part))
+    with pytest.raises(ValueError) as caught:
+        load(tmp_path / "root.json")
+    message = str(caught.value)
+    assert message.startswith(f"{SITE}/$ref /x-sentinel-files/1/A/properties/b/$ref ")

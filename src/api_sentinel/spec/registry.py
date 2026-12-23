@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -49,28 +50,44 @@ def resolve(doc: Doc, node: Doc) -> Doc:
     return node
 
 
+# Keywords whose values are sample data, and maps whose keys are names rather than keywords.
+DATA = {"example", "examples", "default", "enum", "const"}
+NAMED = {"properties", "patternProperties", "dependentSchemas", "$defs", "definitions"} | {
+    "responses",
+    "headers",
+    "content",
+    "callbacks",
+    "encoding",
+}
+XML = re.compile(r"[/+]xml\b", re.IGNORECASE)
+
+
 def unsupported(doc: Doc, node: Any) -> list[str]:
     issues = set()
     visited = set()
 
-    def scan(value: Any) -> None:
+    def scan(value: Any, named: bool = False) -> None:
         if not isinstance(value, (list, dict)) or id(value) in visited:
             return
         visited.add(id(value))
         if isinstance(value, dict):
-            if "$ref" in value:
-                scan(resolve(doc, value))
-            if isinstance(fmt := value.get("format"), str) and fmt not in FORMATS:
-                issues.add(f"format: {fmt}")
-            if "callbacks" in value:
-                issues.add("callbacks")
+            if not named:
+                if "$ref" in value:
+                    scan(resolve(doc, value))
+                if isinstance(fmt := value.get("format"), str) and fmt not in FORMATS:
+                    issues.add(f"format: {fmt}")
+                if "callbacks" in value:
+                    issues.add("callbacks")
             for key, child in value.items():
-                if "xml" in key.lower() and "/" in key:
+                if XML.search(key):
                     issues.add("XML")
-                scan(child)
+                if named:
+                    scan(child)
+                elif key not in DATA and not key.startswith("x-"):
+                    scan(child, key in NAMED)
         else:
             for child in value:
-                if isinstance(child, str) and "/xml" in child:
+                if isinstance(child, str) and XML.search(child):
                     issues.add("XML")
                 scan(child)
 

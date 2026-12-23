@@ -67,29 +67,29 @@ def bundle(
         if remaining < 0:
             raise ValueError("Spec bundle exceeds 5 MiB")
         # Reject aliases before constructing mappings (including YAML merge keys).
-        if any(
-            isinstance(event, yaml.events.AliasEvent)
-            for event in yaml.parse(raw, Loader=yaml.SafeLoader)
-        ):
-            raise ValueError("YAML aliases are unsupported")
+        for event in yaml.parse(raw, Loader=yaml.SafeLoader):
+            if isinstance(event, yaml.events.AliasEvent):
+                line = event.start_mark.line + 1 if event.start_mark else 1
+                message = f"YAML aliases are unsupported at line {line}"
+                raise ValueError(message)  # noqa: TRY004 - located input error
         obj = yaml.safe_load(raw)
         visit(obj, path, depth, prefixes[path][1:])
         return obj
 
     def visit(obj: Any, path: Source, depth: int, location: str) -> None:
         if depth > 50:
-            raise ValueError("Maximum depth exceeded")
+            raise ValueError(f"{location or '/'} Maximum depth exceeded")
         if not isinstance(obj, (list, dict)):
             return
         if id(obj) in seen:
-            raise ValueError("YAML container aliases are unsupported")
+            raise ValueError(f"{location or '/'} YAML container aliases are unsupported")
         seen.add(id(obj))
         if isinstance(obj, list):
             for idx, value in enumerate(obj):
                 visit(value, path, depth + 1, f"{location}/{idx}")
             return
         if any(k in obj for k in ("$dynamicRef", "$recursiveRef", "$id", "externalValue")):
-            raise ValueError("Dynamic references are unsupported")
+            raise ValueError(f"{location or '/'} Dynamic references are unsupported")
         if "$ref" in obj:
             locations[id(obj)] = location + "/$ref"
             try:
@@ -141,25 +141,26 @@ def check_reference_depth(spec: dict[str, Any], locations: dict[int, str]) -> No
     active: set[int] = set()
     heights: dict[int, int] = {}
 
-    def walk(node: Any, depth: int) -> int:
+    def walk(node: Any, depth: int, at: str) -> int:
         if not isinstance(node, (dict, list)) or id(node) in active:
             return 0
         if depth > 50:
-            raise ValueError("Reference depth exceeded")
+            raise ValueError(f"{at} Reference depth exceeded")
         if id(node) not in heights:
             active.add(id(node))
             children = node.values() if isinstance(node, dict) else node
-            height = max((walk(child, depth) for child in children), default=0)
+            height = max((walk(child, depth, at) for child in children), default=0)
             if isinstance(node, dict) and "$ref" in node:
                 try:
                     target = pointer(spec, node["$ref"])
                 except ValueError:
                     raise ValueError(f"{locations[id(node)]} Unresolved JSON pointer") from None
-                height = max(height, 1 + walk(target, depth + 1))
+                height = max(height, 1 + walk(target, depth + 1, locations[id(node)]))
             active.remove(id(node))
             heights[id(node)] = height
         if depth + heights[id(node)] > 50:
-            raise ValueError("Reference depth exceeded")
+            at = locations.get(id(node), at)
+            raise ValueError(f"{at} Reference depth exceeded")
         return heights[id(node)]
 
-    walk(spec, 0)
+    walk(spec, 0, "/")

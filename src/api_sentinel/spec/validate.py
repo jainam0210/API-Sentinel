@@ -59,3 +59,8 @@ def load(
         ) from None
     except (yaml.YAMLError, RecursionError):
         raise ValueError("/ Malformed or excessively nested YAML") from None
+    except ValueError as exc:
+        # Every input error starts with a pointer. Errors about the whole document use "/".
+        if type(exc) is not ValueError or str(exc).startswith("/"):
+            raise
+        raise ValueError(f"/ {exc}") from None
