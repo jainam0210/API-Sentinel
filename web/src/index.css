@@ -42,6 +42,8 @@ progress { width: 100%; height: .9rem; accent-color: var(--teal); }
 .skip-link:focus { transform: none; }
 .page-header { margin-bottom: 28px; }
 .page-title, .line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+/* Identifiers have no spaces to break at. */
+.line > a { min-width: 0; overflow-wrap: anywhere; }
 .page-title { align-items: end; gap: 20px; flex-wrap: wrap; }
 .page-title h1 { font-size: clamp(1.9rem, 3vw, 2.55rem); font-weight: 770; letter-spacing: -.047em; line-height: 1.12; }
 .page-title p { color: var(--muted); margin-top: 8px; }

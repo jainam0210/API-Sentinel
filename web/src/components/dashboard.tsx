@@ -18,7 +18,9 @@ export function Page({ title, description, actions, back }: {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     document.title = `${title} · API Sentinel`
-    heading.current?.focus()
+    // Announce in-app navigation. On the first page load focus stays at the top, so the
+    // skip link and the navigation come first. The router numbers its history entries.
+    if (window.history.state?.idx) heading.current?.focus()
   }, [title])
   return <header className="page-header">
     {back && <Link className="back-link" to={back.to}><ArrowLeft size={15} /> {back.text}</Link>}
@@ -98,8 +100,13 @@ export function Dialog({ title, close, children }: { title: string; close: () =>
   const id = useId()
   useEffect(() => {
     const dialog = ref.current
+    const opener = document.activeElement
     dialog?.showModal()
-    return () => dialog?.close()
+    return () => {
+      dialog?.close()
+      // The dialog is already removed here, so the browser cannot hand focus back itself.
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
+    }
   }, [])
   return <dialog ref={ref} aria-labelledby={id} onCancel={event => { event.preventDefault(); close() }}>
     <header className="dialog-header"><h2 id={id}>{title}</h2><Button onClick={close} aria-label="Close dialog">×</Button></header>
