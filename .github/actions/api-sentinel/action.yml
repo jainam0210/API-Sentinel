@@ -4,9 +4,18 @@ inputs:
   spec:
     description: Local OpenAPI file
     required: true
-  target:
+  base-url:
     description: Authorized base URL
-    required: true
+    required: false
+  target:
+    description: Alias for base-url used by existing workflows
+    required: false
+  strategies:
+    description: Comma-separated test strategies
+    default: positive,negative,boundary
+  fail-on:
+    description: Comma-separated CLI policy names (empty uses CLI configuration and defaults)
+    default: ''
   config:
     description: Sentinel configuration
     default: sentinel.toml
@@ -22,14 +31,24 @@ runs:
     - shell: bash
       env:
         SPEC_PATH: ${{ inputs.spec }}
-        TARGET_URL: ${{ inputs.target }}
+        TARGET_URL: ${{ inputs.base-url || inputs.target }}
+        STRATEGIES: ${{ inputs.strategies }}
+        FAIL_ON: ${{ inputs.fail-on }}
         CONFIG_PATH: ${{ inputs.config }}
         REPORT_DIR: ${{ inputs.reports }}
         EXPECTED_EXIT: ${{ inputs.expected }}
       run: |
         [[ "$EXPECTED_EXIT" =~ ^[01]$ ]] || exit 2
+        if [[ -z "$TARGET_URL" ]]; then
+          echo 'Set the base-url action input.' >&2
+          exit 2
+        fi
+        policy=()
+        if [[ -n "$FAIL_ON" ]]; then
+          policy=(--fail-on "$FAIL_ON")
+        fi
         status=0
         api-sentinel test "$SPEC_PATH" --config "$CONFIG_PATH" --base-url "$TARGET_URL" \
-          --seed 42 --max-examples 12 --strategies positive,negative,boundary \
+          --seed 42 --max-examples 12 --strategies "$STRATEGIES" "${policy[@]}" \
           --format json,junit,sarif --report-dir "$REPORT_DIR" || status=$?
         test "$status" -eq "$EXPECTED_EXIT"

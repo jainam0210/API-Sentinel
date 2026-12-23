@@ -255,6 +255,35 @@ def test_failure_analysis_exports_replay_comparison_and_sse(live, repo, monkeypa
     assert diff["changes"][0]["severity"] == "breaking"
     assert client.get(f"/api/v1/diffs/{diff['id']}").json() == diff
     assert client.get("/api/v1/diffs").json() == [diff]
+    unrelated_version = save_version(repo, project, DOC, label="unrelated")
+    unrelated = repo.create_run(cfg.model_copy(update={"spec_version_id": unrelated_version.id}))
+    repo.finish_run(unrelated.id, "completed")
+    for kind in ("json", "html", "md"):
+        content = client.get(f"/api/v1/reports/{rid}/export", params={"format": kind}).json()[
+            "content"
+        ]
+        other = client.get(
+            f"/api/v1/reports/{unrelated.id}/export", params={"format": kind}
+        ).json()["content"]
+        if kind == "json":
+            data = json.loads(content)
+            assert {item["id"] for item in data["comparisons"]} == {
+                comparison["id"],
+                replay.json()["id"],
+            }
+            assert data["spec_diffs"] == [diff]
+            assert "comparisons" not in json.loads(other) and "spec_diffs" not in json.loads(other)
+        else:
+            for section in (
+                "Regression comparisons",
+                "Resolved (1)",
+                "Specification changes",
+                "oasdiff",
+            ):
+                assert section in content
+            assert "Regression comparisons" not in other and "Specification changes" not in other
+            if kind == "html":
+                assert "<script" not in content and "<details>" in content
 
 
 def test_api_regression_options_control_replay_corpus_retention_and_latency(

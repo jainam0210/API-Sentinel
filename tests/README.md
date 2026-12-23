@@ -93,8 +93,7 @@ loopback ports. Capture raw output in private temporary files.
 
 Remaining release evidence includes the dialect and unsupported-constraint
 matrix, arbitrary reference error locations, query-only minimization metrics,
-failure timestamps after event retention, full regression and diff report
-composition, accessibility and responsive review, hosted Actions uploads,
+failure timestamps after event retention, accessibility and responsive review, hosted Actions uploads,
 and measured benchmarks including multi-seed performance and grouping.
 Desktop route assertions and local workflow commands do not establish
 those results.
@@ -110,3 +109,12 @@ Paths are relative to tests/. Each fault was observed failing in a temporary cop
 | F-07, F-11 | integration/engine/test_stateful.py, sequence, stored sequence, unshrunk, minimized and incomplete replay tests. Three answered attempts, fresh identifiers, all three labels, no label evidence after zero, one or two attempts | Reuse stale identifiers, replay twice, keep partial attempts, or drop the shared measurement |
 | F-15 | integration/engine/test_stateful.py, performance tests. Duration stop, measured rate within 1.1 times the limit, safe methods, label and ceilings | Double the rate, include writes, or lose the duration stop |
 | F-16 | e2e/test_bookstore_flow.py::test_demo_worker_rss (slow). At least 2,000 cases over all phases through the real worker. Peak is the kernel VmHWM value. The docstring has the command that writes bench/results/raw/step3a-worker-rss.json after every assertion passes | Hold 700 MB in the worker |
+
+## Step 3 lane B
+
+| Acceptance | Test |
+|---|---|
+| F-12 stored comparison and corpus replay | `integration/test_round1.py::test_two_target_replay` compares two saved runs from the installed CLI, checks both local target request counts for replay, and reads the persisted reports through the API. `unit/analysis/test_regression.py` checks that volatility suppresses scalar differences while preserving type and presence changes. |
+| F-20 workflow policy and configuration | `e2e/test_bookstore_flow.py::test_demo_ci` executes the composite shell step against both fixture variants and checks configurable strategies, policy exits and artifacts. `test_workflow_configuration` rejects duplicate YAML keys, checks the SARIF guard and example inputs, and executes the breaking diff job command. |
+| F-21 report evidence and safety | `integration/server/test_live_api.py::test_failure_analysis_exports_replay_comparison_and_sse` checks that JSON, Markdown and script-free HTML exports include relevant comparisons and spec changes. `integration/cli/test_engine_commands.py::test_cli_runs_policies_precedence_reports_and_compare` checks baseline evidence in run files and confirms the enriched JSON is still comparable. `unit/reports/test_exports.py` checks metadata, redaction and escaping. |
+| Retention and GC | `integration/test_round1.py::test_installed_gc_preserves_failure_corpus_and_summaries` runs the installed command on a disposable SQLite database and checks actual pruning, repeat cleanup, preserved findings and unchanged summaries. `integration/server/test_live_api.py::test_typed_gc_preserves_summary_and_corpus` checks the API cleanup route. |

@@ -117,6 +117,10 @@ def test_cli_runs_policies_precedence_reports_and_compare(tmp_path, monkeypatch)
         "run.py",
         "regression.json",
     }
+    export = json.loads((current / "run.json").read_bytes())
+    assert export["comparisons"] == [json.loads((current / "regression.json").read_bytes())]
+    assert "Newly failing (1)" in (current / "run.html").read_text()
+    assert "Newly failing (1)" in (current / "run.md").read_text()
     comparison = runner.invoke(
         main.app, ["compare", str(baseline / "run.json"), str(current / "run.json")]
     )

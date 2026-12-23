@@ -49,6 +49,8 @@ def read_report(path: Path) -> Report:
     data = json.loads(path.read_bytes())
     if not isinstance(data, dict):
         raise TypeError("Expected a run report")
+    for key in ("regression", "comparisons", "spec_diffs"):
+        data.pop(key, None)
     # The rendered coverage totals are derived from these existing contract fields.
     coverage = data.get("coverage")
     if isinstance(coverage, dict):
@@ -91,12 +93,16 @@ def write_reports(
     cases: list[CaseRecord],
     requested: list[Format],
     examples: list[ReplayCase],
+    comparison: RegressionReport | None = None,
 ) -> dict[str, str]:
     files: dict[str, str] = {}
     destination.mkdir(parents=True, exist_ok=True)
     for fmt in requested:
         path = destination / f"run.{EXTENSIONS.get(fmt, fmt)}"
-        path.write_text(report_export(report, fmt, cases=examples).content, encoding="utf-8")
+        export = report_export(
+            report, fmt, cases=examples, comparisons=[comparison] if comparison else ()
+        )
+        path.write_text(export.content, encoding="utf-8")
         files[fmt] = str(path.resolve())
     if "json" in requested:
         selected = corpus(

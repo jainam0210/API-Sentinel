@@ -653,9 +653,13 @@ class Repository:
                 limitations=limitations,
             )
 
-    def comparisons(self, project_id: str | None) -> list[r.RegressionReport]:
+    def comparisons(
+        self, project_id: str | None, *, run_id: str | None = None
+    ) -> list[r.RegressionReport]:
         with self.session() as db:
             query = filtered(select(m.Comparison), m.Comparison.project_id, project_id)
+            if run_id is not None:
+                query = query.where((m.Comparison.run_a == run_id) | (m.Comparison.run_b == run_id))
             return [
                 r.RegressionReport.model_validate(row.result_json)
                 for row in db.scalars(
@@ -694,9 +698,16 @@ class Repository:
                 db.flush()
         return self.comparison(report.id)
 
-    def diffs(self, project_id: str | None) -> list[r.SpecDiffReport]:
+    def diffs(
+        self, project_id: str | None, *, version_id: str | None = None
+    ) -> list[r.SpecDiffReport]:
         with self.session() as db:
             query = filtered(select(m.SpecDiff), m.SpecDiff.project_id, project_id)
+            if version_id is not None:
+                query = query.where(
+                    (m.SpecDiff.old_version_id == version_id)
+                    | (m.SpecDiff.new_version_id == version_id)
+                )
             return [
                 r.SpecDiffReport.model_validate(row.result_json)
                 for row in db.scalars(query.order_by(m.SpecDiff.created_at.desc(), m.SpecDiff.id))
