@@ -47,9 +47,43 @@ function Latency({ operations }: { operations: Data['OperationPerf'][] }) {
         {[op.min_ms, op.max_ms, op.mean_ms, op.median_ms, op.p95_ms].map((ms, index) => <td key={index}>{ms.toFixed(1)} ms</td>)}
         <td>{op.p99_ms === null ? 'n/a (n<100)' : `${op.p99_ms.toFixed(1)} ms`}</td>
         <td>{(op.error_rate * 100).toFixed(1)}%</td><td>{(op.timeout_rate * 100).toFixed(1)}%</td>
-        <td>{op.requests_per_second.toFixed(2)}</td></tr>)}
+        <td>{op.requests_per_second == null ? 'n/a' : op.requests_per_second.toFixed(2)}</td></tr>)}
     </Table>
   </> : <Empty>No latency samples recorded.</Empty>}</Panel>
+}
+
+const cleanupTitles: [string, string][] = [
+  ['created', 'created'], ['deleted', 'deletes accepted'], ['teardown', 'of them at teardown'], ['unconfirmed', 'unconfirmed leftovers'],
+  ['unidentified', 'unidentified'], ['failed', 'failed deletes'], ['refused', 'refused deletes'],
+]
+
+function phaseFacts(phase: Data['PhaseSummary']): [string, string][] {
+  const facts: [string, string][] = []
+  if (phase.label) facts.push(['Label', phase.label])
+  if (phase.stopped) facts.push(['Stopped early', phase.stopped])
+  if (phase.skipped_reason) facts.push(['Not run', phase.skipped_reason])
+  if (phase.lifecycle) facts.push(['Lifecycle', phase.lifecycle])
+  if (phase.skipped) facts.push(['Skipped cases', String(phase.skipped)])
+  if (phase.requests != null) facts.push(['Measurement', `${phase.requests} requests in ${phase.duration_seconds?.toFixed(2)} s`
+    + ` at ${phase.requests_per_second?.toFixed(2)} req/s, concurrency ${phase.concurrency}`])
+  const replayed = phase.reproduction
+  if (replayed && Object.values(replayed).some(Boolean)) {
+    facts.push(['Reproduction', `${replayed.complete ?? 0} measured with three replays, ${replayed.incomplete ?? 0} incomplete`])
+  }
+  const cleanup = phase.cleanup
+  if (cleanup && Object.keys(cleanup).length) {
+    facts.push(['Cleanup', cleanupTitles.map(([key, title]) => `${title} ${cleanup[key] ?? 0}`).join(', ')])
+  }
+  if (phase.stateful_minimization) facts.push(['Stateful minimization', phase.stateful_minimization])
+  return facts
+}
+
+function Phases({ phases }: { phases: Data['PhaseSummary'][] }) {
+  const reported = phases.map(phase => ({ name: phase.phase, facts: phaseFacts(phase) })).filter(phase => phase.facts.length)
+  return <Panel title="Engine phases">{reported.length ? reported.map(({ name, facts }) => <section key={name} aria-label={`${name} phase`}>
+    <h3 className="sentence-case">{words(name)}</h3>
+    <dl className="details">{facts.flatMap(([title, fact]) => [<dt key={title}>{title}</dt>, <dd key={`${title} value`}>{fact}</dd>])}</dl>
+  </section>) : <Empty>No phase had anything to report.</Empty>}</Panel>
 }
 
 function ResultDetails({ report }: { report: Data['Report'] }) {
@@ -68,7 +102,7 @@ function ResultDetails({ report }: { report: Data['Report'] }) {
   return <>
     {activeRun(run.status) && <p className="notice info">This run is active. Results may be partial.</p>}
     {run.config.allow_unsafe_production && <p className="notice danger">Unsafe production override enabled for this run.</p>}
-    <Metrics items={[[ 'Status', <Badge value={run.status} /> ], [ 'Cases', run.cases ],
+    <Metrics items={[[ 'Status', <Badge value={run.status} /> ], [ 'Cases', run.cases ], [ 'Passed', run.passed ?? '—' ],
       [ 'Failure observations', run.failures ], [ 'Unique failure groups', run.unique_groups ]]} />
     <Panel title="Run summary">
       <dl className="details"><dt>Target</dt><dd>{run.config.target.name} <Badge value={run.config.target.env_kind} /></dd>
@@ -95,6 +129,7 @@ function ResultDetails({ report }: { report: Data['Report'] }) {
           <span>{group.occurrences} {group.occurrences === 1 ? 'occurrence' : 'occurrences'} <Badge value={group.status} /></span>
         </li>)}</ul> : <Empty>No failure groups.</Empty>}</Panel>
     </div>
+    <Phases phases={report.phases ?? []} />
     <Latency operations={performance.operations} />
     <Coverage report={coverage} />
   </>

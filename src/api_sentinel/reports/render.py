@@ -76,8 +76,57 @@ def failure_export(item: ReplayCase, format: Literal["curl", "pytest", "json"]) 
     return Export(format=format, content=clean_text(content), media_type=MEDIA[format])
 
 
+def throughput(value: float | None) -> str:
+    return "throughput n/a (no performance phase)" if value is None else f"{value:.2f} req/s"
+
+
 def markdown_text(value: str) -> str:
     return re.sub(r"([\\`*_\[\]|!#])", r"\\\1", escape(value)).replace("\r", " ").replace("\n", " ")
+
+
+CLEANUP = {
+    "created": "created",
+    "deleted": "deletes accepted",
+    "teardown": "of them at teardown",
+    "unconfirmed": "unconfirmed leftovers",
+    "unidentified": "unidentified",
+    "failed": "failed deletes",
+    "refused": "refused deletes",
+}
+
+
+def phase_facts(phase: dict[str, Any]) -> list[tuple[str, str]]:
+    """Name what a phase reported, in the order every readable format shows it."""
+    facts: list[tuple[str, str]] = []
+    for key, title in (
+        ("label", "Label"),
+        ("stopped", "Stopped early"),
+        ("skipped_reason", "Not run"),
+        ("lifecycle", "Lifecycle"),
+    ):
+        if phase.get(key):
+            facts.append((title, str(phase[key])))
+    if phase.get("skipped"):
+        facts.append(("Skipped cases", str(phase["skipped"])))
+    if phase.get("requests") is not None:
+        rate = phase.get("requests_per_second")
+        measurement = (
+            f"{phase['requests']} requests in {phase['duration_seconds']:.2f} s"
+            f" at {rate:.2f} req/s, concurrency {phase['concurrency']}"
+        )
+        facts.append(("Measurement", measurement))
+    if (reproduction := phase.get("reproduction")) and any(reproduction.values()):
+        counted = (
+            f"{reproduction.get('complete', 0)} measured with three replays,"
+            f" {reproduction.get('incomplete', 0)} incomplete"
+        )
+        facts.append(("Reproduction", counted))
+    if cleanup := phase.get("cleanup"):
+        counts = ", ".join(f"{title} {cleanup.get(k, 0)}" for k, title in CLEANUP.items())
+        facts.append(("Cleanup", counts))
+    if phase.get("stateful_minimization"):
+        facts.append(("Stateful minimization", phase["stateful_minimization"]))
+    return facts
 
 
 def markdown(data: dict[str, Any]) -> str:
@@ -110,6 +159,12 @@ def markdown(data: dict[str, Any]) -> str:
         f" · Reproducibility {failure['reproducibility']}"
         for failure in data["failures"]
     )
+    if data["phases"]:
+        lines.extend(["", "## Phases", ""])
+    for phase in data["phases"]:
+        facts = phase_facts(phase)
+        detail = " · ".join(f"{title}: {markdown_text(value)}" for title, value in facts)
+        lines.append(f"- {markdown_text(phase['phase'])}{' · ' if detail else ''}{detail}")
     coverage = data["coverage"]
     lines.extend(
         [
@@ -137,7 +192,7 @@ def markdown(data: dict[str, Any]) -> str:
             f"- {markdown_text(op['operation_id'])} · n={op['n']} · min {op['min_ms']:.2f} ms"
             f" · max {op['max_ms']:.2f} ms · mean {op['mean_ms']:.2f} ms · median {op['median_ms']:.2f} ms"
             f" · p95 {op['p95_ms']:.2f} ms · p99 {p99} · errors {op['error_rate']:.1%}"
-            f" · timeouts {op['timeout_rate']:.1%} · {op['requests_per_second']:.2f} req/s"
+            f" · timeouts {op['timeout_rate']:.1%} · {throughput(op['requests_per_second'])}"
         )
     if data.get("comparisons"):
         lines.extend(["", "## Regression comparisons"])
@@ -205,6 +260,11 @@ def junit(data: dict[str, Any]) -> str:
             f"engine.{name}": version
             for name, version in data["run"]["config"]["engine_versions"].items()
         },
+        **{
+            f"phase.{phase['phase']}.{title}": value
+            for phase in data["phases"]
+            for title, value in phase_facts(phase)
+        },
     }.items():
         xml.SubElement(properties, "property", name=xml_text(name), value=xml_text(value))
     if not failures:
@@ -256,6 +316,7 @@ def sarif(data: dict[str, Any]) -> str:
                     "properties": {
                         "runId": data["run"]["id"],
                         "limitations": data["limitations"],
+                        "phases": data["phases"],
                         "engineVersions": data["run"]["config"]["engine_versions"],
                     },
                 }
@@ -281,6 +342,10 @@ def tables(data: dict[str, Any]) -> str:
         writer.writerow(("engine_versions", "", csv_cell(name), csv_cell(version)))
     for limitation in data["limitations"] or ["None recorded."]:
         writer.writerow(("limitations", "", "limitation", csv_cell(limitation)))
+    for phase in data["phases"]:
+        for title, value in phase_facts(phase):
+            writer.writerow(("phases", phase["phase"], title, csv_cell(value)))
+    missing = {"p99_ms": "n/a (n<100)", "requests_per_second": "n/a (no performance phase)"}
     for operation in data["performance"]["operations"]:
         for key, value in operation.items():
             if key != "operation_id":
@@ -289,7 +354,7 @@ def tables(data: dict[str, Any]) -> str:
                         "latency",
                         csv_cell(operation["operation_id"]),
                         key,
-                        "n/a (n<100)" if value is None else value,
+                        missing[key] if value is None else value,
                     )
                 )
     label = data["coverage"]["label"]
@@ -386,7 +451,7 @@ def _report_export(
             content = metadata + unavailable + "".join(scripts)
     elif format == "html":
         content = _ENV.get_template("report.html").render(
-            data, regression_sections=REGRESSION_SECTIONS
+            data, regression_sections=REGRESSION_SECTIONS, phase_facts=phase_facts
         )
     else:
         renderers = {

@@ -422,6 +422,41 @@ test('Results shows endpoint, failure, latency, coverage, and comparison data', 
   expect(screen.getByRole('link', { name: 'Compare run' })).toHaveAttribute('href', '/regressions?project=p&current=r')
 })
 
+test('Results shows phase cleanup, reproduction, link source, label and unmeasured throughput', async () => {
+  server.use(http.get(endpoint('/reports/r'), () => HttpResponse.json({
+    ...report,
+    run: { ...run, passed: 45 },
+    coverage: { ...report.coverage, operations: [{ ...report.coverage.operations[0], links_exercised: ['inferred a', 'user b'] }] },
+    performance: { run_id: run.id, operations: [{ ...report.performance.operations[0], requests_per_second: null }] },
+    phases: [
+      { phase: 'examples', skipped: 0, reproduction: { complete: 0, incomplete: 0 } },
+      { phase: 'stateful', skipped: 0, reproduction: { complete: 3, incomplete: 2 },
+        cleanup: { created: 9, deleted: 7, unconfirmed: 4 }, stateful_minimization: 'not achieved' },
+      { phase: 'performance', skipped: 0, label: 'controlled measurement, not a load test', requests: 50,
+        duration_seconds: 2, requests_per_second: 25, concurrency: 4 },
+    ],
+  })))
+  open('/runs/r')
+  const stateful = within(await screen.findByRole('region', { name: 'stateful phase' }))
+  expect(stateful.getByText(/unconfirmed leftovers 4/)).toBeVisible()
+  expect(stateful.getByText('3 measured with three replays, 2 incomplete')).toBeVisible()
+  expect(stateful.getByText('not achieved')).toBeVisible()
+  const performance = within(screen.getByRole('region', { name: 'performance phase' }))
+  expect(performance.getByText('controlled measurement, not a load test')).toBeVisible()
+  expect(performance.getByText('50 requests in 2.00 s at 25.00 req/s, concurrency 4')).toBeVisible()
+  expect(screen.queryByRole('region', { name: 'examples phase' })).not.toBeInTheDocument()
+  expect(screen.getByText(/inferred a/)).toBeVisible()
+  expect(within(screen.getByRole('region', { name: 'Latency measurements' })).getByText('n/a')).toBeVisible()
+  expect(screen.getByText('Passed').parentElement).toHaveTextContent('45')
+})
+
+test('Live run shows the stored passed count when progress events are gone', async () => {
+  server.use(http.get(endpoint('/runs/r'), () => HttpResponse.json({ ...run, passed: 45 })),
+    http.get(endpoint('/runs/r/events'), () => new HttpResponse('', { headers: { 'Content-Type': 'text/event-stream' } })))
+  open('/runs/r/live')
+  expect((await screen.findByText('Passed')).parentElement).toHaveTextContent('45')
+})
+
 test('Results charts p95 alongside the median for an operation', async () => {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(720)
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(180)

@@ -363,7 +363,10 @@ def test_cli_test_exit_codes(tmp_path, monkeypatch, kind, code):
         args += ["--seed", "-1"]
     result = runner.invoke(main.app, args)
     assert result.exit_code == code, (result.output, result.exception)
-    assert "private details" not in result.output
+    if kind == "internal":
+        # Step 3M item 2: name the class and the redacted first line, never a traceback.
+        assert "Engine execution failed: RuntimeError" in result.output
+        assert "Traceback" not in result.output
 
 
 def test_full_run_canary_covers_sqlite_logs_sse_and_every_export(tmp_path, monkeypatch, caplog):
@@ -559,3 +562,27 @@ def test_include_secrets_resolves_current_env_for_confirmed_curl_stdout_only(tmp
             assert (
                 shlex.quote(f"Authorization: Bearer {secret}").encode() not in path.read_bytes()
             ), path.name
+
+
+@pytest.mark.parametrize("where", ["engine", "adapter"])
+def test_engine_failure_names_the_exception_without_leaking(tmp_path, monkeypatch, where):
+    path = spec(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    canary = "canary-exception-value-91"
+    monkeypatch.setenv("FAIL_TOKEN", canary)
+
+    def explode(*args, **kwargs):
+        raise RuntimeError(f"socket state lost for {canary}\nquoted input on a later line")
+
+    if where == "engine":
+        monkeypatch.setattr("api_sentinel.engine.transport.Transport.send", explode)
+    else:
+        monkeypatch.setattr("api_sentinel.cli.execution.SharedEngine.run", explode)
+    result = runner.invoke(
+        main.app,
+        ["test", str(path), "--base-url", "http://127.0.0.1:9", "--auth", "bearer:env:FAIL_TOKEN"],
+    )
+    assert result.exit_code == 4, (result.output, result.exception)
+    assert "Engine execution failed: RuntimeError" in result.output
+    assert "socket state lost for [REDACTED]" in result.output
+    assert canary not in result.output and "later line" not in result.output

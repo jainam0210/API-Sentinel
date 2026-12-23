@@ -1,4 +1,5 @@
 import http.client
+from collections.abc import Mapping
 from threading import BoundedSemaphore, Lock
 from time import monotonic
 from typing import Any
@@ -18,6 +19,42 @@ from .capture import bounded, decode
 from .checks import check
 from .phases.generate import Case
 from .plugins import Plugin, evaluate
+
+
+def credentials_repaired(case: Case, written: set[tuple[str, str]]) -> bool:
+    """Whether the configured credentials replaced something a negative case had broken.
+
+    What stays broken may be harmless alone, such as an extra query parameter. Other
+    cases break those parts without touching the credentials.
+    """
+    meta = case.meta
+    if meta is None:
+        return False
+    data: Any = meta.phase.data
+    broken = {
+        (item.parameter_location, item.parameter)
+        for item in (getattr(data, "mutations", None) or [data])
+    }
+    return any(
+        location is not None and name and (location.value, name.lower()) in written
+        for location, name in broken
+    )
+
+
+def satisfies(
+    requirements: list[dict[str, Any]],
+    schemes: Mapping[str, Any],
+    written: set[tuple[str, str]],
+) -> bool:
+    """Whether the credentials just applied meet one of the operation's security requirements."""
+
+    def field(name: str) -> tuple[str, str]:
+        scheme = schemes.get(name) or {}
+        if scheme.get("type") == "apiKey":
+            return str(scheme.get("in")), str(scheme.get("name")).lower()
+        return "header", "authorization"
+
+    return any(item and all(field(name) in written for name in item) for item in requirements)
 
 
 def check_arrays(value: Any, limit: int) -> None:
@@ -51,6 +88,7 @@ class Transport:
         self.credentials = credentials
         self.run_id = run_id
         self.stateful_response: Response | None = None
+        self.schemes: Mapping[str, Any] = {}
 
     def send(
         self,
@@ -60,12 +98,22 @@ class Transport:
         *,
         probe: bool = False,
         negative_input: bool = False,
+        judged: bool = True,
     ) -> CaseRecord:
         with self.slots:
-            return self._send(case, op, phase, probe=probe, negative_input=negative_input)
+            return self._send(
+                case, op, phase, probe=probe, negative_input=negative_input, judged=judged
+            )
 
     def _send(
-        self, case: Case, op: Operation, phase: str, *, probe: bool, negative_input: bool
+        self,
+        case: Case,
+        op: Operation,
+        phase: str,
+        *,
+        probe: bool,
+        negative_input: bool,
+        judged: bool,
     ) -> CaseRecord:
         config = self.config
         credentials = self.credentials
@@ -107,14 +155,27 @@ class Transport:
             "body": None,
         }
         has_body = False
+        authenticated = False
         response = None
         start = monotonic()
         elapsed = 0.0
         try:
             for retry in (False, True):
                 if not anonymous:
+                    sent = {"header": headers, "query": query, "cookie": cookies}
+                    before = {location: dict(values) for location, values in sent.items()}
                     with self.auth_lock:
                         credentials.apply(headers, query, cookies, retry=retry)
+                    if not retry:
+                        written = {
+                            (location, key.lower())
+                            for location, values in sent.items()
+                            for key, value in values.items()
+                            if before[location].get(key) != value
+                        }
+                        authenticated = satisfies(op.security, self.schemes, written)
+                        if negative:
+                            judged = judged and not credentials_repaired(case, written)
                 prepared = requests.Request(
                     **kwargs, params=query, headers=headers, cookies=cookies
                 ).prepare()
@@ -172,6 +233,8 @@ class Transport:
                 anonymous=anonymous,
                 operation_id=op.operation_id,
                 probe=probe,
+                judged=judged,
+                authenticated=authenticated,
             )
         except (OSError, http.client.HTTPException) as exc:
             elapsed = monotonic() - start

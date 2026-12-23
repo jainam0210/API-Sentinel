@@ -45,7 +45,7 @@ def test_coverage_parameters_statuses_counts_and_links():
 
 def test_perf_percentiles_threshold_sample_size_rates():
     samples = [perf_stats.Sample("op", float(i), i != 99, i == 99) for i in range(100)]
-    item = perf_stats.summarize("r", samples, 2).operations[0]
+    item = perf_stats.summarize("r", samples, 2, {"op": 100}).operations[0]
     assert (item.n, item.min_ms, item.max_ms, item.mean_ms, item.median_ms) == (
         100,
         0,
@@ -57,6 +57,8 @@ def test_perf_percentiles_threshold_sample_size_rates():
     assert item.p99_ms == pytest.approx(98.01)
     assert item.error_rate == item.timeout_rate == 0.01
     assert item.requests_per_second == 50
+    assert perf_stats.summarize("r", samples, 2, {"op": 10}).operations[0].requests_per_second == 5
+    assert perf_stats.summarize("r", samples, 2).operations[0].requests_per_second is None
     short = perf_stats.summarize("r", samples[:-1], 1)
     assert short.operations[0].p99_ms is None
     assert perf_stats.threshold_violations(short, {"op": 90}) == short.operations

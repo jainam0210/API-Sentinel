@@ -117,7 +117,7 @@ function LiveActivity({ run }: { run: Data['RunSummary'] }) {
       actions={<><Button asChild><Link to={path}>View results</Link></Button>
         {active && <Button onClick={() => { cancel.reset(); setConfirm(true) }} disabled={cancelRequested}><Square size={15} /> Cancel run</Button>}</>} />
     {run.config.allow_unsafe_production && <p className="notice danger">Unsafe production override enabled for this run.</p>}
-    <Metrics items={[[ 'Cases', cases ], [ 'Passed', activity.passed ?? '—' ], [ 'Failures', failures ],
+    <Metrics items={[[ 'Cases', cases ], [ 'Passed', activity.passed ?? run.passed ?? '—' ], [ 'Failures', failures ],
       [ 'Unique groups', Math.max(run.unique_groups, activity.uniqueGroups ?? 0) ], [ 'Elapsed', elapsed === undefined ? '—' : `${elapsed} s` ]]} />
     <Panel title="Run progress" action={<Badge value={status} />}>
       <div className="line"><span className="actions"><Radio size={18} />{activity.phase ? words(activity.phase) : active ? 'Waiting for phase updates' : 'Run ended'}</span>

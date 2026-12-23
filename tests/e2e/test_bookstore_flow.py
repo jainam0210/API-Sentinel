@@ -409,3 +409,70 @@ def test_workflow_configuration(tmp_path):
     settings = config_for(read_config(Path("examples/sentinel.toml")), base_url=None)
     assert settings.target.allowed_methods == ["GET", "HEAD", "OPTIONS"]
     assert settings.checks.ignore_volatile == ["$.request_id", "$.updated_at"]
+
+
+@pytest.mark.parametrize("bookstore", ["correct"], indirect=True)
+@pytest.mark.parametrize("body", [None, 'body={title="Probe", author="CLI", price_cents=100}'])
+def test_cli_confirmed_lifecycle(bookstore, body, tmp_path):
+    """The create request carries a JSON body and type, with or without a configured body."""
+    config = tmp_path / "sentinel.toml"
+    config.write_text(f"""[auth]
+kind="api_key"
+location="header"
+name="X-API-Key"
+[auth.values]
+key="env:BOOK_KEY"
+[target]
+base_url="{bookstore}"
+env_kind="local"
+allowed_methods=["GET","POST","PATCH","DELETE"]
+[limits]
+rate_limit_rps=100
+[selection]
+operation_ids=["createBook","getBook","updateBook","deleteBook"]
+[strategies.stateful]
+enabled=true
+[strategies.stateful.options.crud]
+create="createBook"
+read="getBook"
+update="updateBook"
+delete="deleteBook"
+changes={{price_cents=1234}}
+{body or ""}
+""")
+    result = subprocess.run(
+        [
+            str(Path(sys.executable).with_name("api-sentinel")),
+            "test",
+            str(SPEC),
+            "--config",
+            str(config),
+            "--strategies",
+            "stateful",
+            "--seed",
+            "42",
+            "--report-dir",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        check=False,
+        timeout=70,
+    )
+    assert result.returncode == 0, result.stderr
+    # The final 404 is the point of the lifecycle, not a rejected valid request.
+    assert json.loads((tmp_path / "run.json").read_text())["failures"] == []
+    cases = json.loads((tmp_path / "run.corpus.json").read_text())["cases"]
+    steps = [c for c in cases if c["phase"] == "stateful"]
+    assert steps[0]["request"]["content_type"] == "application/json"
+    assert [(c["request"]["method"], c["response"]["status"]) for c in steps] == [
+        ("POST", 201),
+        ("GET", 200),
+        ("PATCH", 200),
+        ("GET", 200),
+        ("DELETE", 204),
+        ("GET", 404),
+    ]
+    books = httpx.get(
+        bookstore + "/books", headers={"X-API-Key": "bookstore-demo-key"}, trust_env=False
+    )
+    assert books.json()["total"] == 6

@@ -12,6 +12,7 @@ from uuid import uuid4
 from hypothesis import Phase, seed, settings
 from hypothesis.errors import Flaky
 from hypothesis.reporting import with_reporter
+from schemathesis import GenerationMode
 
 from api_sentinel.contracts import CaseRecord, Operation, RunConfig
 from api_sentinel.contracts.results import CheckResult
@@ -20,7 +21,7 @@ from api_sentinel.spec.registry import Registry, resolve
 from api_sentinel.spec.safe_refs import pointer
 
 from ..budget import StopRun
-from .generate import Case
+from .generate import Case, property_cases
 
 if TYPE_CHECKING:
     from ..orchestrator import Execution
@@ -344,7 +345,9 @@ class Sequence:
             self.budget.cleaning = False
         return after is not None and lists(after, item.field, item.identifier)
 
-    def call(self, case: Case, *, negative: bool = False) -> tuple[CaseRecord, Any]:
+    def call(
+        self, case: Case, *, negative: bool = False, judged: bool = True
+    ) -> tuple[CaseRecord, Any]:
         op = self.registry.operations[
             next(
                 key
@@ -371,7 +374,9 @@ class Sequence:
         self.budget.reserved = held + bool(cleaners) + guess
         try:
             before = self.listing(op, path) if guess else None
-            record = self.transport.send(case, op, "stateful", negative_input=negative)
+            record = self.transport.send(
+                case, op, "stateful", negative_input=negative, judged=judged
+            )
         finally:
             self.budget.reserved = len(self.pending)
         wire = self.transport.stateful_response
@@ -440,6 +445,10 @@ def verify(config: RunConfig, record: CaseRecord, previous: str) -> None:
     body = record.response.body
     if previous == crud["delete"]:
         ok = status in (404, 410)
+        for check in record.checks:
+            # The refusal is the expected result, not a rejected valid request.
+            if ok and check.name == "positive_data_acceptance":
+                check.result, check.message = "skip", ""
     elif previous == crud["update"]:
         ok = (
             status < 300
@@ -464,7 +473,7 @@ def repeat(
     done: Callable[[CaseRecord], object] | None = None,
 ) -> list[CaseRecord]:
     """Replay recorded steps with fresh identifiers. Always clean up, even when stopped."""
-    from ..orchestrator import negative_input, restore
+    from ..orchestrator import judged, negative_input, restore
 
     binder = Rebinder(steps.links, steps.registry)
     results = []
@@ -475,7 +484,7 @@ def repeat(
                 raise ValueError("Missing replay operation")
             case = restore(steps.schema, op, item)
             binder.apply(case, op.operation_id)
-            actual, _ = steps.call(case, negative=negative_input(item))
+            actual, _ = steps.call(case, negative=negative_input(item), judged=judged(item))
             binder.observe(item, actual)
             results.append(actual)
             if done:
@@ -483,6 +492,20 @@ def repeat(
     finally:
         steps.cleanup()
     return results
+
+
+def valid_body(operation: Any, number: int) -> dict[str, Any]:
+    """Draw one schema-valid request body for a lifecycle create without a configured one."""
+    drawn: dict[str, Any] = {}
+
+    def keep(case: Case) -> None:
+        drawn.update(body=case.body, media_type=case.media_type)
+
+    if not operation.body:
+        return drawn
+    strategy = operation.as_strategy(generation_mode=GenerationMode.POSITIVE)
+    property_cases(strategy, number, 1, keep, lambda first, final: None, shrink=False)
+    return drawn
 
 
 def stateful(execution: "Execution", registry: Registry) -> None:
@@ -643,10 +666,7 @@ def stateful(execution: "Execution", registry: Registry) -> None:
             machine = Machine()
             machine.steps.records = records
             try:
-                fields: dict[str, Any] = {}
-                if "body" in crud:
-                    fields.update(body=crud["body"], media_type="application/json")
-                machine.call(schema[create.path]["POST"].Case(**fields))
+                machine.call(schema[create.path]["POST"].Case(**created))
                 params = next(
                     (
                         item.params
@@ -679,6 +699,10 @@ def stateful(execution: "Execution", registry: Registry) -> None:
             finally:
                 machine.teardown()
 
+        if "body" in crud:
+            created = {"body": crud["body"], "media_type": "application/json"}
+        else:
+            created = valid_body(schema[create.path]["POST"], config.seed)
         records: list[CaseRecord] = []
         shorter: list[CaseRecord] = []
         try:

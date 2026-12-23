@@ -90,7 +90,7 @@ class Failure(Contract):
     original_case_id: str
     minimized_case_id: str | None
     minimization: Literal["succeeded", "not_applicable", "failed", "not_attempted"]
-    reproducibility: Literal["deterministic", "flaky", "not_reproduced"]
+    reproducibility: Literal["deterministic", "flaky", "not_reproduced", "not_attempted"]
     seed: int
     fingerprint: str
 
@@ -189,6 +189,10 @@ class RunSummary(Contract):
     cases: int
     failures: int
     unique_groups: int
+    passed: int | None = Field(
+        default=None,
+        description="Cases with no failed check, kept when retention prunes progress events.",
+    )
 
 
 class OperationCoverage(Contract):
@@ -223,7 +227,9 @@ class OperationPerf(Contract):
     p99_ms: float | None
     error_rate: float
     timeout_rate: float
-    requests_per_second: float
+    requests_per_second: float | None = Field(
+        description="Performance phase cases over that phase's duration, null without the phase."
+    )
 
 
 class PerfSummary(Contract):
@@ -277,6 +283,26 @@ class SpecDiffReport(DiffRequest):
     changes: list[SpecChange]
 
 
+class PhaseSummary(Contract):
+    """What one engine phase reported when it ended."""
+
+    phase: str
+    skipped: int = 0
+    stopped: str | None = None
+    skipped_reason: str | None = None
+    lifecycle: str | None = None
+    label: str | None = None
+    requests: int | None = None
+    duration_seconds: float | None = None
+    requests_per_second: float | None = None
+    concurrency: int | None = None
+    rate_limit_rps: float | None = None
+    restarts: int | None = None
+    reproduction: dict[str, int] = Field(default_factory=dict)
+    cleanup: dict[str, int] = Field(default_factory=dict)
+    stateful_minimization: Literal["supported", "not achieved"] | None = None
+
+
 class Report(Contract):
     run: RunSummary
     failures: list[Failure]
@@ -284,3 +310,4 @@ class Report(Contract):
     coverage: CoverageReport
     performance: PerfSummary
     limitations: list[str]
+    phases: list[PhaseSummary] = Field(default_factory=list)

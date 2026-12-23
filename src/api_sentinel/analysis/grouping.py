@@ -38,8 +38,10 @@ def failure_record(
         if attempted_minimization
         else "not_attempted",
         reproducibility=(
-            "deterministic"
-            if len(replay_outcomes) == 3 and all(replay_outcomes)
+            "not_attempted"
+            if len(replay_outcomes) != 3
+            else "deterministic"
+            if all(replay_outcomes)
             else "flaky"
             if any(replay_outcomes)
             else "not_reproduced"

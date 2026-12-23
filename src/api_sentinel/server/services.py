@@ -3,7 +3,12 @@
 from collections.abc import Callable
 
 from api_sentinel.analysis.regression import compare, corpus, options
-from api_sentinel.cli.execution import Engine, engine_adapter, replay_cases
+from api_sentinel.cli.execution import (
+    Engine,
+    engine_adapter,
+    replay_cases,
+    replay_sequence,
+)
 from api_sentinel.contracts import results as r
 from api_sentinel.contracts.api import Export
 from api_sentinel.reports.render import Format, report_export
@@ -84,17 +89,22 @@ class Services:
         run = self.repo.run(failure.run_id)
         original, minimized = self.repo.failure_cases(failure_id)
         example = minimized or original
-        cases = [example]
         if example.sequence_id is not None:
-            cases = [
-                case for case in self.repo.cases(run.id) if case.sequence_id == example.sequence_id
-            ]
-            cases.sort(key=lambda case: case.step_index if case.step_index is not None else -1)
+            return self.replay_sequence(run.id, example.sequence_id)[example.step_index or 0]
+        if example.request.body_truncated:
+            raise Conflict("Replay requires complete request bodies")
+        document = self.repo.document(run.config.spec_version_id)
+        return replay_cases(self.engine(), run.config, [example], document)[0]
+
+    def replay_sequence(self, run_id: str, sequence_id: str) -> list[r.CaseRecord]:
+        run = self.repo.run(run_id)
+        cases = [case for case in self.repo.cases(run_id) if case.sequence_id == sequence_id]
+        if not cases:
+            raise Missing("Sequence not found")
         if any(case.request.body_truncated for case in cases):
             raise Conflict("Replay requires complete request bodies")
         document = self.repo.document(run.config.spec_version_id)
-        replayed = replay_cases(self.engine(), run.config, cases, document)
-        return replayed[next(index for index, case in enumerate(cases) if case.id == example.id)]
+        return replay_sequence(self.engine(), run.config, cases, document, sequence_id)
 
     def compare(self, body: r.Comparison) -> r.RegressionReport:
         runs = [self.repo.run(identifier) for identifier in (body.run_a, body.run_b)]

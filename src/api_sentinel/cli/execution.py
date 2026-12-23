@@ -36,6 +36,17 @@ class Engine(Protocol):
         document: dict[str, Any] | None,
     ) -> Sequence[r.CaseRecord]: ...
 
+    def replay_sequence(
+        self,
+        config: c.RunConfig,
+        cases: Sequence[r.CaseRecord],
+        document: dict[str, Any] | None,
+        sequence_id: str,
+    ) -> Sequence[r.CaseRecord]: ...
+
+
+REPLAY_REFUSED = "Replay requires a compatible operation, active credentials and remaining budget"
+
 
 @dataclass
 class SharedEngine:
@@ -47,7 +58,7 @@ class SharedEngine:
         if row.status == "error":
             if bridge.reason == "environment":
                 raise ConnectionError
-            raise ExecutionFailed("Engine execution failed")
+            raise ExecutionFailed(f"Engine execution failed: {bridge.detail}")
 
     def replay_cases(
         self, config: c.RunConfig, cases: Sequence[r.CaseRecord], document: dict[str, Any] | None
@@ -59,9 +70,25 @@ class SharedEngine:
         except orchestrator.ReplayLimit:
             raise
         except (ValueError, KeyError, OSError) as exc:
-            raise Conflict(
-                "Replay requires a compatible operation, active credentials and remaining budget"
-            ) from exc
+            raise Conflict(REPLAY_REFUSED) from exc
+
+    def replay_sequence(
+        self,
+        config: c.RunConfig,
+        cases: Sequence[r.CaseRecord],
+        document: dict[str, Any] | None,
+        sequence_id: str,
+    ) -> Sequence[r.CaseRecord]:
+        if not document:
+            raise ValueError("A specification is required for replay")
+        try:
+            return orchestrator.replay_sequence(
+                config, cases, document, sequence_id, session=self.sessions
+            )
+        except orchestrator.ReplayLimit:
+            raise
+        except (ValueError, KeyError, OSError) as exc:
+            raise Conflict(REPLAY_REFUSED) from exc
 
 
 def engine_adapter(sessions: dict[str, str] | None = None) -> Engine:
@@ -88,6 +115,24 @@ def replay_cases(
         return [safe_case(item) for item in items]
 
 
+def replay_sequence(
+    adapter: Engine,
+    config: c.RunConfig,
+    cases: Sequence[r.CaseRecord],
+    document: dict[str, Any] | None,
+    sequence_id: str,
+) -> list[r.CaseRecord]:
+    """Replay a stored sequence through the engine, which binds fresh identifiers."""
+    with run_scope(config.auth):
+        try:
+            items = list(adapter.replay_sequence(config, cases, document, sequence_id))
+        except orchestrator.ReplayLimit as stop:
+            raise Conflict("Replay budget exhausted") from stop
+        if len(items) != len(cases):
+            raise ExecutionFailed("Replay adapter returned a different number of cases")
+        return [safe_case(item) for item in items]
+
+
 def runtime_config(config: c.RunConfig) -> c.RunConfig:
     versions = {
         name: version(name)
@@ -105,6 +150,7 @@ class Sink:
     cases: list[r.CaseRecord] = field(default_factory=list)
     failures: list[r.Failure] = field(default_factory=list)
     link_hits: set[tuple[str, str]] = field(default_factory=set)
+    phases: list[r.PhaseSummary] = field(default_factory=list)
 
     plugins: tuple[Plugin, ...] = ()
     user_yaml: str = ""
@@ -137,6 +183,9 @@ class Sink:
         return result
 
     def emit(self, event_type: str, payload: r.Data) -> None:
+        if not self.repository and event_type == "phase_done":
+            with run_scope(self.config.auth):
+                self.phases.append(perf_stats.phase_summary(redact(payload)))
         if self.repository and event_type not in {
             "run_started",
             "run_done",
@@ -188,6 +237,7 @@ class Capture:
             return
         if event.type == "run_error":
             self.reason = str(event.payload.get("reason"))
+            self.detail = str(event.payload.get("message"))
         payload = event.payload.copy()
         if event.type == "progress":
             self.last_progress = payload
@@ -244,7 +294,10 @@ class Capture:
                 minimized=final,
                 attempted_minimization=original.phase in ("positive", "negative")
                 or (original.step_index == 3 and name == "stateful_inconsistency"),
-                replay_outcomes=[matches(item) for item in replays] if final else [],
+                # Replays of a shrunk case say nothing about a check it no longer fails.
+                replay_outcomes=[matches(item) for item in replays]
+                if final or not minimized
+                else [],
             )
             saved = self.sink.failure(failure)
             self.groups.add(saved.group_id)
@@ -291,10 +344,15 @@ def run_in_process(
         if repo:
             repo.finish_run(sink.run_id, "error", reason="Target was unavailable")
         raise TargetUnavailable("Target was unavailable") from None
-    except Exception:  # noqa: BLE001 - engine failures cross the CLI boundary as exit code 4.
+    except Exception as exc:  # noqa: BLE001 - engine failures cross the CLI boundary as exit code 4.
+        if isinstance(exc, ExecutionFailed):
+            message = str(exc)
+        else:
+            with run_scope(sink.config.auth):
+                message = f"Engine execution failed: {orchestrator.describe(exc)}"
         if repo:
-            repo.finish_run(sink.run_id, "error", reason="Engine execution failed")
-        raise ExecutionFailed("Engine execution failed") from None
+            repo.finish_run(sink.run_id, "error", reason=message)
+        raise ExecutionFailed(message) from None
     if repo:
         repo.finish_run(sink.run_id, "completed")
         return repo.report(sink.run_id), repo.cases(sink.run_id)
@@ -328,14 +386,17 @@ def run_in_process(
             cases=len(sink.cases),
             failures=len(sink.failures),
             unique_groups=len(groups),
+            passed=sum(not any(c.result == "fail" for c in case.checks) for case in sink.cases),
         ),
         failures=sink.failures,
+        phases=sink.phases,
         groups=list(groups.values()),
         coverage=coverage.summarize(sink.run_id, operations, sink.cases, link_hits=sink.link_hits),
         performance=perf_stats.summarize(
             sink.run_id,
             [perf_stats.sample(case) for case in sink.cases],
-            (finished - start).total_seconds(),
+            perf_stats.performance_seconds(sink.phases),
+            perf_stats.measured_counts(sink.cases),
         ),
         limitations=sorted(
             {f"Unsupported spec construct: {item}" for op in operations for item in op.unsupported}

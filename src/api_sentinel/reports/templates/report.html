@@ -25,6 +25,8 @@ details { margin: .5rem 0; }
 <ul>{% for name, version in run.config.engine_versions|dictsort %}<li>{{ name }} {{ version }}</li>{% else %}<li>None recorded.</li>{% endfor %}</ul>
 <h2>Failures</h2>
 <ul>{% for failure in failures %}<li>{{ failure.operation_id }} · {{ failure.classification }} · {{ failure.explanation }} · Minimization {{ failure.minimization }} · Reproducibility {{ failure.reproducibility }}</li>{% else %}<li>No failures recorded</li>{% endfor %}</ul>
+{% if phases %}<h2>Phases</h2>
+<ul>{% for phase in phases %}<li>{{ phase.phase }}<ul>{% for title, value in phase_facts(phase) %}<li>{{ title }}: {{ value }}</li>{% endfor %}</ul></li>{% endfor %}</ul>{% endif %}
 <h2>{{ coverage.label }}</h2>
 <p>Operations tested {{ coverage.operations_tested }}/{{ coverage.operations_total }}</p>
 <p>Documented status hits {{ coverage.documented_status_hits }}/{{ coverage.documented_status_total }}</p>
@@ -35,7 +37,7 @@ details { margin: .5rem 0; }
 <h2>Performance</h2>
 <div class="table-scroll"><table>
 <thead><tr><th>Operation</th><th>n</th><th>Min (ms)</th><th>Max (ms)</th><th>Mean (ms)</th><th>Median (ms)</th><th>p95 (ms)</th><th>p99 (ms)</th><th>Error rate</th><th>Timeout rate</th><th>Requests/s</th></tr></thead>
-<tbody>{% for op in performance.operations %}<tr><td>{{ op.operation_id }}</td><td>{{ op.n }}</td><td>{{ op.min_ms|round(2) }}</td><td>{{ op.max_ms|round(2) }}</td><td>{{ op.mean_ms|round(2) }}</td><td>{{ op.median_ms|round(2) }}</td><td>{{ op.p95_ms|round(2) }}</td><td>{% if op.p99_ms is not none %}{{ op.p99_ms|round(2) }}{% else %}n/a (n&lt;100){% endif %}</td><td>{{ op.error_rate }}</td><td>{{ op.timeout_rate }}</td><td>{{ op.requests_per_second|round(2) }}</td></tr>{% endfor %}</tbody>
+<tbody>{% for op in performance.operations %}<tr><td>{{ op.operation_id }}</td><td>{{ op.n }}</td><td>{{ op.min_ms|round(2) }}</td><td>{{ op.max_ms|round(2) }}</td><td>{{ op.mean_ms|round(2) }}</td><td>{{ op.median_ms|round(2) }}</td><td>{{ op.p95_ms|round(2) }}</td><td>{% if op.p99_ms is not none %}{{ op.p99_ms|round(2) }}{% else %}n/a (n&lt;100){% endif %}</td><td>{{ op.error_rate }}</td><td>{{ op.timeout_rate }}</td><td>{% if op.requests_per_second is not none %}{{ op.requests_per_second|round(2) }}{% else %}n/a{% endif %}</td></tr>{% endfor %}</tbody>
 </table></div>
 {% if comparisons %}
 <h2>Regression comparisons</h2>

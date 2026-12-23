@@ -7,6 +7,7 @@ import xml.etree.ElementTree as xml
 import pytest
 
 from api_sentinel.contracts.config import AuthConfig
+from api_sentinel.contracts.results import PhaseSummary
 from api_sentinel.reports.render import failure_export, report_export
 from api_sentinel.reports.reproduction import ReplayCase, build
 from api_sentinel.security.redact import credential_scope
@@ -257,3 +258,53 @@ def test_incomplete_size(truncated):
         "nodes": 1,
         "string_length": 0,
     }
+
+
+@pytest.mark.parametrize("fmt", ["json", "md", "html", "junit", "sarif", "csv"])
+def test_run_formats_show_phase_evidence(fmt):
+    """F-07, F-11 and F-15: minimization, cleanup, reproduction, link source and label."""
+    raw = report.model_copy(deep=True)
+    raw.failures[0].minimization = "failed"
+    raw.coverage.operations[0].links_exercised = ["explicit a", "inferred b", "user c"]
+    raw.phases = [
+        PhaseSummary(phase="examples", reproduction={"complete": 0, "incomplete": 0}),
+        PhaseSummary(
+            phase="stateful",
+            stopped="requests",
+            reproduction={"complete": 3, "incomplete": 2},
+            cleanup={"created": 9, "deleted": 7, "unconfirmed": 4, "failed": 1, "refused": 6},
+            stateful_minimization="not achieved",
+        ),
+        PhaseSummary(
+            phase="performance",
+            label="controlled measurement, not a load test",
+            requests=50,
+            duration_seconds=2.0,
+            requests_per_second=25.0,
+            concurrency=4,
+        ),
+    ]
+    content = report_export(raw, fmt).content
+    assert "controlled measurement, not a load test" in content
+    if fmt == "json":
+        phases = json.loads(content)["phases"][1:]
+        assert phases[0]["cleanup"]["unconfirmed"] == 4
+        assert phases[0]["reproduction"] == {"complete": 3, "incomplete": 2}
+        assert "inferred b" in content and json.loads(content)["failures"][0]["minimization"]
+        return
+    if fmt == "sarif":
+        phases = json.loads(content)["runs"][0]["properties"]["phases"][1:]
+        assert phases[0]["cleanup"]["unconfirmed"] == 4
+        assert phases[0]["stateful_minimization"] == "not achieved"
+        return
+    for expected in (
+        "unconfirmed leftovers 4",
+        "failed deletes 1",
+        "3 measured with three replays, 2 incomplete",
+        "not achieved",
+        "50 requests in 2.00 s at 25.00 req/s, concurrency 4",
+    ):
+        assert expected in content, expected
+    assert "0 measured with three replays, 0 incomplete" not in content
+    if fmt != "junit":
+        assert all(label in content for label in ("explicit a", "inferred b", "user c"))

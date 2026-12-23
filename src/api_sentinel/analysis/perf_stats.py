@@ -1,6 +1,7 @@
 """Summarize request timings using linearly interpolated quantiles."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from statistics import fmean, median
 
@@ -8,7 +9,13 @@ from pydantic import BaseModel, ConfigDict, NonNegativeFloat
 
 from api_sentinel.contracts import Operation
 from api_sentinel.contracts.config import RunConfig
-from api_sentinel.contracts.results import CaseRecord, Failure, OperationPerf, PerfSummary
+from api_sentinel.contracts.results import (
+    CaseRecord,
+    Failure,
+    OperationPerf,
+    PerfSummary,
+    PhaseSummary,
+)
 from api_sentinel.security.targets import selected
 
 from .classify import RULES, Finding
@@ -67,7 +74,28 @@ def percentile(values: list[float], fraction: float) -> float:
     )
 
 
-def summarize(run_id: str, samples: list[Sample], duration_s: float) -> PerfSummary:
+def phase_summary(payload: Mapping[str, object]) -> PhaseSummary:
+    """Read a phase_done event. Unknown payload keys stay in the event only."""
+    return PhaseSummary.model_validate(
+        {key: value for key, value in payload.items() if key in PhaseSummary.model_fields}
+    )
+
+
+def performance_seconds(phases: Iterable[PhaseSummary]) -> float | None:
+    return next((p.duration_seconds for p in phases if p.phase == "performance"), None)
+
+
+def measured_counts(cases: Iterable[CaseRecord]) -> dict[str, int]:
+    return Counter(case.operation_id for case in cases if case.phase == "performance")
+
+
+def summarize(
+    run_id: str,
+    samples: list[Sample],
+    duration_s: float | None = None,
+    measured: Mapping[str, int] | None = None,
+) -> PerfSummary:
+    """Latency covers every sample. Throughput covers only the performance phase."""
     by_operation: dict[str, list[Sample]] = defaultdict(list)
     for item in samples:
         by_operation[item.operation_id].append(item)
@@ -87,7 +115,9 @@ def summarize(run_id: str, samples: list[Sample], duration_s: float) -> PerfSumm
                 p99_ms=percentile(values, 0.99) if n >= 100 else None,
                 error_rate=sum(not item.ok for item in group) / n,
                 timeout_rate=sum(item.timeout for item in group) / n,
-                requests_per_second=n / duration_s if duration_s > 0 else 0,
+                requests_per_second=measured[operation_id] / duration_s
+                if duration_s and measured and measured.get(operation_id)
+                else None,
             )
         )
     return PerfSummary(run_id=run_id, operations=operations)
@@ -110,7 +140,7 @@ def threshold_failures(run_id: str, config: RunConfig, cases: list[CaseRecord]) 
         alias = f"{case.request.method} {case.request.path_template}"
         if alias in limits:
             limits[case.operation_id] = limits[alias]
-    measured = summarize(run_id, [sample(case) for case in samples], duration_s=0)
+    measured = summarize(run_id, [sample(case) for case in samples])
     failures = []
     name = "performance_regression"
     rule = RULES[name]

@@ -364,7 +364,7 @@ def replay(
         item = ReplayCase.model_validate_json(failure.read_bytes())
         case = item.case
         if case.request.body_truncated or case.sequence_id is not None:
-            abort("Export a complete standalone request for replay", 2)
+            abort("Replay a saved sequence with: replay-sequence RUN_ID SEQUENCE_ID", 2)
         run_config = config_for(
             read_config(
                 config or (Path(path) if (path := os.getenv("API_SENTINEL_CONFIG")) else None)
@@ -397,6 +397,32 @@ def replay(
     if any(
         check.name == item.failure.check_name and check.result == "fail" for check in result.checks
     ):
+        raise typer.Exit(1)
+
+
+@app.command("replay-sequence")
+def replay_sequence(run_id: str, sequence_id: str) -> None:
+    """Replay one sequence of a saved run with fresh identifiers and cleanup."""
+    from api_sentinel.server.services import Services
+    from api_sentinel.store.repo import Conflict, Missing
+
+    repo = Repository.open()
+    try:
+        config = repo.run(run_id).config
+        results = Services(repo).replay_sequence(run_id, sequence_id)
+    except Missing:
+        abort("Unknown run or sequence in the local database", 2)
+    except Conflict as exc:
+        abort(str(exc), 2)
+    except ExecutionFailed as exc:
+        abort(str(exc), 4)
+    finally:
+        repo.engine.dispose()
+    with run_scope(config.auth):
+        typer.echo(artifact_json([item.model_dump(mode="json") for item in results]), nl=False)
+    if any(item.response is None for item in results):
+        raise typer.Exit(3)
+    if any(c.result == "fail" for item in results for c in item.checks):
         raise typer.Exit(1)
 
 

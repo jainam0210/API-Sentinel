@@ -320,6 +320,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{run_id}/sequences/{sequence_id}/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replay Sequence */
+        post: operations["replay_sequence_api_v1_runs__run_id__sequences__sequence_id__replay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{run_id}/failures": {
         parameters: {
             query?: never;
@@ -895,7 +912,7 @@ export interface components {
              * Reproducibility
              * @enum {string}
              */
-            reproducibility: "deterministic" | "flaky" | "not_reproduced";
+            reproducibility: "deterministic" | "flaky" | "not_reproduced" | "not_attempted";
             /** Seed */
             seed: number;
             /** Fingerprint */
@@ -1082,8 +1099,11 @@ export interface components {
             error_rate: number;
             /** Timeout Rate */
             timeout_rate: number;
-            /** Requests Per Second */
-            requests_per_second: number;
+            /**
+             * Requests Per Second
+             * @description Performance phase cases over that phase's duration, null without the phase.
+             */
+            requests_per_second: number | null;
         };
         /** PerfSummary */
         PerfSummary: {
@@ -1091,6 +1111,49 @@ export interface components {
             run_id: string;
             /** Operations */
             operations: components["schemas"]["OperationPerf"][];
+        };
+        /**
+         * PhaseSummary
+         * @description What one engine phase reported when it ended.
+         */
+        PhaseSummary: {
+            /** Phase */
+            phase: string;
+            /**
+             * Skipped
+             * @default 0
+             */
+            skipped: number;
+            /** Stopped */
+            stopped?: string | null;
+            /** Skipped Reason */
+            skipped_reason?: string | null;
+            /** Lifecycle */
+            lifecycle?: string | null;
+            /** Label */
+            label?: string | null;
+            /** Requests */
+            requests?: number | null;
+            /** Duration Seconds */
+            duration_seconds?: number | null;
+            /** Requests Per Second */
+            requests_per_second?: number | null;
+            /** Concurrency */
+            concurrency?: number | null;
+            /** Rate Limit Rps */
+            rate_limit_rps?: number | null;
+            /** Restarts */
+            restarts?: number | null;
+            /** Reproduction */
+            reproduction?: {
+                [key: string]: number;
+            };
+            /** Cleanup */
+            cleanup?: {
+                [key: string]: number;
+            };
+            /** Stateful Minimization */
+            stateful_minimization?: ("supported" | "not achieved") | null;
         };
         /** Project */
         Project: {
@@ -1151,6 +1214,8 @@ export interface components {
             performance: components["schemas"]["PerfSummary"];
             /** Limitations */
             limitations: string[];
+            /** Phases */
+            phases?: components["schemas"]["PhaseSummary"][];
         };
         /** RequestRecord */
         RequestRecord: {
@@ -1330,6 +1395,11 @@ export interface components {
             failures: number;
             /** Unique Groups */
             unique_groups: number;
+            /**
+             * Passed
+             * @description Cases with no failed check, kept when retention prunes progress events.
+             */
+            passed?: number | null;
         };
         /** SavedConfig */
         SavedConfig: {
@@ -2563,6 +2633,38 @@ export interface operations {
             header?: never;
             path: {
                 run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseRecord"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replay_sequence_api_v1_runs__run_id__sequences__sequence_id__replay_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                sequence_id: string;
             };
             cookie?: never;
         };

@@ -160,6 +160,11 @@ def cases(run_id: str, repo: Repo) -> list[r.CaseRecord]:
     return repo.cases(run_id)
 
 
+@router.post("/runs/{run_id}/sequences/{sequence_id}/replay")
+def replay_sequence(run_id: str, sequence_id: str, services: UseCases) -> list[r.CaseRecord]:
+    return services.replay_sequence(run_id, sequence_id)
+
+
 @router.get("/runs/{run_id}/failures")
 def run_failures(run_id: str, repo: Repo) -> list[r.Failure]:
     return repo.failures(run_id=run_id)

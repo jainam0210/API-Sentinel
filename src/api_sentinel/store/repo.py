@@ -651,6 +651,7 @@ class Repository:
                 coverage=run_coverage(db, row),
                 performance=run_performance(db, row),
                 limitations=limitations,
+                phases=run_phases(db, run_id),
             )
 
     def comparisons(
@@ -883,6 +884,7 @@ def run_summary(db: Session, row: m.Run) -> r.RunSummary:
             "cases": cases or 0,
             "failures": failures,
             "unique_groups": groups,
+            "passed": stats.get("passed"),
         }
     )
 
@@ -976,12 +978,22 @@ def run_performance(
         samples = [
             perf_stats.sample(case) for case in (run_cases(db, row.id) if cases is None else cases)
         ]
-    seconds = (
-        (aware(row.finished_at or now()) - aware(row.started_at)).total_seconds()
-        if row.started_at
-        else 0.0
+    if cases is None:
+        query = select(m.CaseRecord.operation_id, func.count()).where(
+            m.CaseRecord.run_id == row.id, m.CaseRecord.phase == "performance"
+        )
+        measured = dict(db.execute(query.group_by(m.CaseRecord.operation_id)).tuples().all())
+    else:
+        measured = perf_stats.measured_counts(cases)
+    seconds = perf_stats.performance_seconds(run_phases(db, row.id))
+    return perf_stats.summarize(row.id, samples, seconds, measured)
+
+
+def run_phases(db: Session, run_id: str) -> list[r.PhaseSummary]:
+    query = select(m.Event.payload_json).where(
+        m.Event.run_id == run_id, m.Event.type == "phase_done"
     )
-    return perf_stats.summarize(row.id, samples, seconds)
+    return [perf_stats.phase_summary(item) for item in db.scalars(query.order_by(m.Event.seq))]
 
 
 def finish(db: Session, row: m.Run, status: str, reason: str | None) -> None:
@@ -1016,6 +1028,7 @@ def snapshot(db: Session, row: m.Run, cases: list[r.CaseRecord] | None = None) -
     row.stats_json = {
         **row.stats_json,
         "cases": summary.cases,
+        "passed": sum(not any(c.result == "fail" for c in case.checks) for case in cases),
         "failures": summary.failures,
         "unique_groups": summary.unique_groups,
         "spec_sha256": summary.spec_sha256,

@@ -66,7 +66,7 @@ export function QueryState({ query, loading, missing, children }: {
 export function Badge({ value, tone }: { value: string; tone?: 'good' | 'warn' | 'danger' | 'neutral' | 'info' }) {
   const defaultTone = ['completed', 'deterministic', 'resolved', 'succeeded', 'non_breaking', 'local', 'GET', 'HEAD', 'OPTIONS'].includes(value) ? 'good'
     : ['error', 'breaking', 'confirmed_contract_violation', 'production', 'DELETE'].includes(value) ? 'danger'
-    : ['flaky', 'potentially_breaking', 'cancelled', 'interrupted', 'staging', 'not_reproduced'].includes(value) ? 'warn'
+    : ['flaky', 'potentially_breaking', 'cancelled', 'interrupted', 'staging', 'not_reproduced', 'not_attempted'].includes(value) ? 'warn'
     : ['running', 'queued', 'test', 'POST', 'PUT', 'PATCH'].includes(value) ? 'info' : 'neutral'
   return <span className={`badge ${tone ?? defaultTone}`}>{words(value)}</span>
 }

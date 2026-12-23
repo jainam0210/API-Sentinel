@@ -3,11 +3,13 @@
 import http.client
 import json
 import platform
+import traceback
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from functools import partial
 from importlib.metadata import version
 from itertools import groupby
+from pathlib import Path
 from threading import Lock
 from time import monotonic
 from typing import Any
@@ -15,7 +17,7 @@ from typing import Any
 import schemathesis as st
 
 from api_sentinel.contracts import CaseRecord, Operation, RunConfig, RunSummary
-from api_sentinel.security.redact import clean_text, credential_scope
+from api_sentinel.security.redact import clean_text, credential_scope, redact
 from api_sentinel.security.targets import Pins, authorize, selected
 from api_sentinel.spec.registry import Registry, digest, index
 from api_sentinel.spec.validate import load
@@ -23,6 +25,7 @@ from api_sentinel.spec.validate import load
 from .auth import Credentials
 from .budget import Budget, StopRun
 from .capture import captured_metrics, encoded
+from .checks import ACCEPTANCE
 from .events import Events, Sink
 from .invariants import parse
 from .phases.generate import Case, generate, property_cases, user_cases
@@ -100,6 +103,7 @@ class Execution:
             record.phase,
             context,
             negative_input(record),
+            judged(record),
             record.response.status if record.response else None,
             tuple((c.name, c.message) for c in record.checks if c.result == "fail"),
         )
@@ -134,6 +138,7 @@ class Execution:
                     probe=any(c.name == "auth_enforcement" for c in record.checks)
                     and len(record.checks) == 1,
                     negative_input=negative_input(record),
+                    judged=judged(record),
                 )
             except (StopRun, ValueError):
                 break
@@ -277,6 +282,19 @@ class Execution:
             self.events.emit("phase_done", phase=phase, skipped=self.skipped, **self.details)
 
 
+def describe(exc: BaseException) -> str:
+    """Name the failure, where it was raised and its redacted first line.
+
+    Call inside the run's credential scope. Later lines can quote captured input.
+    """
+    while isinstance(exc, BaseExceptionGroup):
+        exc = exc.exceptions[0]
+    lines = str(redact(str(exc))).strip().splitlines()
+    frames = [f for f in traceback.extract_tb(exc.__traceback__) if "api_sentinel" in f.filename]
+    where = f" at {Path(frames[-1].filename).name}:{frames[-1].lineno}" if frames else ""
+    return f"{type(exc).__name__}{where}: {lines[0][:300] if lines else 'no message'}"
+
+
 def run(
     config: RunConfig,
     sink: Sink,
@@ -362,6 +380,7 @@ def _execute(
         "run_started", seed=config.seed, allow_unsafe_production=config.allow_unsafe_production
     )
     reason = "finished"
+    failure: dict[str, str] = {}
     try:
         budget.poll()
         for rule in config.checks.invariants:
@@ -374,6 +393,7 @@ def _execute(
         registry = index(validated)
         pin = authorize(config, credentials.pins)
         transport = Transport(config, pin, credentials, row.id, plugins)
+        transport.schemes = registry.security_schemes
         transport.anonymous_fields += tuple(
             (item["in"], item["name"])
             for item in registry.security_schemes.values()
@@ -394,6 +414,8 @@ def _execute(
     except Exception as exc:  # noqa: BLE001 - terminate worker without exposing raw input
         row.status = "error"
         reason = "configuration" if isinstance(exc, (KeyError, ValueError)) else "internal"
+        with credential_scope(values=credentials.masks(), headers=config.auth.credential_names()):
+            failure["message"] = describe(exc)
     row.finished_at = datetime.now(UTC)
     row.unique_groups = sink.group_count()
     row = _snapshot(row)
@@ -403,6 +425,7 @@ def _execute(
         reason=reason,
         requests=budget.count,
         cases=row.cases,
+        **failure,
     )
     return row
 
@@ -424,10 +447,19 @@ def restore(schema: Any, op: Operation, record: CaseRecord) -> Case:
         "query": {k: v for k, v in request.query.items() if v != MASK},
         "cookies": {k: v for k, v in request.cookies.items() if v != MASK},
     }
-    if request.content_type or request.body is not None:
+    if request.body is not None:
         fields.update(body=request.body, media_type=request.content_type)
+    elif request.content_type is not None:
+        # A boundary case can send a malformed type without a body. Repeat the header as sent.
+        fields["headers"]["Content-Type"] = request.content_type
     case: Case = schema[op.path][op.method].Case(**fields)
     return case
+
+
+def judged(record: CaseRecord) -> bool:
+    """A recorded skip of both acceptance checks holds for every replay of that input."""
+    results = [c.result for c in record.checks if c.name in ACCEPTANCE]
+    return not results or any(result != "skip" for result in results)
 
 
 def negative_input(record: CaseRecord) -> bool:
@@ -472,6 +504,7 @@ def replay_cases(
     if not cases:
         return []
     transport = Transport(config, pin, credentials, cases[0].run_id)
+    transport.schemes = registry.security_schemes
     sequenced = any(record.sequence_id for record in cases)
     links = discover(schema.as_state_machine(), registry) if sequenced else ()
 
@@ -482,7 +515,12 @@ def replay_cases(
         case = restore(schema, op, record)
         probe = any(c.name == "auth_enforcement" for c in record.checks)
         return transport.send(
-            case, op, "replay", probe=probe, negative_input=negative_input(record)
+            case,
+            op,
+            "replay",
+            probe=probe,
+            negative_input=negative_input(record),
+            judged=judged(record),
         )
 
     def replay_steps(records: list[CaseRecord]) -> None:
@@ -580,9 +618,11 @@ def performance(execution: Execution, registry: Registry) -> None:
     if not samples:
         raise ValueError("No safe operations for performance testing")
 
-    async def measure() -> int:
+    completed = 0
+
+    async def measure() -> None:
         slots = asyncio.Semaphore(limits.concurrency)
-        position = completed = 0
+        position = 0
 
         async def worker() -> None:
             nonlocal position, completed
@@ -604,19 +644,22 @@ def performance(execution: Execution, registry: Registry) -> None:
         )
         failure = next((item for item in outcomes if isinstance(item, BaseException)), None)
         if isinstance(failure, StopRun) and str(failure) in ("requests", "time"):
-            return completed
+            return
         if failure:
             raise failure
         raise ValueError("No valid performance samples")
 
     start = monotonic()
-    completed = asyncio.run(measure())
-    elapsed = monotonic() - start
-    execution.details.update(
-        label=PERFORMANCE_LABEL,
-        requests=completed,
-        duration_seconds=elapsed,
-        requests_per_second=completed / elapsed,
-        concurrency=limits.concurrency,
-        rate_limit_rps=limits.rate_limit_rps,
-    )
+    try:
+        asyncio.run(measure())
+    finally:
+        # A cancelled measurement keeps its duration too.
+        elapsed = monotonic() - start
+        execution.details.update(
+            label=PERFORMANCE_LABEL,
+            requests=completed,
+            duration_seconds=elapsed,
+            requests_per_second=completed / elapsed,
+            concurrency=limits.concurrency,
+            rate_limit_rps=limits.rate_limit_rps,
+        )

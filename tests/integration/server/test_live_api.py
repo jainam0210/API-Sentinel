@@ -367,3 +367,121 @@ def test_typed_gc_preserves_summary_and_corpus(repo):
         assert client.post("settings/gc").json() == {"cases_removed": 5}
         assert len(repo.cases(old)) == 25 and repo.run(old).cases == 30
         assert client.post("settings/gc").json() == {"cases_removed": 0}
+
+
+def test_sequence_replay_by_id_over_api_and_cli(tmp_path, monkeypatch):
+    """F-07: one stored sequence replays by ID with fresh identifiers and leaves nothing."""
+    import json
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    from typer.testing import CliRunner
+
+    from api_sentinel.cli import main
+    from api_sentinel.cli.output import read_report
+    from api_sentinel.store.repo import Repository
+
+    items: set[int] = set()
+    issued: list[int] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def handle_request(self):
+            key = 0 if self.path == "/items" else int(self.path.rsplit("/", 1)[1])
+            if self.command == "POST":
+                issued.append(100 + len(issued))
+                items.add(issued[-1])
+                status, body = 201, {"id": issued[-1]}
+            elif self.command == "DELETE":
+                items.discard(key)
+                status, body = 204, None
+            else:
+                status, body = (200, {"id": key, "revision": 0}) if key in items else (404, {})
+            data = b"" if body is None else json.dumps(body).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        do_GET = do_POST = do_PATCH = do_DELETE = handle_request
+
+    identifier = {"in": "path", "name": "id", "required": True, "schema": {"type": "integer"}}
+    link = {"operationId": "remove", "parameters": {"id": "$response.body#/id"}}
+    spec = {
+        "openapi": "3.0.3",
+        "info": {"title": "Sequences", "version": "1"},
+        "paths": {
+            "/items": {
+                "post": {
+                    "operationId": "create",
+                    "responses": {"201": {"description": "ok", "links": {"remove": link}}},
+                }
+            },
+            "/items/{id}": {
+                "parameters": [identifier],
+                "get": {
+                    "operationId": "read",
+                    "responses": {"200": {"description": "ok"}, "404": {"description": "no"}},
+                },
+                "patch": {"operationId": "update", "responses": {"200": {"description": "ok"}}},
+                "delete": {"operationId": "remove", "responses": {"204": {"description": "ok"}}},
+            },
+        },
+    }
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("API_SENTINEL_DB", str(tmp_path / "sequences.db"))
+    (tmp_path / "spec.json").write_text(json.dumps(spec))
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        (tmp_path / "sentinel.toml").write_text(f"""
+[target]
+base_url = "http://127.0.0.1:{server.server_port}"
+allowed_methods = ["GET", "POST", "PATCH", "DELETE"]
+[limits]
+rate_limit_rps = 100
+[strategies.stateful]
+enabled = true
+[strategies.stateful.options.crud]
+create = "create"
+read = "read"
+update = "update"
+delete = "remove"
+changes = {{ revision = 1 }}
+""")
+        runner = CliRunner()
+        args = ["test", "spec.json", "--strategies", "stateful", "--report-dir", "out", "--save"]
+        result = runner.invoke(main.app, args)
+        assert result.exit_code == 0, (result.output, result.exception)
+        run_id = read_report(tmp_path / "out" / "run.json").run.id
+        repo = Repository.open()
+        try:
+            stored = [c for c in repo.cases(run_id) if c.phase == "stateful"]
+            sequence_id = stored[0].sequence_id
+            steps = [c for c in stored if c.sequence_id == sequence_id]
+            assert [c.operation_id for c in steps][:3] == ["create", "read", "update"]
+            assert not items
+
+            def check(actual):
+                assert [c["operation_id"] for c in actual] == [c.operation_id for c in steps]
+                assert int(actual[1]["request"]["path"]["id"]) == issued[-1]
+                assert issued[-1] != int(steps[1].request.path["id"])
+                assert not items, "replay must delete what it created"
+
+            replayed = runner.invoke(main.app, ["replay-sequence", run_id, sequence_id])
+            assert replayed.exit_code == 1, (replayed.output, replayed.exception)
+            check(json.loads(replayed.output))
+            with TestClient(create_app(repo), base_url="http://127.0.0.1") as client:
+                path = f"/api/v1/runs/{run_id}/sequences/{sequence_id}/replay"
+                response = client.post(path)
+                assert response.status_code == 200, response.text
+                check(response.json())
+                missing = client.post(f"/api/v1/runs/{run_id}/sequences/nope/replay")
+                assert missing.status_code == 404
+            unknown = runner.invoke(main.app, ["replay-sequence", run_id, "nope"])
+            assert unknown.exit_code == 2
+        finally:
+            repo.engine.dispose()
+            server.shutdown()
