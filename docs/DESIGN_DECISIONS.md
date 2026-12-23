@@ -519,3 +519,55 @@ Code scanning receives SARIF on trusted pushes and manual runs. Pull
 requests can verify the policy without a code scanning write token.
 Local execution verifies the commands. Hosted publication requires a
 pushed revision with Actions and code scanning available.
+
+## D-log-27 — Inferred sequences and reproduction labels
+
+Cleanup and replay read the transitions Schemathesis resolved, including
+inferred ones, through the state machine's `_transitions` attribute. Reading
+only declared links left created resources behind and replayed stale
+identifiers when the spec had none. The attribute is private, so retest it on
+upgrade.
+
+A matching path and a successful POST do not prove that the run created a
+resource, because the endpoint may return an existing row. An inferred delete
+therefore needs evidence. The identifier must be absent from the collection
+listing before the POST and present afterwards. Without a readable listing, or
+when pagination hides the new row, nothing is deleted and the phase event counts
+the resource as unconfirmed. This costs two reads per create and can leave test
+data behind, which is recoverable, while deleting existing data is not. Declared
+and user links are statements about the API and are trusted. Generated deletes
+follow the same rule as teardown. They need a resource owned by the sequence or
+a declared link that names it. Other generated deletes are refused and counted.
+
+Generated, reproduced and stored sequences share one class. It reserves request
+capacity before a create and cleans up when a sequence stops. A failed delete or
+lost connection ends one sequence, not the run. Hard request and time limits,
+a killed process or an unreachable target can still leave resources behind.
+
+Failures that did not shrink are also replayed three times. Sequences get fresh
+identifiers and cleanup on every attempt. Replaying every observation used 993
+of 1,998 captured cases on the defective bookstore and starved later phases.
+Each distinct operation, phase, preceding operation, status and set of failed
+checks is therefore measured once per run. Repeats carry that measurement, so
+their label describes the failure signature and not each individual input.
+Performance samples and environment errors are not replayed. A label needs three
+answered attempts. Fewer attempts are discarded and counted as incomplete in the
+phase event. The frozen contract has no value for them, so these failures still
+read `not_reproduced` until the contract gains one.
+
+User link maps accept path and query parameters read from the response body.
+Targets without an operation ID use operationRef. A shared response is copied
+before a link is added. General sequence shrinking is still not claimed. The
+phase event reports `supported` only when a shorter lifecycle sequence failed
+again, and `not achieved` otherwise.
+
+Hypothesis can replace a budget stop with its own consistency error while
+unwinding, and server-assigned identifiers can cause the same error. The budget
+remembers its stop reason. Other divergence continues the remaining sequences
+with the seed plus the restart number, at most four times.
+
+Performance mode keeps the pinned transport in asyncio threads behind the
+semaphore. An httpx client would need a second implementation of address
+pinning, byte limits and redaction. Continuous workers replace batches that
+waited for their slowest request. Throughput is measured over the phase itself
+and published in the phase event.

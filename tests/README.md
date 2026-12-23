@@ -71,7 +71,7 @@ The browser checks cover the desktop layout. Manual accessibility and narrow-scr
 
 - F-02, F-05, F-09–F-12, F-14–F-16, F-19 and F-21 use integration/test_round1.py. It runs the installed CLI, in-memory session transfer, real subprocess, SSE, all eight run formats, failure downloads, replay and performance threshold. The credential test includes a reference-shaped value, SQLite and WAL, logs, corpus, regression JSON and confirmed stdout.
 - F-11 uses integration/engine/test_run.py::test_minimized_capture_replays for strict reduction, retained trigger and three matching replays.
-- F-07 uses e2e/test_bookstore_flow.py for linked execution. F-16 memory acceptance uses `.venv/bin/pytest -q -s tests/e2e/test_bookstore_flow.py -m slow`. The single local trial samples worker RSS every 50 ms and can miss shorter peaks. Retain the JSON line under bench/results/raw/step2m-worker-rss.json. This measures the selected health operation only.
+- F-07 uses e2e/test_bookstore_flow.py for linked execution. F-16 memory acceptance is listed under Step 3A below. bench/results/raw/step2m-worker-rss.json is a historical trial of the health operation only.
 - F-01, F-02 and F-16 use integration/test_round1.py::test_live_import_admission_and_killed_worker_recovery for URL denial and explicit origin permission, two simultaneous submissions, cancellation and recovery of partial data after process death. integration/server/test_live_api.py::test_typed_gc_preserves_summary_and_corpus verifies actual pruning and idempotence.
 - F-04–F-06, F-11, F-14, F-16, F-17, F-19 and F-21 use e2e/test_bookstore_flow.py::test_bookstore_cli and web/e2e/shell.spec.ts. Both exercise the defective bookstore with seed 42, authenticated requests, three strategies, policy failures, exports, replay and cancellation. The browser also compares the two saved runs.
 
@@ -98,3 +98,15 @@ composition, accessibility and responsive review, hosted Actions uploads,
 and measured benchmarks including multi-seed performance and grouping.
 Desktop route assertions and local workflow commands do not establish
 those results.
+
+## Step 3A acceptance
+
+Paths are relative to tests/. Each fault was observed failing in a temporary copy.
+
+| Feature | Acceptance evidence | Fault that must fail |
+|---|---|---|
+| F-07 | integration/engine/test_stateful.py. test_inferred_links_clean_up requires deletes from teardown itself. test_existing_resource_is_never_deleted returns a row that predates the run with 200 and 201. Failed and dropped deletes, lost connections, missing listing, user link maps, stop reasons and production refusal have their own tests | Skip teardown, accept a path match as ownership, permit unowned generated deletes, stop at the first failed delete, or mask a budget stop |
+| F-07 | integration/engine/test_stateful.py::test_stopped_stored_replay_cleans_up. Every request limit from 1 to 13, with inferred and declared links | Skip replay teardown or its reservation |
+| F-07, F-11 | integration/engine/test_stateful.py, sequence, stored sequence, unshrunk, minimized and incomplete replay tests. Three answered attempts, fresh identifiers, all three labels, no label evidence after zero, one or two attempts | Reuse stale identifiers, replay twice, keep partial attempts, or drop the shared measurement |
+| F-15 | integration/engine/test_stateful.py, performance tests. Duration stop, measured rate within 1.1 times the limit, safe methods, label and ceilings | Double the rate, include writes, or lose the duration stop |
+| F-16 | e2e/test_bookstore_flow.py::test_demo_worker_rss (slow). At least 2,000 cases over all phases through the real worker. Peak is the kernel VmHWM value. The docstring has the command that writes bench/results/raw/step3a-worker-rss.json after every assertion passes | Hold 700 MB in the worker |

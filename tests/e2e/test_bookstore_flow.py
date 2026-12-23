@@ -4,6 +4,7 @@ import platform
 import socket
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 from time import monotonic, sleep
 
@@ -55,8 +56,22 @@ def bookstore(tmp_path, monkeypatch, request):
                 demo.terminate()
 
 
+def peak_rss(pid):
+    """Kernel high-water mark in bytes. Interval sampling of current RSS can miss short peaks."""
+    try:
+        lines = Path(f"/proc/{pid}/status").read_text().splitlines()
+    except (FileNotFoundError, ProcessLookupError):
+        return 0
+    return next((int(x.split()[1]) * 1024 for x in lines if x.startswith("VmHWM:")), 0)
+
+
 @pytest.mark.slow
 def test_demo_worker_rss(bookstore):
+    """Record evidence with this command. Without the variable nothing is written.
+
+    API_SENTINEL_RAW_OUTPUT=bench/results/raw/step3a-worker-rss.json \\
+        .venv/bin/pytest -q -m slow tests/e2e/test_bookstore_flow.py::test_demo_worker_rss
+    """
     app = create_app()
     with TestClient(app, base_url="http://127.0.0.1/api/v1/") as client:
         pid = client.post("projects", json={"name": "Memory"}).json()["id"]
@@ -79,18 +94,33 @@ def test_demo_worker_rss(bookstore):
                 "env_kind": "local",
                 "authorized_by": "QA",
                 "authorized_at": "2025-01-01T00:00:00Z",
+                "allowed_methods": ["GET", "POST", "PATCH", "DELETE"],
             },
             "seed": 42,
-            "selection": {"operation_ids": ["health"]},
+            # Generation, shrinking, reproduction and sequences dominate worker memory.
+            # The final phase fills the remaining request budget.
+            "auth": {
+                "kind": "api_key",
+                "location": "header",
+                "name": "X-API-Key",
+                "values": {"key": "env:BOOK_KEY"},
+            },
             "strategies": {
-                "examples": {"enabled": False},
-                "positive": {"enabled": False},
-                "performance": {"enabled": True},
+                name: {"enabled": True}
+                for name in (
+                    "examples",
+                    "positive",
+                    "negative",
+                    "boundary",
+                    "stateful",
+                    "performance",
+                )
             },
             "limits": {
-                "rate_limit_rps": 100,
+                "rate_limit_rps": 200,
                 "concurrency": 4,
-                "max_requests_total": 2000,
+                "max_examples_per_op": 25,
+                "max_requests_total": 2050,
                 "max_run_seconds": 180,
             },
         }
@@ -100,12 +130,13 @@ def test_demo_worker_rss(bookstore):
         start = monotonic()
         while rid in app.state.supervisor.workers:
             try:
-                peak = max(peak, proc.memory_info().rss)
+                peak = max(peak, peak_rss(proc.pid), proc.memory_info().rss)
             except psutil.NoSuchProcess:
                 break
             assert monotonic() - start < 200
             sleep(0.05)
         run = client.get("runs/" + rid).json()
+        phases = Counter(case["phase"] for case in client.get(f"runs/{rid}/cases").json())
         evidence = {
             "cases": run["cases"],
             "status": run["status"],
@@ -113,9 +144,9 @@ def test_demo_worker_rss(bookstore):
             "elapsed_s": monotonic() - start,
             "sample_interval_s": 0.05,
             "seed": 42,
-            "operation": "GET /health",
             "variant": "defective",
-            "phase": "performance",
+            "cases_by_phase": dict(phases),
+            "peak_source": "VmHWM and psutil RSS",
             "limits": config["limits"],
             "versions": run["config"]["engine_versions"],
             "platform": platform.platform(),
@@ -124,8 +155,12 @@ def test_demo_worker_rss(bookstore):
             "cpus": psutil.cpu_count(),
         }
         print(json.dumps(evidence))
-        assert run["cases"] == 2000 and run["status"] == "completed"
+        assert run["cases"] >= 2000 and run["status"] == "completed"
+        assert {"positive", "negative", "boundary", "stateful", "performance"} <= phases.keys()
         assert 0 < peak < 600_000_000
+        # Publish evidence only for a trial that met every requirement.
+        if output := os.environ.get("API_SENTINEL_RAW_OUTPUT"):
+            Path(output).write_text(json.dumps(evidence, indent=2) + "\n")
 
 
 @pytest.mark.e2e
