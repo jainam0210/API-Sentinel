@@ -17,7 +17,6 @@ jobs:
             expected: 1
     env:
       DEMO_VARIANT: ${{ matrix.variant }}
-      REPORT_DIR: reports
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -25,9 +24,7 @@ jobs:
           version: "0.13.15"
       - run: |
           uv sync --locked
-          scripts/install_oasdiff.sh
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
-          echo "$PWD/.bin" >> "$GITHUB_PATH"
       - name: Start isolated bookstore
         run: |
           python -c 'from demo.bookstore.app import API_KEY; print("BOOK_KEY="+API_KEY)' >> "$GITHUB_ENV"
@@ -35,16 +32,12 @@ jobs:
           curl --retry 20 --retry-connrefused --retry-delay 1 -fsS -o /dev/null http://127.0.0.1:8081/health
       - uses: ./.github/actions/api-sentinel
         with:
-          target: http://127.0.0.1:8081
+          base-url: http://127.0.0.1:8081
           spec: demo/specs/v1.yaml
           config: examples/bookstore.toml
+          strategies: positive,negative,boundary
+          fail-on: server-error,contract
           expected: ${{ matrix.expected }}
-      - name: Require the known breaking change
-        if: matrix.variant == 'correct'
-        run: |
-          status=0
-          api-sentinel diff demo/specs/v1.yaml demo/specs/v2.yaml --fail-on breaking --format json > "$REPORT_DIR/diff.json" || status=$?
-          test "$status" -eq 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -52,8 +45,35 @@ jobs:
           path: reports/
           if-no-files-found: error
       - uses: github/codeql-action/upload-sarif@v4
-        if: ${{ !github.event.repository.private }}
-        if: github.event_name != 'pull_request' && always() && hashFiles('reports/run.sarif') != ''
+        if: >-
+          ${{ always() && github.event.repository.visibility == 'public' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          hashFiles('reports/run.sarif') != '' }}
         with:
           sarif_file: reports/run.sarif
           category: api-sentinel-${{ matrix.variant }}
+  diff:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      REPORT_DIR: reports
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.15"
+      - run: uv sync --locked
+      - run: scripts/install_oasdiff.sh
+      - name: Require the known breaking change
+        run: |
+          mkdir -p "$REPORT_DIR"
+          status=0
+          PATH="$PWD/.bin:$PATH" .venv/bin/api-sentinel diff demo/specs/v1.yaml demo/specs/v2.yaml --fail-on breaking --format json > "$REPORT_DIR/diff.json" || status=$?
+          test "$status" -eq 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reports-diff
+          path: reports/diff.json
+          if-no-files-found: error

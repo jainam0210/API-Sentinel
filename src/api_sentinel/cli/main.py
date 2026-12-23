@@ -221,7 +221,7 @@ def execute(
                         examples.append(example)
             comparison = compare_archive(baseline, result, cases) if baseline else None
             if report_dir is not None:
-                files = write_reports(report_dir, result, cases, requested, examples)
+                files = write_reports(report_dir, result, cases, requested, examples, comparison)
                 if repo:
                     repo.record_exports(result.run.id, files)
                 if comparison:
@@ -234,7 +234,13 @@ def execute(
             elif requested == ["json"]:
                 typer.echo(run_json(result, comparison), nl=False)
             elif report_dir is None and len(requested) == 1:
-                typer.echo(report_export(result, requested[0], cases=examples).content, nl=False)
+                export = report_export(
+                    result,
+                    requested[0],
+                    cases=examples,
+                    comparisons=[comparison] if comparison else (),
+                )
+                typer.echo(export.content, nl=False)
             else:
                 typer.echo(
                     f"{result.run.unique_groups} unique failure groups ({result.run.failures} observations)"
@@ -395,21 +401,55 @@ def replay(
 
 
 @app.command()
-def compare(baseline: Path, current: Path) -> None:
-    """Compare JSON run reports and their replay corpus files."""
+def compare(
+    baseline: str,
+    current: str,
+    stored: bool = typer.Option(False, help="Read both arguments as stored run IDs."),
+    replay: bool = typer.Option(False, help="Replay the stored baseline corpus on both targets."),
+) -> None:
+    """Compare archived reports or two runs in the local database."""
+    if replay and not stored:
+        abort("Corpus replay requires --stored and two run IDs", 2)
+    if stored:
+        from api_sentinel.server.services import Services
+        from api_sentinel.store.repo import Conflict, Missing
+
+        repo = Repository.open()
+        try:
+            old = repo.run(baseline)
+            result = Services(repo).compare(
+                Comparison(
+                    project_id=old.config.project_id,
+                    run_a=baseline,
+                    run_b=current,
+                    kind="replay" if replay else "compare",
+                )
+            )
+            typer.echo(artifact_json(result.model_dump(mode="json")), nl=False)
+        except Missing:
+            abort("Both stored runs must exist in the same project", 2)
+        except Conflict as exc:
+            abort(str(exc), 2)
+        except ExecutionFailed as exc:
+            abort(str(exc), 4)
+        finally:
+            repo.engine.dispose()
+        return
     try:
-        new, cases = load_archive(current)
-        old, baseline_cases = load_archive(baseline)
+        new, cases = load_archive(Path(current))
+        old_report, baseline_cases = load_archive(Path(baseline))
         result = compare_runs(
-            Comparison(project_id=new.run.config.project_id, run_a=old.run.id, run_b=new.run.id),
+            Comparison(
+                project_id=new.run.config.project_id, run_a=old_report.run.id, run_b=new.run.id
+            ),
             baseline_cases,
             cases,
-            ignore_volatile=old.run.config.checks.ignore_volatile,
+            ignore_volatile=old_report.run.config.checks.ignore_volatile,
             relative_threshold=regression_options(new.run.config).relative_latency_threshold,
         )
     except (OSError, ValueError, TypeError):
         abort("Invalid run report or missing replay corpus file", 2)
-    with run_scope(old.run.config.auth), run_scope(new.run.config.auth):
+    with run_scope(old_report.run.config.auth), run_scope(new.run.config.auth):
         typer.echo(artifact_json(result.model_dump(mode="json")), nl=False)
 
 
@@ -444,20 +484,12 @@ def report(
                     example.limitations = result.limitations
                     typer.echo(failure_export(example, selected).content, nl=False)
                 return
-            examples = (
-                [
-                    services.example(item, include_specification=selected == "pytest")
-                    for item in result.failures
-                ]
-                if selected in {"curl", "pytest"}
-                else []
-            )
-            content = (
-                script_metadata(result.run.config.engine_versions, result.limitations)
-                + confirmed_curl(examples, result.run.config.auth)
-                if include_secrets
-                else report_export(result, selected, cases=examples).content
-            )
+            if include_secrets:
+                examples = [services.example(item) for item in result.failures]
+                content = script_metadata(result.run.config.engine_versions, result.limitations)
+                content += confirmed_curl(examples, result.run.config.auth)
+            else:
+                content = services.export_report(result, selected).content
             typer.echo(content, nl=False)
         finally:
             repo.engine.dispose()

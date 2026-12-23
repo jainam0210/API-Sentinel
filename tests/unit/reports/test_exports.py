@@ -10,7 +10,7 @@ from api_sentinel.contracts.config import AuthConfig
 from api_sentinel.reports.render import failure_export, report_export
 from api_sentinel.reports.reproduction import ReplayCase, build
 from api_sentinel.security.redact import credential_scope
-from tests.fixtures.mock_data import case, failure, report
+from tests.fixtures.mock_data import case, comparison, diff, failure, report
 
 SECRET = "export-secret-needle-941"
 PRIVATE = "password-only-needle-337"
@@ -89,6 +89,33 @@ def test_failure_formats_redact_standard_custom_and_configured_secrets(fmt):
         ast.parse(output)
         assert "status_code" in output
         assert "follow_redirects=False" in output
+
+
+@pytest.mark.parametrize("fmt", ["json", "md", "html"])
+def test_comparison_and_spec_diff_evidence_is_redacted(fmt):
+    regression = comparison.model_copy(deep=True)
+    regression.newly_failing[0].fields = {"example": f"{SCRIPT} {SECRET}", "password": PRIVATE}
+    spec = diff.model_copy(deep=True)
+    spec.changes[0].explanation = f"New schema {SCRIPT} {SECRET}"
+    spec.changes[0].old = {"token": CUSTOM}
+    with credential_scope(values=[SECRET]):
+        content = report_export(report, fmt, comparisons=[regression], spec_diffs=[spec]).content
+    assert all(value not in content for value in (SECRET, PRIVATE, CUSTOM))
+    if fmt == "json":
+        data = json.loads(content)
+        assert data["comparisons"][0]["newly_failing"][0]["fields"] == {
+            "example": f"{SCRIPT} [REDACTED]",
+            "password": "[REDACTED]",
+        }
+        change = data["spec_diffs"][0]["changes"][0]
+        assert change["explanation"].startswith("New schema")
+        assert change["old"] == {"token": "[REDACTED]"}
+    else:
+        assert "Newly failing (1)" in content and "New schema" in content
+        assert "<script" not in content
+        if fmt == "html":
+            assert "<summary>Schema fragments</summary>" in content
+            assert "&lt;script&gt;" in content
 
 
 def test_curl_literal_at_sign_and_shell_metacharacters():

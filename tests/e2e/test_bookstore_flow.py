@@ -272,20 +272,23 @@ def test_demo_ci(bookstore, expected, tmp_path):
         return yaml.safe_load(Path(path).read_text())
 
     workflow = load(".github/workflows/sentinel-demo.yml")
-    matrix = workflow["jobs"]["demo"]["strategy"]["matrix"]["include"]
-    assert matrix[expected]["expected"] == expected
-    steps = workflow["jobs"]["demo"]["steps"]
-    assert any("upload-sarif" in s.get("uses", "") for s in steps)
-    assert any("upload-artifact" in s.get("uses", "") for s in steps)
-    assert load("examples/github-actions.yml")["jobs"]
+    demo = workflow["jobs"]["demo"]
+    matrix = demo["strategy"]["matrix"]["include"]
+    assert matrix[expected] == {
+        "variant": ("defective" if expected else "correct"),
+        "expected": expected,
+    }
+    inputs = next(s["with"] for s in demo["steps"] if s.get("uses", "").startswith("./.github/"))
     script = load(".github/actions/api-sentinel/action.yml")["runs"]["steps"][0]["run"]
     env = {
         **os.environ,
         "SPEC_PATH": str(SPEC),
         "TARGET_URL": bookstore,
-        "CONFIG_PATH": "examples/bookstore.toml",
+        "CONFIG_PATH": inputs["config"],
         "REPORT_DIR": str(tmp_path),
         "EXPECTED_EXIT": str(expected),
+        "STRATEGIES": inputs["strategies"],
+        "FAIL_ON": inputs["fail-on"],
     }
 
     def invoke(code):
@@ -306,11 +309,68 @@ def test_demo_ci(bookstore, expected, tmp_path):
     if expected:
         assert results
         assert invoke(0) != 0
-    else:
-        diff = next(s["run"] for s in steps if "api-sentinel diff" in s.get("run", ""))
-        assert (
-            subprocess.run(
-                ["bash", "-eo", "pipefail", "-c", diff], env=env, check=False, capture_output=True
-            ).returncode
-            == 0
-        )
+        env.update(FAIL_ON="perf", STRATEGIES="positive")
+        assert invoke(0) == 0
+        config = json.loads((tmp_path / "run.json").read_bytes())["run"]["config"]
+        assert {name for name, item in config["strategies"].items() if item["enabled"]} == {
+            "positive"
+        }
+
+
+def test_workflow_configuration(tmp_path):
+    import yaml
+
+    from api_sentinel.cli.configuration import config_for, read_config
+
+    class UniqueKeys(yaml.SafeLoader):
+        def construct_mapping(self, node, deep=False):
+            keys = [self.construct_object(key, deep=deep) for key, _ in node.value]
+            assert len(keys) == len(set(keys)), "Duplicate YAML keys"
+            return super().construct_mapping(node, deep=deep)
+
+    def load(path):
+        return yaml.load(Path(path).read_text(), Loader=UniqueKeys)
+
+    steps = load(".github/workflows/ci.yml")["jobs"]["check"]["steps"]
+    commands = [s.get("run", "") for s in steps]
+    assert commands.index("make check") < commands.index("make e2e")
+    assert any("playwright install" in cmd and "chromium" in cmd for cmd in commands)
+
+    jobs = load(".github/workflows/sentinel-demo.yml")["jobs"]
+    steps = jobs["demo"]["steps"]
+    sarif = next(s for s in steps if "upload-sarif" in s.get("uses", ""))
+    assert "github.event.repository.visibility == 'public'" in sarif["if"]
+    assert "github.event_name == 'push'" in sarif["if"]
+    assert "github.event_name == 'workflow_dispatch'" in sarif["if"]
+    assert "hashFiles('reports/run.sarif') != ''" in sarif["if"]
+    artifact = next(s for s in steps if "upload-artifact" in s.get("uses", ""))
+    assert artifact["with"]["path"] == "reports/" and artifact["if"] == "always()"
+
+    steps = jobs["diff"]["steps"]
+    artifact = next(s for s in steps if "upload-artifact" in s.get("uses", ""))
+    assert artifact["with"]["path"] == "reports/diff.json"
+    diff = next(s["run"] for s in steps if "api-sentinel diff" in s.get("run", ""))
+    result = subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", diff],
+        env={**os.environ, "REPORT_DIR": str(tmp_path)},
+        check=False,
+        capture_output=True,
+        timeout=90,
+    )
+    assert result.returncode == 0, result.stderr
+    report = json.loads((tmp_path / "diff.json").read_bytes())
+    assert any(change["severity"] == "breaking" for change in report["changes"])
+
+    action = load(".github/actions/api-sentinel/action.yml")
+    example = load("examples/github-actions.yml")["jobs"]["contract"]["steps"]
+    inputs = next(s["with"] for s in example if s.get("uses", "").startswith("./.github/"))
+    assert set(inputs) <= set(action["inputs"])
+    for var, name in {
+        "TARGET_URL": "base-url",
+        "STRATEGIES": "strategies",
+        "FAIL_ON": "fail-on",
+    }.items():
+        assert f"inputs.{name}" in action["runs"]["steps"][0]["env"][var]
+    settings = config_for(read_config(Path("examples/sentinel.toml")), base_url=None)
+    assert settings.target.allowed_methods == ["GET", "HEAD", "OPTIONS"]
+    assert settings.checks.ignore_volatile == ["$.request_id", "$.updated_at"]

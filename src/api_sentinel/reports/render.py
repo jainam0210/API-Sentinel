@@ -5,6 +5,7 @@ import io
 import json
 import re
 import xml.etree.ElementTree as xml
+from collections.abc import Sequence
 from html import escape
 from typing import Any, Literal
 
@@ -12,7 +13,7 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 
 from api_sentinel.analysis.coverage import documented_status_hits
 from api_sentinel.contracts.api import Export
-from api_sentinel.contracts.results import Failure, Report
+from api_sentinel.contracts.results import Failure, RegressionReport, Report, SpecDiffReport
 from api_sentinel.security.redact import clean_text, redact
 from api_sentinel.store.capture import run_scope
 from api_sentinel.store.spec_data import spec_data
@@ -38,6 +39,14 @@ _ENV = Environment(
 
 DEFECT = {"confirmed_contract_violation", "potential_implementation_defect"}
 EXTENSIONS = {"junit": "xml", "sarif": "sarif", "curl": "sh", "pytest": "py"}
+REGRESSION_SECTIONS = {
+    "newly_failing": "Newly failing",
+    "resolved": "Resolved",
+    "persistent": "Persistent",
+    "behaviour_changed": "Behaviour changed",
+    "status_changed": "Status changed",
+    "latency_changed": "Latency changed",
+}
 
 
 def canonical(value: Any) -> str:
@@ -73,10 +82,15 @@ def markdown_text(value: str) -> str:
 
 def markdown(data: dict[str, Any]) -> str:
     run = data["run"]
+    config = run["config"]
+    target = config["target"]
     lines = [
         "# API Sentinel run",
         "",
         f"Run {markdown_text(run['id'])} · {run['status']}",
+        "",
+        f"Project {markdown_text(config['project_id'])} · Spec version {markdown_text(config['spec_version_id'])}",
+        f"Target {markdown_text(target['name'])} ({target['env_kind']})",
         "",
         f"{run['unique_groups']} unique failure groups ({run['failures']} observations) · {run['cases']} cases",
         "",
@@ -125,6 +139,45 @@ def markdown(data: dict[str, Any]) -> str:
             f" · p95 {op['p95_ms']:.2f} ms · p99 {p99} · errors {op['error_rate']:.1%}"
             f" · timeouts {op['timeout_rate']:.1%} · {op['requests_per_second']:.2f} req/s"
         )
+    if data.get("comparisons"):
+        lines.extend(["", "## Regression comparisons"])
+        for comparison in data["comparisons"]:
+            lines.extend(
+                [
+                    "",
+                    f"### {markdown_text(comparison['run_a'])} → {markdown_text(comparison['run_b'])} ({comparison['kind']})",
+                    "",
+                    f"Replay cases omitted {comparison['replay_omitted']}",
+                ]
+            )
+            if comparison["insufficient_samples"]:
+                operations = ", ".join(map(markdown_text, comparison["insufficient_samples"]))
+                lines.append(f"Insufficient latency samples for {operations}")
+            for key, title in REGRESSION_SECTIONS.items():
+                changes = comparison[key]
+                lines.extend(["", f"- {title} ({len(changes)})"])
+                for change in changes:
+                    fields = markdown_text(json.dumps(change["fields"], ensure_ascii=False))
+                    lines.append(f"  - {markdown_text(change['operation_id'])} · {fields}")
+    if data.get("spec_diffs"):
+        lines.extend(["", "## Specification changes"])
+        for diff in data["spec_diffs"]:
+            lines.extend(
+                [
+                    "",
+                    f"### {markdown_text(diff['old_version_id'])} → {markdown_text(diff['new_version_id'])}",
+                    "",
+                    f"oasdiff {markdown_text(diff['oasdiff_version'])}",
+                    "",
+                ]
+            )
+            for change in diff["changes"]:
+                lines.append(
+                    f"- {markdown_text(change['operation_id'])} · {change['severity']}"
+                    f" · {change['direction']} · {markdown_text(change['explanation'])}"
+                )
+            if not diff["changes"]:
+                lines.append("No compatibility changes recorded.")
     lines.extend(["", "## Limitations", ""])
     lines.extend(f"- {markdown_text(item)}" for item in data["limitations"] or ["None recorded."])
     return "\n".join(lines) + "\n"
@@ -262,14 +315,29 @@ def tables(data: dict[str, Any]) -> str:
 
 
 def report_export(
-    report: Report, format: Format, *, cases: list[ReplayCase] | None = None
+    report: Report,
+    format: Format,
+    *,
+    cases: list[ReplayCase] | None = None,
+    comparisons: Sequence[RegressionReport] = (),
+    spec_diffs: Sequence[SpecDiffReport] = (),
 ) -> Export:
     with run_scope(report.run.config.auth):
-        return _report_export(report, format, cases)
+        return _report_export(report, format, cases, comparisons, spec_diffs)
 
 
-def _report_export(report: Report, format: Format, cases: list[ReplayCase] | None) -> Export:
+def _report_export(
+    report: Report,
+    format: Format,
+    cases: list[ReplayCase] | None,
+    comparisons: Sequence[RegressionReport],
+    spec_diffs: Sequence[SpecDiffReport],
+) -> Export:
     raw = report.model_dump(mode="json", by_alias=True)
+    if comparisons:
+        raw["comparisons"] = [comparison.model_dump(mode="json") for comparison in comparisons]
+    if spec_diffs:
+        raw["spec_diffs"] = [diff.model_dump(mode="json") for diff in spec_diffs]
     coverage = raw["coverage"]
     for operation in coverage["operations"]:
         operation["documented_status_hits"] = len(
@@ -316,11 +384,14 @@ def _report_export(report: Report, format: Format, cases: list[ReplayCase] | Non
                     skipped += 1
             unavailable = f"# Unavailable request captures: {skipped}\n" if skipped else ""
             content = metadata + unavailable + "".join(scripts)
+    elif format == "html":
+        content = _ENV.get_template("report.html").render(
+            data, regression_sections=REGRESSION_SECTIONS
+        )
     else:
         renderers = {
             "json": canonical,
             "md": markdown,
-            "html": _ENV.get_template("report.html").render,
             "junit": junit,
             "sarif": sarif,
             "csv": tables,

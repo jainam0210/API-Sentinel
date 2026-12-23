@@ -1,0 +1,22 @@
+# Copy to sentinel.toml or pass --config examples/sentinel.toml.
+strategies = "positive,boundary"
+fail_on = "server-error,contract,regression,perf"
+format = "json,html,junit,sarif"
+report_dir = "reports"
+
+[target]
+base_url = "http://127.0.0.1:8081"
+env_kind = "local"
+allowed_methods = ["GET", "HEAD", "OPTIONS"]
+
+[limits]
+rate_limit_rps = 2
+max_examples_per_op = 12
+max_requests_total = 120
+
+[regression]
+corpus_per_op = 25
+relative_latency_threshold = 0.25
+
+[checks]
+ignore_volatile = ["$.request_id", "$.updated_at"]

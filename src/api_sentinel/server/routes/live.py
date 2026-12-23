@@ -262,16 +262,7 @@ def report_export(
     repo: Repo,
     services: UseCases,
 ) -> a.Export:
-    result = repo.report(run_id)
-    examples = (
-        [
-            services.example(item, include_specification=format == "pytest")
-            for item in result.failures
-        ]
-        if format in {"curl", "pytest"}
-        else []
-    )
-    return render.report_export(result, format, cases=examples)
+    return services.export_report(repo.report(run_id), format)
 
 
 @router.get("/settings")

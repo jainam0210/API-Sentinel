@@ -507,6 +507,7 @@ def test_two_target_replay(tmp_path, monkeypatch, expires):
             )
             assert response.is_success
             result = response.json()
+            assert client.get(f"/api/v1/compare/{result['id']}").json() == result
             if expires:
                 assert result["replay_omitted"] == 6 and not result["status_changed"]
                 assert len(servers[0].calls) <= 1 and not servers[1].calls
@@ -516,10 +517,65 @@ def test_two_target_replay(tmp_path, monkeypatch, expires):
             assert sorted(servers[0].calls) == [0, 0, 1, 1, 2, 2]
             assert sorted(servers[1].calls) == [0, 1, 2]
             assert all(s.peak == 2 for s in servers)
+            for server in servers:
+                server.calls.clear()
+            stored = json.loads(cli("compare", *runs, "--stored", expected=0).stdout)
+            assert stored["kind"] == "compare" and not stored["status_changed"]
+            assert all(not server.calls for server in servers)
+            replayed = json.loads(cli("compare", *runs, "--stored", "--replay", expected=0).stdout)
+            assert replayed.keys() == result.keys()
+            assert replayed["kind"] == "replay" and replayed["replay_omitted"] == 3
+            assert replayed["status_changed"] == result["status_changed"]
+            assert sorted(servers[0].calls) == [0, 0, 1, 1, 2, 2]
+            assert sorted(servers[1].calls) == [0, 1, 2]
+            assert client.get(f"/api/v1/compare/{replayed['id']}").json() == replayed
+            cli("compare", *runs, "--replay", expected=2)
+            cli("compare", runs[0], "missing", "--stored", expected=2)
     finally:
         for server in servers:
             server.shutdown()
             server.server_close()
+        repo.engine.dispose()
+
+
+def test_installed_gc_preserves_failure_corpus_and_summaries(tmp_path, monkeypatch):
+    from api_sentinel.analysis.classify import classify
+    from api_sentinel.analysis.grouping import failure_record
+    from api_sentinel.contracts.api import Settings
+    from api_sentinel.store.repo import Repository
+    from tests.unit.store.test_repository import configured, record
+
+    monkeypatch.setenv("API_SENTINEL_DB", str(tmp_path / "gc.db"))
+    repo = Repository.open()
+    try:
+        repo.settings(Settings(retention_runs=1))
+        _, _, config = configured(repo)
+        old = repo.create_run(config).id
+        repo.mark_running(old)
+        for index in range(30):
+            repo.save_case(record(old, f"old-{index}"))
+        failed = repo.save_case(record(old, "failure", response_status=500, failing=True))
+        check = "not_a_server_error"
+        finding = repo.save_failure(failure_record(failed, classify(failed, check), check, 42))
+        repo.finish_run(old, "completed")
+
+        recent = repo.create_run(config).id
+        repo.mark_running(recent)
+        repo.save_case(record(recent, "recent"))
+        repo.finish_run(recent, "completed")
+        before = json.loads(cli("report", old, "--format", "json", expected=0).stdout)
+        assert cli("gc", expected=0).stdout.strip() == b"Removed 5 case records"
+        assert cli("gc", expected=0).stdout.strip() == b"Removed 0 case records"
+        after = json.loads(cli("report", old, "--format", "json", expected=0).stdout)
+        for key in ("run", "coverage", "performance", "failures", "groups"):
+            assert after[key] == before[key]
+        assert after["run"]["cases"] == 31
+        assert any("Retention kept" in item for item in after["limitations"])
+        retained = repo.cases(old)
+        assert len(retained) == 26 and failed.id in {case.id for case in retained}
+        assert repo.failure_cases(finding.id)[0].id == failed.id
+        assert [case.id for case in repo.cases(recent)] == ["recent"]
+    finally:
         repo.engine.dispose()
 
 

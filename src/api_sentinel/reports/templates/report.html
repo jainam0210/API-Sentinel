@@ -9,29 +9,66 @@ body { font: 16px system-ui, sans-serif; max-width: 72rem; margin: 2rem auto; pa
 table { border-collapse: collapse; width: 100%; }
 td, th { border: 1px solid #959da5; padding: .4rem; text-align: left; }
 code { overflow-wrap: anywhere; }
+.table-scroll { overflow-x: auto; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+details { margin: .5rem 0; }
 </style>
 </head>
 <body>
 <h1>API Sentinel run</h1>
 <p>{{ run.id }} · {{ run.status }} · {{ run.cases }} cases</p>
 <p>{{ run.unique_groups }} unique failure groups ({{ run.failures }} observations)</p>
+<p>Project {{ run.config.project_id }} · Spec version {{ run.config.spec_version_id }}</p>
+<p>Target {{ run.config.target.name }} ({{ run.config.target.env_kind }})</p>
 <p>Seed {{ run.config.seed }} · Spec SHA-256 <code>{{ run.spec_sha256 }}</code></p>
 <h2>Engine versions</h2>
-<ul>{% for name, version in run.config.engine_versions|dictsort %}<li>{{ name }} {{ version }}</li>{% endfor %}</ul>
+<ul>{% for name, version in run.config.engine_versions|dictsort %}<li>{{ name }} {{ version }}</li>{% else %}<li>None recorded.</li>{% endfor %}</ul>
 <h2>Failures</h2>
 <ul>{% for failure in failures %}<li>{{ failure.operation_id }} · {{ failure.classification }} · {{ failure.explanation }} · Minimization {{ failure.minimization }} · Reproducibility {{ failure.reproducibility }}</li>{% else %}<li>No failures recorded</li>{% endfor %}</ul>
 <h2>{{ coverage.label }}</h2>
 <p>Operations tested {{ coverage.operations_tested }}/{{ coverage.operations_total }}</p>
 <p>Documented status hits {{ coverage.documented_status_hits }}/{{ coverage.documented_status_total }}</p>
-<table>
+<div class="table-scroll"><table>
 <thead><tr><th>Operation</th><th>Positive</th><th>Negative</th><th>Parameters</th><th>Documented status hits</th><th>Observed statuses</th><th>Links</th></tr></thead>
 <tbody>{% for op in coverage.operations %}<tr><td>{{ op.operation_id }}</td><td>{{ op.positive }}</td><td>{{ op.negative }}</td><td>{{ op.parameters_exercised|join(', ') }}</td><td>{{ op.documented_status_hits }}/{{ op.documented_status_total }} ({{ op.documented_statuses|join(', ') }})</td><td>{{ op.observed_statuses|join(', ') }}</td><td>{{ op.links_exercised|join(', ') }}</td></tr>{% endfor %}</tbody>
-</table>
+</table></div>
 <h2>Performance</h2>
-<table>
+<div class="table-scroll"><table>
 <thead><tr><th>Operation</th><th>n</th><th>Min (ms)</th><th>Max (ms)</th><th>Mean (ms)</th><th>Median (ms)</th><th>p95 (ms)</th><th>p99 (ms)</th><th>Error rate</th><th>Timeout rate</th><th>Requests/s</th></tr></thead>
 <tbody>{% for op in performance.operations %}<tr><td>{{ op.operation_id }}</td><td>{{ op.n }}</td><td>{{ op.min_ms|round(2) }}</td><td>{{ op.max_ms|round(2) }}</td><td>{{ op.mean_ms|round(2) }}</td><td>{{ op.median_ms|round(2) }}</td><td>{{ op.p95_ms|round(2) }}</td><td>{% if op.p99_ms is not none %}{{ op.p99_ms|round(2) }}{% else %}n/a (n&lt;100){% endif %}</td><td>{{ op.error_rate }}</td><td>{{ op.timeout_rate }}</td><td>{{ op.requests_per_second|round(2) }}</td></tr>{% endfor %}</tbody>
-</table>
+</table></div>
+{% if comparisons %}
+<h2>Regression comparisons</h2>
+{% for comparison in comparisons %}
+<h3>{{ comparison.run_a }} → {{ comparison.run_b }} ({{ comparison.kind }})</h3>
+<p>Replay cases omitted {{ comparison.replay_omitted }}</p>
+{% if comparison.insufficient_samples %}<p>Insufficient latency samples for {{ comparison.insufficient_samples|join(', ') }}</p>{% endif %}
+<ul>
+{% for key, title in regression_sections.items() %}
+{% set changes = comparison[key] %}
+<li>{% if changes %}
+<details><summary>{{ title }} ({{ changes|length }})</summary>
+<ul>{% for change in changes %}<li>{{ change.operation_id }} · {{ change.case_id }}<pre>{{ change.fields|tojson(indent=2) }}</pre></li>{% endfor %}</ul>
+</details>
+{% else %}{{ title }} (0){% endif %}</li>
+{% endfor %}
+</ul>
+{% endfor %}
+{% endif %}
+{% if spec_diffs %}
+<h2>Specification changes</h2>
+{% for diff in spec_diffs %}
+<h3>{{ diff.old_version_id }} → {{ diff.new_version_id }}</h3>
+<p>oasdiff {{ diff.oasdiff_version }}</p>
+<ul>{% for change in diff.changes %}
+<li>{{ change.operation_id }} · {{ change.severity }} · {{ change.direction }}<p>{{ change.explanation }}</p>
+<details><summary>Schema fragments</summary>
+<p>Baseline</p><pre>{{ change.old|tojson(indent=2) }}</pre>
+<p>Current</p><pre>{{ change.new|tojson(indent=2) }}</pre>
+</details></li>
+{% else %}<li>No compatibility changes recorded.</li>{% endfor %}</ul>
+{% endfor %}
+{% endif %}
 <h2>Limitations</h2><ul>{% for item in limitations %}<li>{{ item }}</li>{% else %}<li>None recorded.</li>{% endfor %}</ul>
 </body>
 </html>

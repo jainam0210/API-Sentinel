@@ -5,6 +5,8 @@ from collections.abc import Callable
 from api_sentinel.analysis.regression import compare, corpus, options
 from api_sentinel.cli.execution import Engine, engine_adapter, replay_cases
 from api_sentinel.contracts import results as r
+from api_sentinel.contracts.api import Export
+from api_sentinel.reports.render import Format, report_export
 from api_sentinel.reports.reproduction import ReplayCase, build
 from api_sentinel.store.repo import ACTIVE, Conflict, Missing, Repository
 
@@ -59,6 +61,23 @@ class Services:
         if include_specification:
             example.specification = self.repo.document(run.config.spec_version_id)
         return example
+
+    def export_report(self, report: r.Report, format: Format) -> Export:
+        if format in {"curl", "pytest"}:
+            examples = [
+                self.example(item, include_specification=format == "pytest")
+                for item in report.failures
+            ]
+            return report_export(report, format, cases=examples)
+        if format in {"json", "md", "html"}:
+            config = report.run.config
+            return report_export(
+                report,
+                format,
+                comparisons=self.repo.comparisons(config.project_id, run_id=report.run.id),
+                spec_diffs=self.repo.diffs(config.project_id, version_id=config.spec_version_id),
+            )
+        return report_export(report, format)
 
     def replay(self, failure_id: str) -> r.CaseRecord:
         failure = self.repo.failure(failure_id)
