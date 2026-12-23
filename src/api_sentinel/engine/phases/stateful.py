@@ -1,77 +1,435 @@
 """Run linked operations through the same bounded transport as individual cases."""
 
+import json
 import re
-from typing import TYPE_CHECKING, Any
+from collections.abc import Callable, Iterable, Mapping
+from copy import deepcopy
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlsplit
 from uuid import uuid4
 
 from hypothesis import Phase, seed, settings
+from hypothesis.errors import Flaky
 from hypothesis.reporting import with_reporter
 
 from api_sentinel.contracts import CaseRecord, Operation, RunConfig
 from api_sentinel.contracts.results import CheckResult
 from api_sentinel.security.targets import origin, selected
-from api_sentinel.spec.registry import Registry
+from api_sentinel.spec.registry import Registry, resolve
 from api_sentinel.spec.safe_refs import pointer
 
+from ..budget import StopRun
 from .generate import Case
 
 if TYPE_CHECKING:
     from ..orchestrator import Execution
+    from ..transport import Transport
+
+
+@dataclass(frozen=True)
+class Link:
+    """One explicit, inferred or user transition with replayable value expressions."""
+
+    source: str
+    status: str
+    name: str
+    target: str
+    inferred: bool
+    values: tuple[tuple[str, str, str], ...]
 
 
 def add_links(doc: dict[str, Any], config: RunConfig) -> None:
     rows: Any = config.strategies.stateful.options.get("links", [])
+    if not isinstance(rows, list) or any(
+        not isinstance(row, dict) or set(row) != {"from", "to", "map"} for row in rows
+    ):
+        raise ValueError("Each link needs from, to and map")
     for i, row in enumerate(rows):
-        source, status = row["from"].split(" -> ")
-        method, path = source.split(" ")
-        verb, dest = row["to"].split(" ")
-        target = doc["paths"][dest][verb.lower()]
+        left = re.fullmatch(r"([A-Z]+) (/\S*) -> (\w+)", str(row["from"]))
+        right = re.fullmatch(r"([A-Z]+) (/\S*)", str(row["to"]))
+        if not left or not right:
+            raise ValueError("Invalid link operation")
+        method, path, status = left.groups()
+        verb, dest = right.groups()
+        try:
+            target = resolve(doc, doc["paths"][dest])[verb.lower()]
+            responses = resolve(doc, doc["paths"][path])[method.lower()]["responses"]
+            response = responses[status]
+        except KeyError:
+            raise ValueError("Link refers to an undocumented operation or status") from None
         parameters = row["map"]
-        if not parameters or any(
-            not re.fullmatch(r"path\.\w+", k) or not v.startswith("$response.body#/")
-            for k, v in parameters.items()
+        if (
+            not isinstance(parameters, dict)
+            or not parameters
+            or any(
+                not re.fullmatch(r"(path|query)\.\w+", k)
+                or not isinstance(v, str)
+                or not v.startswith("$response.body#/")
+                for k, v in parameters.items()
+            )
         ):
             raise ValueError("Invalid link map")
-        response = doc["paths"][path][method.lower()]["responses"][status]
+        # Copy a shared response before editing so other operations do not gain this link.
+        response = responses[status] = deepcopy(resolve(doc, response))
         links = response.setdefault("links", {})
         name = f"sentinel_user_{i}"
         if name in links:
             raise ValueError("Duplicate link")
+        escaped = dest.replace("~", "~0").replace("/", "~1")
         links[name] = {
-            "operationId": target["operationId"],
-            "parameters": {k[5:]: v for k, v in parameters.items()},
+            **(
+                {"operationId": target["operationId"]}
+                if "operationId" in target
+                else {"operationRef": f"#/paths/{escaped}/{verb.lower()}"}
+            ),
+            "parameters": dict(parameters),
         }
 
 
-def bindings(op: Operation, record: CaseRecord, registry: Registry) -> dict[str, dict[str, Any]]:
-    response = record.response
-    result: dict[str, dict[str, Any]] = {}
-    if not response or not isinstance(response.body, dict):
-        return result
-    links: Any = op.links.get(str(response.status), {})
-    for link in links.values():
-        target = registry.operations.get(link.get("operationId"))
-        if not target:
+def discover(machine: Any, registry: Registry) -> tuple[Link, ...]:
+    """Flatten the library's resolved transitions, including those it inferred."""
+    ids = {f"{op.method} {op.path}": op.operation_id for op in registry.operations.values()}
+    result = []
+    for transitions in machine._transitions.operations.values():
+        for link in transitions.outgoing:
+            values = [
+                (item.container_name, item.name, item.expression)
+                for item in link.parameters
+                if isinstance(item.expression, str)
+            ]
+            if isinstance(link.body, dict):
+                values.extend(("body", k, v) for k, v in link.body.items() if isinstance(v, str))
+            result.append(
+                Link(
+                    ids[link.source.label],
+                    str(link.status_code),
+                    link.name,
+                    ids[link.target.label],
+                    link.is_inferred,
+                    tuple(values),
+                )
+            )
+    return tuple(result)
+
+
+def applicable(links: tuple[Link, ...], record: CaseRecord) -> list[Link]:
+    if not record.response:
+        return []
+    status = str(record.response.status)
+    rows = [link for link in links if link.source == record.operation_id]
+    for key in (status, status[0] + "XX", "DEFAULT"):
+        if found := [link for link in rows if link.status.upper() == key]:
+            return found
+    return []
+
+
+def value(expression: str, record: CaseRecord) -> str | int | None:
+    """Read one identifier from a redacted capture. Wildcards and masked values stay unknown."""
+    source: Any = None
+    if expression.startswith("$response.body#/") and record.response:
+        source, ref = record.response.body, expression[14:]
+    elif expression.startswith("$request.path."):
+        source, ref = record.request.path, "#/" + expression[14:]
+    else:
+        return None
+    if not isinstance(source, (dict, list)):
+        return None
+    try:
+        found = pointer(cast(dict[str, Any], source), ref)
+    except ValueError:
+        return None
+    if isinstance(found, bool) or not isinstance(found, (str, int)):
+        return None
+    return found if re.fullmatch(r"[\w~-]+(?:\.[\w~-]+)*", str(found)) else None
+
+
+@dataclass(frozen=True)
+class Deletion:
+    target: Operation
+    params: dict[str, Any]
+    inferred: bool
+    field: str
+    identifier: str
+
+
+def deletions(links: tuple[Link, ...], record: CaseRecord, registry: Registry) -> list[Deletion]:
+    """Find delete calls that may address the resource in this create response."""
+    result = []
+    source = registry.operations[record.operation_id]
+    for link in applicable(links, record):
+        target = registry.operations[link.target]
+        if not removes(link, source, target):
             continue
-        params = {}
-        for name, expr in link.get("parameters", {}).items():
-            key = name.removeprefix("path.")
-            if (
-                "{" + key + "}" not in target.path
-                or not isinstance(expr, str)
-                or not expr.startswith("$response.body#/")
-            ):
+        names = re.findall(r"{([^}]+)}", target.path)
+        # Nested collections share their parent identifiers with the create request.
+        params: dict[str, Any] = {k: v for k, v in record.request.path.items() if k in names}
+        field = identifier = ""
+        for location, name, expression in link.values:
+            if location == "path_parameters" and (item := value(expression, record)) is not None:
+                params[name] = item
+                field, identifier = expression.rpartition("/")[2], str(item)
+        if identifier and set(params) == set(names):
+            result.append(Deletion(target, params, link.inferred, field, identifier))
+    # Declared links are statements by the spec or the user, so they outrank a guess.
+    return sorted(result, key=lambda item: item.inferred)
+
+
+def lists(body: Any, field: str, identifier: str) -> bool:
+    if isinstance(body, dict):
+        return str(body.get(field)) == identifier or any(
+            lists(item, field, identifier) for item in body.values()
+        )
+    return isinstance(body, list) and any(lists(item, field, identifier) for item in body)
+
+
+def removes(link: Link, source: Operation, target: Operation) -> bool:
+    # An inferred link can name an unrelated resource, such as the book in an order.
+    # A direct child path is necessary but never proves that the run created the row.
+    return target.method == "DELETE" and (
+        not link.inferred
+        or re.fullmatch(re.escape(source.path.rstrip("/")) + r"/{[^/}]+}", target.path) is not None
+    )
+
+
+def resource(operation: str, params: Mapping[str, Any]) -> tuple[str, str]:
+    return operation, json.dumps({k: str(v) for k, v in params.items()}, sort_keys=True)
+
+
+class Rebinder:
+    """Replace recorded identifiers with the ones produced by a fresh replay."""
+
+    def __init__(self, links: tuple[Link, ...], registry: Registry):
+        self.links = links
+        self.registry = registry
+        self.fresh: dict[tuple[str, str, str, str], str | int | None] = {}
+
+    def apply(self, case: Case, operation: str) -> None:
+        for location in ("path_parameters", "query", "body"):
+            fields = getattr(case, location)
+            if not isinstance(fields, Mapping):
                 continue
-            try:
-                value = pointer(response.body, expr[14:])
-            except ValueError:
-                continue
-            if isinstance(value, (str, int)) and re.fullmatch(r"[\w~-]+(?:\.[\w~-]+)*", str(value)):
-                params[key] = value
-        if params and set(params) == set(re.findall(r"{([^}]+)}", target.path)):
-            result[target.operation_id] = params
-    return result
+            changes = {}
+            for name, old in fields.items():
+                key = (operation, location, name, str(old))
+                if key in self.fresh:
+                    if self.fresh[key] is None:
+                        raise ValueError("Replay did not produce a required resource ID")
+                    changes[name] = self.fresh[key]
+            if changes:
+                setattr(case, location, {**fields, **changes})
+
+    def observe(self, old: CaseRecord, new: CaseRecord) -> None:
+        for link in applicable(self.links, old):
+            path = self.registry.operations[link.target].path
+            # Operations on one path template address the same resource.
+            siblings = [
+                op.operation_id for op in self.registry.operations.values() if op.path == path
+            ]
+            for location, name, expression in link.values:
+                before = value(expression, old)
+                if before is None:
+                    continue
+                after = value(expression, new)
+                for target in siblings if location == "path_parameters" else [link.target]:
+                    key = (target, location, name, str(before))
+                    if after is not None or key not in self.fresh:
+                        self.fresh[key] = after
+
+
+class Unavailable(Exception):
+    """End one sequence after a request was refused or produced no response."""
+
+
+class NotOwned(ValueError):
+    """A delete would address a resource this sequence did not create."""
+
+
+def cleanup_stats() -> dict[str, int]:
+    return dict.fromkeys(
+        ("created", "deleted", "teardown", "failed", "unidentified", "unconfirmed", "refused"), 0
+    )
+
+
+class Sequence:
+    """Send ordered steps, prove ownership and delete what the sequence created.
+
+    Generated, reproduced and stored sequences all use this class.
+    """
+
+    def __init__(
+        self,
+        config: RunConfig,
+        transport: "Transport",
+        registry: Registry,
+        links: tuple[Link, ...],
+        schema: Any,
+        record: Callable[[CaseRecord], object],
+        stats: dict[str, int],
+        phase: str,
+    ):
+        self.config = config
+        self.transport = transport
+        self.budget = transport.credentials.budget
+        self.registry = registry
+        self.links = links
+        self.schema = schema
+        self.record = record
+        self.stats = stats
+        self.phase = phase
+        self.id = uuid4().hex
+        self.previous = ""
+        self.records: list[CaseRecord] = []
+        self.pending: dict[tuple[str, str], tuple[Operation, dict[str, Any]]] = {}
+        self.owned: set[tuple[str, str]] = set()
+
+    def allowed(self, op: Operation) -> bool:
+        return selected(self.config, op.operation_id, op.method, op.path, op.tags)
+
+    def declared(self, op: Operation, params: Mapping[str, Any]) -> bool:
+        """Whether an explicit or user link from an earlier step names this resource."""
+        expected = {k: str(v) for k, v in params.items()}
+        for record in self.records:
+            for link in applicable(self.links, record):
+                if link.inferred or link.target != op.operation_id:
+                    continue
+                values = {
+                    name: value(expression, record)
+                    for location, name, expression in link.values
+                    if location == "path_parameters"
+                }
+                if values and all(
+                    v is not None and expected.get(k) == str(v) for k, v in values.items()
+                ):
+                    return True
+        return False
+
+    def listing(self, source: Operation, path: Mapping[str, Any]) -> Any:
+        """Read the collection once. None means that it cannot serve as evidence."""
+        op = next(
+            (
+                item
+                for item in self.registry.operations.values()
+                if item.method == "GET" and item.path == source.path and self.allowed(item)
+            ),
+            None,
+        )
+        if op is None or any(p.get("required") and p["in"] != "path" for p in op.parameters):
+            return None
+        case = self.schema[op.path]["GET"].Case(path_parameters=dict(path))
+        try:
+            record = self.transport.send(case, op, "stateful")
+        except ValueError:
+            return None
+        self.transport.stateful_response = None
+        self.record(record.model_copy(update={"phase": self.phase, "kind": self.phase}))
+        reply = record.response
+        if not reply or reply.status != 200 or reply.body_truncated:
+            return None
+        return reply.body if isinstance(reply.body, (dict, list)) else None
+
+    def confirm(
+        self, item: Deletion, source: Operation, path: Mapping[str, Any], before: Any
+    ) -> bool:
+        """An inferred delete needs the identifier to appear between two listings."""
+        if not item.inferred:
+            return True
+        if before is None or lists(before, item.field, item.identifier):
+            return False
+        # Finish the evidence for a resource that already exists even after cancellation.
+        self.budget.cleaning = True
+        try:
+            after = self.listing(source, path)
+        finally:
+            self.budget.cleaning = False
+        return after is not None and lists(after, item.field, item.identifier)
+
+    def call(self, case: Case, *, negative: bool = False) -> tuple[CaseRecord, Any]:
+        op = self.registry.operations[
+            next(
+                key
+                for key, item in self.registry.operations.items()
+                if (item.method, item.path) == (case.method.upper(), case.path)
+            )
+        ]
+        path = dict(case.path_parameters or {})
+        key = resource(op.operation_id, path)
+        if op.method == "DELETE" and key not in self.owned and not self.declared(op, path):
+            self.stats["refused"] += 1
+            raise NotOwned("Delete needs a resource created by this sequence")
+        cleaners = [
+            link
+            for link in self.links
+            if op.method == "POST"
+            and link.source == op.operation_id
+            and removes(link, op, self.registry.operations[link.target])
+            and self.allowed(self.registry.operations[link.target])
+        ]
+        guess = bool(cleaners) and all(link.inferred for link in cleaners)
+        held = len(self.pending) - (key in self.pending)
+        # Hold capacity for one delete, plus the second listing when ownership is inferred.
+        self.budget.reserved = held + bool(cleaners) + guess
+        try:
+            before = self.listing(op, path) if guess else None
+            record = self.transport.send(case, op, "stateful", negative_input=negative)
+        finally:
+            self.budget.reserved = len(self.pending)
+        wire = self.transport.stateful_response
+        self.transport.stateful_response = None
+        record = record.model_copy(
+            update={
+                "phase": self.phase,
+                "kind": self.phase,
+                "sequence_id": self.id,
+                "step_index": len(self.records),
+            }
+        )
+        verify(self.config, record, self.previous)
+        self.previous = op.operation_id
+        self.records.append(record)
+        status = record.response.status if record.response else 0
+        gone = op.method == "DELETE" and (200 <= status < 300 or status in (404, 410))
+        if gone and key in self.pending:
+            del self.pending[key]
+            self.stats["deleted"] += 1
+            self.stats["teardown"] += self.budget.cleaning
+        self.record(record)
+        if cleaners and (not status or 200 <= status < 300):
+            self.track(op, path, record, before)
+        self.budget.reserved = len(self.pending)
+        return record, wire
+
+    def track(self, op: Operation, path: dict[str, Any], record: CaseRecord, before: Any) -> None:
+        found = [
+            item
+            for item in deletions(self.links, record, self.registry)
+            if self.allowed(item.target)
+        ]
+        if not found:
+            self.stats["unidentified"] += 1
+        elif not self.confirm(found[0], op, path, before):
+            self.stats["unconfirmed"] += 1
+        else:
+            item = found[0]
+            key = resource(item.target.operation_id, item.params)
+            self.stats["created"] += key not in self.owned
+            self.owned.add(key)
+            self.pending[key] = (item.target, item.params)
+
+    def cleanup(self) -> None:
+        self.budget.cleaning = True
+        try:
+            for target, params in list(self.pending.values()):
+                # One failed delete must not strand the remaining resources.
+                try:
+                    self.call(self.schema[target.path][target.method].Case(path_parameters=params))
+                except ValueError:
+                    continue
+        finally:
+            self.budget.cleaning = False
+            self.budget.reserved = 0
+            self.stats["failed"] += len(self.pending)
+            self.pending.clear()
 
 
 def verify(config: RunConfig, record: CaseRecord, previous: str) -> None:
@@ -98,6 +456,33 @@ def verify(config: RunConfig, record: CaseRecord, previous: str) -> None:
                 message="Lifecycle read did not match expected state",
             )
         )
+
+
+def repeat(
+    steps: Sequence,
+    records: Iterable[CaseRecord],
+    done: Callable[[CaseRecord], object] | None = None,
+) -> list[CaseRecord]:
+    """Replay recorded steps with fresh identifiers. Always clean up, even when stopped."""
+    from ..orchestrator import negative_input, restore
+
+    binder = Rebinder(steps.links, steps.registry)
+    results = []
+    try:
+        for item in records:
+            op = steps.registry.operations.get(item.operation_id)
+            if not op:
+                raise ValueError("Missing replay operation")
+            case = restore(steps.schema, op, item)
+            binder.apply(case, op.operation_id)
+            actual, _ = steps.call(case, negative=negative_input(item))
+            binder.observe(item, actual)
+            results.append(actual)
+            if done:
+                done(actual)
+    finally:
+        steps.cleanup()
+    return results
 
 
 def stateful(execution: "Execution", registry: Registry) -> None:
@@ -128,20 +513,37 @@ def stateful(execution: "Execution", registry: Registry) -> None:
 
     crud: Any = config.strategies.stateful.options.get("crud")
     budget = execution.budget
-    base = schema.as_state_machine()
+    base: Any = schema.as_state_machine()
+    links = discover(base, registry)
+    if not crud and not links:
+        execution.details.update(skipped_reason="No linked operations selected")
+        return
+    tally = {"sequences": 0}
+    stats = cleanup_stats()
+    execution.details.update(cleanup=stats, stateful_minimization="not achieved")
 
-    @seed(config.seed)
-    class Machine(base):  # type: ignore[misc,valid-type]
+    def sequence(phase: str) -> Sequence:
+        return Sequence(
+            config,
+            execution.transport,
+            registry,
+            links,
+            execution.schema,
+            lambda record: execution.record(record, phase),
+            stats,
+            phase,
+        )
+
+    class Machine(base):  # type: ignore[misc]
         def setup(self) -> None:
-            self.sequence = uuid4().hex
-            self.position = 0
-            self.previous = ""
-            self.records: list[CaseRecord] = []
             self.sources: dict[str, str] = {}
-            self.pending: dict[tuple[str, str], tuple[Operation, dict[str, Any]]] = {}
+            self.steps = sequence("stateful")
 
         def step(self, input: Any) -> Any:
-            result = super().step(input)
+            try:
+                result = super().step(input)
+            except Unavailable:
+                return None
             transition = input.transition
             if transition and input.is_applied:
                 source = self.sources.get(transition.parent_id)
@@ -154,37 +556,16 @@ def stateful(execution: "Execution", registry: Registry) -> None:
             return result
 
         def call(self, case: Case, **kwargs: Any) -> Any:
-            op = operations[case.method.upper(), case.path]
-            self.sources[case.id] = op.operation_id
-            has_delete = op.method == "POST" and any(
-                candidate.method == "DELETE" and (candidate.method, candidate.path) in operations
-                for candidate in registry.operations.values()
-            )
-            budget.reserved = len(self.pending) + int(has_delete)
-            record = execution.transport.send(case, op, "stateful")
-            record.sequence_id = self.sequence
-            record.step_index = self.position
-            self.position += 1
-            verify(config, record, self.previous)
-            self.previous = op.operation_id
-            self.records.append(record)
-            wire = execution.transport.stateful_response
-            execution.transport.stateful_response = None
-            if wire and op.method == "DELETE" and wire.status_code < 300:
-                self.pending.pop((op.operation_id, str(dict(case.path_parameters or {}))), None)
-            if has_delete:
-                for key, params in bindings(op, record, registry).items():
-                    target = registry.operations[key]
-                    if target.method == "DELETE" and (target.method, target.path) in operations:
-                        self.pending[key, str(params)] = (target, params)
-            budget.reserved = len(self.pending)
-            execution.record(record, "stateful")
-            if not crud and any(
-                c.result == "fail" and c.name != "environment" for c in record.checks
-            ):
-                execution.capture(record, None)
+            self.sources[case.id] = operations[case.method.upper(), case.path].operation_id
+            try:
+                record, wire = self.steps.call(case)
+            except NotOwned:
+                raise Unavailable from None
+            except ValueError:
+                execution.skipped += 1
+                raise Unavailable from None
             if wire is None or record.response is None:
-                raise ValueError("Missing stateful response")
+                raise Unavailable
             return wire
 
         def validate_response(self, *args: Any, **kwargs: Any) -> None:
@@ -192,15 +573,46 @@ def stateful(execution: "Execution", registry: Registry) -> None:
             return None
 
         def teardown(self) -> None:
-            budget.cleaning = True
+            count = len(self.steps.records)
+            tally["sequences"] += 1
             try:
-                for target, params in list(self.pending.values()):
-                    self.call(schema[target.path][target.method].Case(path_parameters=params))
+                self.steps.cleanup()
             finally:
-                budget.cleaning = False
-                budget.reserved = 0
-            if self.pending:
-                raise ValueError("Cleanup failed")
+                # The confirmed scenario reports after trying a shorter sequence.
+                for item in self.steps.records[: 0 if crud else count]:
+                    if failing(item):
+                        report(item, self.steps.records)
+
+    def failing(record: CaseRecord) -> bool:
+        return any(c.result == "fail" and c.name != "environment" for c in record.checks)
+
+    def report(item: CaseRecord, records: list[CaseRecord]) -> None:
+        index = item.step_index or 0
+        execution.capture(
+            item,
+            None,
+            execution.measure(
+                item,
+                lambda: reproduce(records[: index + 1], index),
+                records[index - 1].operation_id if index else "",
+            ),
+        )
+
+    def reproduce(records: list[CaseRecord], index: int) -> list[CaseRecord]:
+        """Run a sequence three times with fresh identifiers, cleaning up each time."""
+        if any(item.request.body_truncated for item in records):
+            return []
+        results = []
+        for _ in range(3):
+            steps = sequence("replay")
+            try:
+                replayed = repeat(steps, records)
+            except (StopRun, ValueError):
+                break
+            if replayed[index].response is None:
+                break
+            results.append(replayed[index])
+        return execution.conclusive(results)
 
     if crud:
         create, read, update, delete = [
@@ -219,22 +631,34 @@ def stateful(execution: "Execution", registry: Registry) -> None:
             or any((op.method, op.path) not in operations for op in (create, read, update, delete))
         ):
             raise ValueError("Invalid confirmed CRUD scenario")
-        links: Any = create.links.get("201", {})
-        names = {link.get("operationId"): name for name, link in links.items()}
+        names = {
+            link.target: link.name
+            for link in links
+            if link.source == create.operation_id and link.status == "201" and not link.inferred
+        }
         if delete.operation_id not in names:
             raise ValueError("A delete link is required")
 
         def scenario(records: list[CaseRecord], short: bool) -> None:
             machine = Machine()
-            machine.records = records
+            machine.steps.records = records
             try:
                 fields: dict[str, Any] = {}
                 if "body" in crud:
                     fields.update(body=crud["body"], media_type="application/json")
                 machine.call(schema[create.path]["POST"].Case(**fields))
-                params = bindings(create, records[0], registry).get(delete.operation_id)
+                params = next(
+                    (
+                        item.params
+                        for item in deletions(links, records[0], registry)
+                        if item.target == delete
+                    ),
+                    None,
+                )
                 if not params:
-                    raise ValueError("No created resource identifier")
+                    # The create response is already captured with its failed checks.
+                    execution.details["lifecycle"] = "not completed"
+                    return
                 steps = [update, read, delete] if short else [read, update, read, delete, read]
                 for op in steps:
                     kwargs = (
@@ -250,6 +674,8 @@ def stateful(execution: "Execution", registry: Registry) -> None:
                             create.operation_id,
                             ("user " if name.startswith("sentinel_user_") else "explicit ") + name,
                         )
+            except Unavailable:
+                execution.details["lifecycle"] = "not completed"
             finally:
                 machine.teardown()
 
@@ -257,34 +683,46 @@ def stateful(execution: "Execution", registry: Registry) -> None:
         shorter: list[CaseRecord] = []
         try:
             scenario(records, False)
-            if any(c.name == "stateful_inconsistency" for c in records[3].checks):
+            if len(records) > 3 and any(
+                c.name == "stateful_inconsistency" for c in records[3].checks
+            ):
                 scenario(shorter, True)
         finally:
             for item in records:
-                if any(c.result == "fail" and c.name != "environment" for c in item.checks):
-                    match = (
-                        shorter[2]
-                        if item.step_index == 3
-                        and len(shorter) >= 3
-                        and any(c.name == "stateful_inconsistency" for c in shorter[2].checks)
-                        else None
-                    )
-                    if match and (findings := getattr(execution.sink, "findings", None)):
-                        findings(item, match, [])
-                        execution.row.failures += 1
-                    elif match:
-                        execution.sink.failure(item, match)
-                    else:
-                        execution.capture(item, None)
+                if not failing(item):
+                    continue
+                if (
+                    item.step_index == 3
+                    and len(shorter) >= 3
+                    and any(c.name == "stateful_inconsistency" for c in shorter[2].checks)
+                ):
+                    execution.details["stateful_minimization"] = "supported"
+                    execution.capture(item, shorter[2], reproduce(shorter[:3], 2))
+                else:
+                    report(item, records)
         return
 
-    with with_reporter(lambda _: None):
-        Machine.run(
-            settings=settings(
-                max_examples=config.limits.max_examples_per_op,
-                stateful_step_count=config.limits.max_stateful_steps,
-                database=None,
-                deadline=None,
-                phases=[Phase.generate],
-            )
-        )
+    # Fresh identifiers can make Hypothesis see a repeated prefix diverge. Continue with a
+    # derived seed for the remaining sequences instead of losing the rest of the phase.
+    restarts = 0
+    for restarts in range(5):
+        remaining = config.limits.max_examples_per_op - tally["sequences"]
+        if remaining <= 0:
+            break
+        seed(config.seed + restarts)(Machine)
+        try:
+            with with_reporter(lambda _: None):
+                Machine.run(
+                    settings=settings(
+                        max_examples=remaining,
+                        stateful_step_count=config.limits.max_stateful_steps,
+                        database=None,
+                        deadline=None,
+                        phases=[Phase.generate],
+                    )
+                )
+            break
+        except Flaky:
+            if budget.stopped:
+                raise StopRun(budget.stopped) from None
+    execution.details["restarts"] = restarts

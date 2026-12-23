@@ -874,6 +874,9 @@ def test_resource_lifecycle(limit, stop, tmp_path, monkeypatch):
             return
         assert [v for v, _ in calls[1:7]] == ["POST", "GET", "PATCH", "GET", "DELETE", "GET"]
         assert any(label.startswith("user ") for label in hits)
+        phase = next(e.payload for e in sink.events if e.type == "phase_done")
+        assert phase["stateful_minimization"] == "supported"
+        assert phase["cleanup"]["failed"] == 0
         failed = next(
             c for c in sink.cases if any(x.name == "stateful_inconsistency" for x in c.checks)
         )

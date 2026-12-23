@@ -21,6 +21,8 @@ class Budget:
         self.lock = Lock()
         self.reserved = 0
         self.cleaning = False
+        # Hypothesis can replace an escaping StopRun with its own consistency error.
+        self.stopped = ""
 
     def deadline(self) -> float:
         if self.cleaning or not self.reserved:
@@ -29,11 +31,15 @@ class Budget:
             1 / self.limits.rate_limit_rps + min(0.25, self.limits.request_timeout_s)
         )
 
+    def stop(self, reason: str) -> StopRun:
+        self.stopped = reason
+        return StopRun(reason)
+
     def poll(self) -> None:
         if not self.cleaning and self.cancelled():
-            raise StopRun("cancelled")
+            raise self.stop("cancelled")
         if monotonic() >= self.deadline():
-            raise StopRun("time")
+            raise self.stop("time")
 
     def acquire(self) -> float:
         with self.lock:
@@ -43,7 +49,7 @@ class Budget:
                     self.count + (0 if self.cleaning else self.reserved)
                     >= self.limits.max_requests_total
                 ):
-                    raise StopRun("requests")
+                    raise self.stop("requests")
                 wait = self.next_send - monotonic()
                 if wait <= 0:
                     break

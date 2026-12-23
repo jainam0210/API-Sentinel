@@ -7,7 +7,9 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from functools import partial
 from importlib.metadata import version
+from itertools import groupby
 from threading import Lock
+from time import monotonic
 from typing import Any
 
 import schemathesis as st
@@ -20,13 +22,16 @@ from api_sentinel.spec.validate import load
 
 from .auth import Credentials
 from .budget import Budget, StopRun
-from .capture import captured_metrics
+from .capture import captured_metrics, encoded
 from .events import Events, Sink
 from .invariants import parse
 from .phases.generate import Case, generate, property_cases, user_cases
-from .phases.stateful import add_links, bindings, stateful, verify
+from .phases.stateful import Sequence as Steps
+from .phases.stateful import add_links, cleanup_stats, discover, repeat, stateful
 from .plugins import Plugin
 from .transport import Transport
+
+PERFORMANCE_LABEL = "controlled measurement, not a load test"
 
 
 class Execution:
@@ -38,32 +43,36 @@ class Execution:
         self.budget = transport.credentials.budget
         self.skipped = 0
         self.record_lock = Lock()
+        self.details: dict[str, Any] = {}
+        self.attempts = {"complete": 0, "incomplete": 0}
+        self.reproduced: dict[tuple[Any, ...], list[CaseRecord]] = {}
 
-    def capture(self, first: CaseRecord, final: CaseRecord | None) -> None:
+    def capture(
+        self,
+        first: CaseRecord,
+        final: CaseRecord | None,
+        replays: list[CaseRecord] | None = None,
+    ) -> None:
         findings = getattr(self.sink, "findings", None)
+        # A property shrink counts only when the body became strictly smaller.
+        if (
+            final
+            and replays is None
+            and (
+                first.request.body_truncated
+                or final.request.body_truncated
+                or len(encoded(final.request.body)) >= len(encoded(first.request.body))
+            )
+        ):
+            final = None
         if findings is not None:
-            replays = []
-            if final and not first.request.body_truncated and not final.request.body_truncated:
-                from .capture import encoded
-
-                if len(encoded(final.request.body)) >= len(encoded(first.request.body)):
-                    final = None
-                else:
-                    op = self.registry.operations[first.operation_id]
-                    for _ in range(3):
-                        try:
-                            record = self.transport.send(
-                                restore(self.schema, op, final),
-                                op,
-                                "replay",
-                                negative_input=final.kind == "negative",
-                            )
-                            self.record(record, "replay")
-                        except (StopRun, ValueError):
-                            break
-                        if record:
-                            replays.append(record)
-            findings(first, final if replays else None, replays)
+            if replays is None:
+                replays = (
+                    self.reproduce(final)
+                    if final
+                    else self.measure(first, lambda: self.reproduce(first))
+                )
+            findings(first, final, replays)
         else:
             self.sink.failure(first, final)
         self.row.failures += 1
@@ -77,6 +86,62 @@ class Execution:
             if any(c.name == "environment" for c in first.checks)
             else None,
         )
+
+    def measure(
+        self, record: CaseRecord, attempt: Callable[[], list[CaseRecord]], context: str = ""
+    ) -> list[CaseRecord]:
+        """Replay each distinct failure once per run so repeats cannot drain the budget.
+
+        Later observations with the same operation, phase, status and failed checks carry
+        the outcome measured for the first one.
+        """
+        key = (
+            record.operation_id,
+            record.phase,
+            context,
+            negative_input(record),
+            record.response.status if record.response else None,
+            tuple((c.name, c.message) for c in record.checks if c.result == "fail"),
+        )
+        if key in self.reproduced:
+            return self.reproduced[key]
+        replays = attempt()
+        if replays:
+            self.reproduced[key] = replays
+        return replays
+
+    def conclusive(self, replays: list[CaseRecord]) -> list[CaseRecord]:
+        """Three answered attempts support a label. Fewer are counted and discarded."""
+        self.attempts["complete" if len(replays) == 3 else "incomplete"] += 1
+        return replays if len(replays) == 3 else []
+
+    def reproduce(self, record: CaseRecord) -> list[CaseRecord]:
+        """Replay one case three times."""
+        if (
+            record.phase == "performance"
+            or record.request.body_truncated
+            or any(c.name == "environment" for c in record.checks)
+        ):
+            return []
+        op = self.registry.operations[record.operation_id]
+        replays = []
+        for _ in range(3):
+            try:
+                attempt = self.transport.send(
+                    restore(self.schema, op, record),
+                    op,
+                    "replay",
+                    probe=any(c.name == "auth_enforcement" for c in record.checks)
+                    and len(record.checks) == 1,
+                    negative_input=negative_input(record),
+                )
+            except (StopRun, ValueError):
+                break
+            self.record(attempt, "replay")
+            if any(c.name == "environment" for c in attempt.checks):
+                break
+            replays.append(attempt)
+        return self.conclusive(replays)
 
     def send(
         self, case: Case, op: Operation, phase: str, *, probe: bool = False
@@ -154,10 +219,14 @@ class Execution:
             if not enabled and not (phase == "examples" and probes):
                 continue
             self.budget.poll()
+            self.attempts = {"complete": 0, "incomplete": 0}
+            self.details = {"reproduction": self.attempts}
             if phase == "stateful":
                 self.events.emit(
                     "phase_started", phase=phase, warning="Stateful testing may modify target data"
                 )
+            elif phase == "performance":
+                self.events.emit("phase_started", phase=phase, label=PERFORMANCE_LABEL)
             else:
                 self.events.emit("phase_started", phase=phase)
             if phase == "examples":
@@ -181,6 +250,17 @@ class Execution:
                     if phase == "stateful" and "reset" in hooks:
                         hooks["reset"](self, registry)
                     hooks[phase](self, registry)
+                except StopRun as stop:
+                    # Cleanup and minimization outcomes stay visible after an early stop.
+                    if self.details:
+                        self.events.emit(
+                            "phase_done",
+                            phase=phase,
+                            skipped=self.skipped,
+                            stopped=str(stop),
+                            **self.details,
+                        )
+                    raise
                 finally:
                     if phase == "stateful" and "cleanup" in hooks:
                         hooks["cleanup"](self, registry)
@@ -194,7 +274,7 @@ class Execution:
                             phase,
                             users.get(op.operation_id, users.get(f"{op.method} {op.path}", [])),
                         )
-            self.events.emit("phase_done", phase=phase, skipped=self.skipped)
+            self.events.emit("phase_done", phase=phase, skipped=self.skipped, **self.details)
 
 
 def run(
@@ -350,6 +430,13 @@ def restore(schema: Any, op: Operation, record: CaseRecord) -> Case:
     return case
 
 
+def negative_input(record: CaseRecord) -> bool:
+    """Generation metadata is not stored. The rejection check runs only for invalid input."""
+    return record.kind == "negative" or any(
+        c.name == "negative_data_rejection" and c.result != "skip" for c in record.checks
+    )
+
+
 class ReplayLimit(ValueError):
     def __init__(self, completed: list[CaseRecord]):
         super().__init__("Replay budget exhausted")
@@ -385,51 +472,38 @@ def replay_cases(
     if not cases:
         return []
     transport = Transport(config, pin, credentials, cases[0].run_id)
-    fresh: dict[tuple[str, str], dict[str, Any]] = {}
-
-    def binding_key(operation: str, params: Mapping[str, Any]) -> tuple[str, str]:
-        return operation, json.dumps({k: str(v) for k, v in params.items()}, sort_keys=True)
-
-    previous = ""
+    sequenced = any(record.sequence_id for record in cases)
+    links = discover(schema.as_state_machine(), registry) if sequenced else ()
 
     def replay(record: CaseRecord) -> CaseRecord:
-        nonlocal previous
-        seq = record.sequence_id
         op = registry.operations.get(record.operation_id)
         if not op:
             raise ValueError("Missing replay operation")
         case = restore(schema, op, record)
-        if seq and (params := fresh.get(binding_key(op.operation_id, record.request.path))):
-            case.path_parameters = params
         probe = any(c.name == "auth_enforcement" for c in record.checks)
-        negative = record.kind == "negative" or any(
-            c.name == "negative_data_rejection" and c.result != "skip" for c in record.checks
+        return transport.send(
+            case, op, "replay", probe=probe, negative_input=negative_input(record)
         )
-        actual = transport.send(case, op, "replay", probe=probe, negative_input=negative)
-        if seq:
-            actual.sequence_id = seq
-            actual.step_index = record.step_index
-            verify(config, actual, previous)
-            previous = op.operation_id
-            values = bindings(op, actual, registry)
-            old = bindings(op, record, registry)
-            crud: Any = config.strategies.stateful.options.get("crud")
-            if crud and op.operation_id == crud["create"]:
-                for name in ("read", "update", "delete"):
-                    old[crud[name]] = old[crud["delete"]]
-                    values[crud[name]] = values[crud["delete"]]
-            for name, params in old.items():
-                if name not in values:
-                    raise ValueError("Replay did not produce a required resource ID")
-                fresh[binding_key(name, params)] = values[name]
-        return actual
+
+    def replay_steps(records: list[CaseRecord]) -> None:
+        steps = Steps(
+            config, transport, registry, links, schema, lambda _: None, cleanup_stats(), "replay"
+        )
+
+        def done(actual: CaseRecord) -> None:
+            old = records[len(steps.records) - 1]
+            results.append(
+                actual.model_copy(
+                    update={"sequence_id": old.sequence_id, "step_index": old.step_index}
+                )
+            )
+
+        repeat(steps, records, done)
 
     results: list[CaseRecord] = []
 
     async def ordered() -> list[CaseRecord]:
-        nonlocal previous
         batch: list[CaseRecord] = []
-        seq = None
 
         async def flush() -> None:
             if batch:
@@ -442,15 +516,16 @@ def replay_cases(
                     results.append(row)
                 batch.clear()
 
-        for record in cases:
-            if record.sequence_id or record.request.method not in {"GET", "HEAD", "OPTIONS"}:
+        for seq, group in groupby(cases, key=lambda item: item.sequence_id):
+            if seq:
                 await flush()
-                if record.sequence_id != seq:
-                    fresh.clear()
-                    previous = ""
-                    seq = record.sequence_id
-                results.append(replay(record))
-            else:
+                replay_steps(list(group))
+                continue
+            for record in group:
+                if record.request.method not in {"GET", "HEAD", "OPTIONS"}:
+                    await flush()
+                    results.append(replay(record))
+                    continue
                 batch.append(record)
                 if len(batch) >= config.limits.concurrency:
                     await flush()
@@ -462,6 +537,24 @@ def replay_cases(
             return asyncio.run(ordered())
         except StopRun:
             raise ReplayLimit(results) from None
+
+
+def replay_sequence(
+    config: RunConfig,
+    cases: Sequence[CaseRecord],
+    document: dict[str, Any],
+    sequence_id: str,
+    *,
+    session: Mapping[str, str] | None = None,
+) -> list[CaseRecord]:
+    """Replay one stored sequence, whether or not it contains a failure."""
+    steps = sorted(
+        (case for case in cases if case.sequence_id == sequence_id),
+        key=lambda case: case.step_index or 0,
+    )
+    if not sequence_id or not steps or [c.step_index for c in steps] != list(range(len(steps))):
+        raise ValueError("Unknown or incomplete sequence")
+    return replay_cases(config, steps, document, session=session)
 
 
 def performance(execution: Execution, registry: Registry) -> None:
@@ -487,31 +580,43 @@ def performance(execution: Execution, registry: Registry) -> None:
     if not samples:
         raise ValueError("No safe operations for performance testing")
 
-    async def measure() -> None:
+    async def measure() -> int:
         slots = asyncio.Semaphore(limits.concurrency)
+        position = completed = 0
 
-        async def send(case: Case, op: Operation) -> None:
-            async with slots:
-                record = await asyncio.to_thread(execution.send, case, op, "performance")
-                if record and any(
-                    c.result == "fail" and c.name != "environment" for c in record.checks
-                ):
+        async def worker() -> None:
+            nonlocal position, completed
+            while samples:
+                case, op = samples[position % len(samples)]
+                position += 1
+                async with slots:
+                    record = await asyncio.to_thread(execution.send, case, op, "performance")
+                if record is None:
+                    # The request policy rejected this sample. Never retry it.
+                    samples[:] = [item for item in samples if item[0] is not case]
+                    continue
+                completed += 1
+                if any(c.result == "fail" and c.name != "environment" for c in record.checks):
                     execution.capture(record, None)
 
-        offset = 0
-        while execution.budget.count < limits.max_requests_total:
-            execution.budget.poll()
-            before = execution.budget.count
-            batch = min(limits.concurrency, limits.max_requests_total - before)
-            outcomes = await asyncio.gather(
-                *(send(*samples[i % len(samples)]) for i in range(offset, offset + batch)),
-                return_exceptions=True,
-            )
-            for outcome in outcomes:
-                if isinstance(outcome, BaseException):
-                    raise outcome
-            if before == execution.budget.count:
-                raise ValueError("No valid performance samples")
-            offset += batch
+        outcomes = await asyncio.gather(
+            *(worker() for _ in range(limits.concurrency)), return_exceptions=True
+        )
+        failure = next((item for item in outcomes if isinstance(item, BaseException)), None)
+        if isinstance(failure, StopRun) and str(failure) in ("requests", "time"):
+            return completed
+        if failure:
+            raise failure
+        raise ValueError("No valid performance samples")
 
-    asyncio.run(measure())
+    start = monotonic()
+    completed = asyncio.run(measure())
+    elapsed = monotonic() - start
+    execution.details.update(
+        label=PERFORMANCE_LABEL,
+        requests=completed,
+        duration_seconds=elapsed,
+        requests_per_second=completed / elapsed,
+        concurrency=limits.concurrency,
+        rate_limit_rps=limits.rate_limit_rps,
+    )
