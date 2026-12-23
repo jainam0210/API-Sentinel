@@ -1,0 +1,151 @@
+{
+  "changes": [
+    {
+      "direction": "request",
+      "explanation": "Request (client → server): for the `query` request parameter `limit`, the max was decreased from `50.00` to `25.00`. Existing clients may send requests the new server rejects.",
+      "new": {
+        "description": "Maximum books in one page.",
+        "example": 2,
+        "in": "query",
+        "name": "limit",
+        "schema": {
+          "default": 20,
+          "maximum": 25,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "old": {
+        "description": "Maximum books in one page.",
+        "example": 2,
+        "in": "query",
+        "name": "limit",
+        "schema": {
+          "default": 20,
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "operation_id": "listBooks",
+      "severity": "breaking"
+    },
+    {
+      "direction": "request",
+      "explanation": "Request (client → server): added the new required request property `shipping_method`. Existing clients may send requests the new server rejects.",
+      "new": {
+        "enum": [
+          "standard",
+          "express"
+        ],
+        "type": "string"
+      },
+      "old": null,
+      "operation_id": "createOrder",
+      "severity": "breaking"
+    },
+    {
+      "direction": "both",
+      "explanation": "API surface (client ↔ server): the API version changed from `1.0.0` to `2.0.0`. Existing clients can continue using the previously documented operations.",
+      "new": "2.0.0",
+      "old": "1.0.0",
+      "operation_id": "(specification)",
+      "severity": "non_breaking"
+    },
+    {
+      "direction": "request",
+      "explanation": "Request (client → server): added the new optional `query` request parameter `author`. Existing clients can continue sending requests allowed by the previous contract.",
+      "new": {
+        "description": "Match the author name exactly.",
+        "example": "Avery Chen",
+        "in": "query",
+        "name": "author",
+        "schema": {
+          "maxLength": 80,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "old": null,
+      "operation_id": "listBooks",
+      "severity": "non_breaking"
+    },
+    {
+      "direction": "both",
+      "explanation": "API surface (client ↔ server): endpoint added. Existing clients can continue using the previously documented operations.",
+      "new": {
+        "operationId": "getCatalogueSummary",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "book_count": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "book_count"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Catalogue totals"
+          },
+          "401": {
+            "$ref": "#/components/responses/KeyRequired"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "summary": "Fetch the number of books in the catalogue",
+        "tags": [
+          "Books"
+        ]
+      },
+      "old": null,
+      "operation_id": "getCatalogueSummary",
+      "severity": "non_breaking"
+    },
+    {
+      "direction": "response",
+      "explanation": "Response (server → client): added the required property `shipping_method` to the response with the `201` status. Existing clients can still process responses under the previous contract.",
+      "new": {
+        "enum": [
+          "standard",
+          "express"
+        ],
+        "type": "string"
+      },
+      "old": null,
+      "operation_id": "createOrder",
+      "severity": "non_breaking"
+    },
+    {
+      "direction": "response",
+      "explanation": "Response (server → client): added the required property `shipping_method` to the response with the `200` status. Existing clients can still process responses under the previous contract.",
+      "new": {
+        "enum": [
+          "standard",
+          "express"
+        ],
+        "type": "string"
+      },
+      "old": null,
+      "operation_id": "getOrder",
+      "severity": "non_breaking"
+    }
+  ],
+  "id": "4b6c11b2932146ddb27cba480bbb9931",
+  "new_version_id": "v2.yaml",
+  "oasdiff_version": "1.46.0",
+  "old_version_id": "v1.yaml",
+  "project_id": "cli"
+}

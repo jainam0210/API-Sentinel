@@ -1,0 +1,2 @@
+{"approach": "independent", "dataset": "dev", "defects": {"BKS-02": {"requests": 4, "seconds": 0.8052999973297119}, "BKS-14": {"requests": 17, "seconds": 1.1446056365966797}, "BKS-15": {"requests": 9, "seconds": 0.927088737487793}}, "eligible": ["BKS-05", "BKS-06", "BKS-09", "BKS-10"], "seed": 1}
+{"approach": "stateful", "dataset": "dev", "defects": {"BKS-08": {"requests": 16, "seconds": 0.7196044921875}}, "eligible": ["BKS-05", "BKS-06", "BKS-09", "BKS-10"], "seed": 1}

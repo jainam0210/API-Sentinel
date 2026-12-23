@@ -1,0 +1,2377 @@
+{
+  "cases": [
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.5009019998615258,
+      "id": "8a239a1033ec4c0895f2a2d9cb51add0",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "0"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "dfab535b-01ce-434b-b1c3-6817124f27b9",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "1"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.5171789991654805,
+      "id": "286327f70de04824a4c66ad71ae08b09",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "1"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "2f553968-589b-4ef3-afcb-e8b426f7fa08",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "2"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.3477270003932063,
+      "id": "fc7ba504bb5248759cfab842fc13176d",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "3"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "4b7c292f-2f0f-488c-9fd2-e5c974986262",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "4"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.1227300001337426,
+      "id": "c619db46067e4bfdbe989909abbc36f0",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "6"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "f0d074b2-3b4e-441c-99a9-748b6598eb9d",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "7"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.1046090003219433,
+      "id": "3971a6c0e33045ac9ec9a972d770a990",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "7"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "2e3988e8-b7d2-48bc-9746-67e30ba66390",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "8"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.1995840004601632,
+      "id": "7d9d8f5184f64d9ca9802a2c88087ea3",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "8"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "a6e7fa99-b547-4a24-8109-45d911888cc2",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "9"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.3172689996281406,
+      "id": "70926bcab361419c83eadfa46c8e1e61",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "11"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "35f4fc8f-a0d1-41ff-8b5b-5bc8d1aa0f88",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "12"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.3786140007141512,
+      "id": "519590b338bc4f86bc0d173715bb3041",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "14"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "d3b7baf3-97b9-4ed1-869f-c10f79658823",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "15"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.2272200001461897,
+      "id": "8b24cebc42bb4960af02e2526869f92e",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "15"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "37e62be8-b893-4f79-902f-32348c7dd609",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "16"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.329574000010325,
+      "id": "173b4c79239b483cb36843f915c8517c",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "16"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "0a3f9d18-1ae6-460d-a640-06782eb6f984",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "17"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.143916999353678,
+      "id": "682569c5821e40029de5e0052670ee35",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "18"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "118faf87-b868-469d-9b21-070bb8474a95",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "19"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.0852410005099955,
+      "id": "71373b1e572548e68ead100084eeb7da",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "20"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "59281a18-610f-4817-9787-c693bba9f0d0",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "21"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.201041000058467,
+      "id": "0613badf5b20448c9d4e6cc669d13b8f",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "23"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "be47b838-d883-4b95-8a34-7c21dd605d77",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "24"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.2146600001869956,
+      "id": "dfbd763b86a64b16acf96da1ff73879f",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "25"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "98dc6e1e-7a4d-4784-8205-57d72f21a688",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "26"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.166627999737102,
+      "id": "ddee18a0b18c4d46b9e3e4e0ab863de5",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "27"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "d287d54a-966c-464e-b905-7f5e95bb5544",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "28"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.2155519998486852,
+      "id": "6067b506ca7144e685dd55e55e8a28a0",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "29"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "aeb83862-d159-4b35-b0dd-cc67c002c251",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "30"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.5673999996579369,
+      "id": "0a896a4862864d56b27d24b8b3979b57",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "30"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "2b6f21eb-fbef-46c9-8a45-ee00390bc400",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "31"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.3243439998404938,
+      "id": "67b0c8da9db246a984a73c2641d335e1",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "31"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "54589541-3f0e-4cbf-aea7-c66111fb0304",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "32"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.5288279992091702,
+      "id": "d6a62ff19fac44d1b3ee29bd68d3d34e",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "33"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "0d74c6f3-d6c1-4dfa-95e9-24cafdfeea1d",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "34"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.8130230000679148,
+      "id": "b5e2a970b85d40678607b166c4b5ed98",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "34"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "55d0cf75-ccf7-4321-9f7f-87a4972d5110",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "35"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.6978479998215334,
+      "id": "672347e22e314059bc7e81fc9d8cb736",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "35"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "f32d5508-e494-463a-aa1d-6a424e6ab5b5",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "36"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.5101910003068042,
+      "id": "a455a8c108ae4eccb0ad179dd73a94d0",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "36"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "64cee11d-0f69-4369-a023-59ff5bf22c8a",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "37"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.6033250003602006,
+      "id": "8df9809d598e4c888118657844bc9102",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "37"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "d7a64220-9749-4b3f-bcfc-c6ec1f90c151",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "38"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.3022969997109612,
+      "id": "c5bb1d87aa2c4038ac0e50d6fbf433eb",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "38"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "0c2706b7-7882-4bce-9056-62819a755329",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "39"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 1.2282050001886091,
+      "id": "6252fecd9e3445fd8b3564229174f862",
+      "kind": "user",
+      "operation_id": "health",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/health",
+        "query": {
+          "sample": "44"
+        }
+      },
+      "response": {
+        "body": {
+          "observation_id": "f914296f-0a8c-4ffc-b527-39e15d1da480",
+          "status": "ok"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "71",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "45"
+        },
+        "size": 71,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 3.2969539997793618,
+      "id": "bbb408bf31f646759b6c82b2b5682518",
+      "kind": "user",
+      "operation_id": "listBooks",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {},
+        "path_template": "/books",
+        "query": {
+          "limit": "50"
+        }
+      },
+      "response": {
+        "body": {
+          "items": [
+            {
+              "author": "Mina Shah",
+              "description": "Essays on the orchards that once bordered a growing city.",
+              "id": 1,
+              "price_cents": 1599,
+              "tags": [],
+              "title": "The Paper Orchard"
+            },
+            {
+              "author": "Avery Chen",
+              "id": 2,
+              "price_cents": 1299,
+              "tags": [],
+              "title": "Waterline Atlas"
+            },
+            {
+              "author": "Teresa Costa",
+              "id": 3,
+              "price_cents": 0,
+              "tags": [],
+              "title": "Night Trains"
+            },
+            {
+              "author": "Dara King",
+              "id": 4,
+              "price_cents": 2500,
+              "tags": [],
+              "title": "Field Notes from São Paulo"
+            },
+            {
+              "author": "Avery Chen",
+              "id": 5,
+              "price_cents": 1100,
+              "tags": [],
+              "title": "Small Hours"
+            },
+            {
+              "author": "Ana Ribeiro",
+              "id": 6,
+              "price_cents": 1800,
+              "tags": [],
+              "title": "Rivers in Winter"
+            }
+          ],
+          "next_offset": null,
+          "total": 6
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "636",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "46"
+        },
+        "size": 636,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.48032199942827,
+      "id": "5aa58031e2e3439f9aaccc0d6dec8170",
+      "kind": "user",
+      "operation_id": "getBook",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {
+          "book_id": 2
+        },
+        "path_template": "/books/{book_id}",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "author": "Avery Chen",
+          "id": 2,
+          "price_cents": 1299,
+          "tags": [],
+          "title": "Waterline Atlas"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "85",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "47"
+        },
+        "size": 85,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    },
+    {
+      "checks": [
+        {
+          "message": "",
+          "name": "not_a_server_error",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "status_code_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "content_type_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_schema_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "response_headers_conformance",
+          "result": "pass"
+        },
+        {
+          "message": "",
+          "name": "negative_data_rejection",
+          "result": "skip"
+        },
+        {
+          "message": "",
+          "name": "positive_data_acceptance",
+          "result": "pass"
+        }
+      ],
+      "elapsed_ms": 2.7059969997935696,
+      "id": "15c0e4b4ebce4159aad51c927e9dbe72",
+      "kind": "user",
+      "operation_id": "getUser",
+      "phase": "user",
+      "request": {
+        "body": null,
+        "body_size": "unavailable",
+        "body_truncated": false,
+        "content_type": null,
+        "cookies": {},
+        "headers": {
+          "Accept": "*/*",
+          "Authorization": "[REDACTED]",
+          "User-Agent": "schemathesis/4.36.3",
+          "X-API-Key": "[REDACTED]"
+        },
+        "method": "GET",
+        "path": {
+          "user_id": 1
+        },
+        "path_template": "/users/{user_id}",
+        "query": {}
+      },
+      "response": {
+        "body": {
+          "id": 1,
+          "name": "Avery Chen"
+        },
+        "body_truncated": false,
+        "content_type": "application/json",
+        "headers": {
+          "content-length": "28",
+          "content-type": "application/json",
+          "date": "Wed, 23 Dec 2026 06:43:15 GMT",
+          "server": "uvicorn",
+          "x-bench-request": "48"
+        },
+        "size": 28,
+        "status": 200
+      },
+      "run_id": "d1845d49e3634b9cab322e7fec68c27a",
+      "sequence_id": null,
+      "step_index": null
+    }
+  ],
+  "run_id": "d1845d49e3634b9cab322e7fec68c27a"
+}

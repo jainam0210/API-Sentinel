@@ -1,0 +1,10 @@
+room-detail-removed:
+  breaking: true
+  direction: both
+  remove_path: /rooms/{room_id}
+  rationale: Clients can no longer request the room details by ID.
+library-description-added:
+  breaking: false
+  direction: both
+  description: Public study room availability and reservation management.
+  rationale: The service description changes without changing any client contract.

@@ -1,0 +1,111 @@
+{
+  "complete": true,
+  "dataset": "dev",
+  "results": [
+    {
+      "approach": "defective",
+      "dataset": "dev",
+      "metrics": {
+        "baseline_requests": {
+          "mean": 48,
+          "n": 1,
+          "std": 0.0
+        },
+        "fn": {
+          "mean": 0,
+          "n": 1,
+          "std": 0.0
+        },
+        "fp": {
+          "mean": 1,
+          "n": 1,
+          "std": 0.0
+        },
+        "health_samples": {
+          "mean": 25,
+          "n": 1,
+          "std": 0.0
+        },
+        "latency_insufficient_samples": {
+          "mean": 3,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_per_variant": {
+          "mean": 48,
+          "n": 1,
+          "std": 0.0
+        },
+        "tp": {
+          "mean": 3,
+          "n": 1,
+          "std": 0.0
+        },
+        "volatile_false_alarms_literal": {
+          "mean": 25,
+          "n": 1,
+          "std": 0.0
+        },
+        "volatile_false_alarms_normalized": {
+          "mean": 0,
+          "n": 1,
+          "std": 0.0
+        }
+      },
+      "trials": 1
+    },
+    {
+      "approach": "latency_injected",
+      "dataset": "dev",
+      "metrics": {
+        "baseline_requests": {
+          "mean": 48,
+          "n": 1,
+          "std": 0.0
+        },
+        "fn": {
+          "mean": 0,
+          "n": 1,
+          "std": 0.0
+        },
+        "fp": {
+          "mean": 0,
+          "n": 1,
+          "std": 0.0
+        },
+        "health_samples": {
+          "mean": 25,
+          "n": 1,
+          "std": 0.0
+        },
+        "latency_insufficient_samples": {
+          "mean": 3,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_per_variant": {
+          "mean": 48,
+          "n": 1,
+          "std": 0.0
+        },
+        "tp": {
+          "mean": 1,
+          "n": 1,
+          "std": 0.0
+        },
+        "volatile_false_alarms_literal": {
+          "mean": 25,
+          "n": 1,
+          "std": 0.0
+        },
+        "volatile_false_alarms_normalized": {
+          "mean": 0,
+          "n": 1,
+          "std": 0.0
+        }
+      },
+      "trials": 1
+    }
+  ],
+  "suite": "regression"
+}

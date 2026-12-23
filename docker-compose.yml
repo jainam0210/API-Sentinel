@@ -5,5 +5,11 @@ services:
     network_mode: host
     volumes:
       - sentinel:/home/sentinel/.local/share/api-sentinel
+  petstore:
+    profiles: [demo]
+    image: swaggerapi/petstore3@sha256:749432676c31cd05256f0d9e878302164debb94daa1c1223e193747e1b34e7d1
+    platform: linux/amd64
+    ports:
+      - "127.0.0.1:${PETSTORE_PORT:-8083}:8080"
 volumes:
   sentinel:

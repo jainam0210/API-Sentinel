@@ -1,0 +1,109 @@
+{
+  "complete": true,
+  "dataset": "dev",
+  "results": [
+    {
+      "approach": "minimize",
+      "dataset": "dev",
+      "metrics": {
+        "command_seconds": {
+          "mean": 2.8779589780006063,
+          "n": 1,
+          "std": 0.0
+        },
+        "defects_detected": {
+          "mean": 1,
+          "n": 1,
+          "std": 0.0
+        },
+        "false_positive_candidates": {
+          "mean": 1,
+          "n": 1,
+          "std": 0.0
+        },
+        "json_bytes_mean_reduction_percent": {
+          "mean": 66.20370370370371,
+          "n": 1,
+          "std": 0.0
+        },
+        "minimized_groups": {
+          "mean": 2,
+          "n": 1,
+          "std": 0.0
+        },
+        "nodes_mean_reduction_percent": {
+          "mean": 50.0,
+          "n": 1,
+          "std": 0.0
+        },
+        "original_to_minimized_response_seconds": {
+          "mean": 0.375,
+          "n": 1,
+          "std": 0.0
+        },
+        "pending_candidates": {
+          "mean": 1,
+          "n": 1,
+          "std": 0.0
+        },
+        "pre_request_seconds": {
+          "mean": 1.674948292999943,
+          "n": 1,
+          "std": 0.0
+        },
+        "recall": {
+          "mean": 0.07142857142857142,
+          "n": 1,
+          "std": 0.0
+        },
+        "replay_attempts": {
+          "mean": 1,
+          "n": 1,
+          "std": 0.0
+        },
+        "replay_success_rate": {
+          "mean": 1.0,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests": {
+          "mean": 29,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_to_BKS-14": {
+          "mean": 3,
+          "n": 1,
+          "std": 0.0
+        },
+        "reviewed_false_positives": {
+          "mean": 0,
+          "n": 1,
+          "std": 0.0
+        },
+        "reviewed_spec_ambiguities": {
+          "mean": 0,
+          "n": 1,
+          "std": 0.0
+        },
+        "seconds_to_BKS-14": {
+          "mean": 1.71876299700034,
+          "n": 1,
+          "std": 0.0
+        },
+        "string_length_mean_reduction_percent": {
+          "mean": 96.29629629629629,
+          "n": 1,
+          "std": 0.0
+        },
+        "total_seconds": {
+          "mean": 2.8799060060000556,
+          "n": 1,
+          "std": 0.0
+        }
+      },
+      "trials": 1
+    }
+  ],
+  "suite": "minimization"
+}

@@ -1,0 +1,92 @@
+{
+  "checks": [
+    {
+      "message": "not_a_server_error",
+      "name": "not_a_server_error",
+      "result": "fail"
+    },
+    {
+      "message": "status_code_conformance",
+      "name": "status_code_conformance",
+      "result": "fail"
+    },
+    {
+      "message": "",
+      "name": "content_type_conformance",
+      "result": "pass"
+    },
+    {
+      "message": "",
+      "name": "response_schema_conformance",
+      "result": "pass"
+    },
+    {
+      "message": "",
+      "name": "response_headers_conformance",
+      "result": "pass"
+    },
+    {
+      "message": "",
+      "name": "negative_data_rejection",
+      "result": "skip"
+    },
+    {
+      "message": "",
+      "name": "positive_data_acceptance",
+      "result": "pass"
+    }
+  ],
+  "elapsed_ms": 3.87556400005451,
+  "id": "594b1da3c0a848509f89a2768c545899",
+  "kind": "replay",
+  "operation_id": "createBook",
+  "phase": "replay",
+  "request": {
+    "body": {
+      "author": "0",
+      "description": "",
+      "price_cents": 0,
+      "subtitle": "",
+      "title": "0"
+    },
+    "body_size": {
+      "json_bytes": 73,
+      "nodes": 6,
+      "string_length": 2
+    },
+    "body_truncated": false,
+    "content_type": "application/json",
+    "cookies": {},
+    "headers": {
+      "Accept": "*/*",
+      "Authorization": "[REDACTED]",
+      "Content-Type": "application/json",
+      "User-Agent": "schemathesis/4.36.3",
+      "X-API-Key": "[REDACTED]"
+    },
+    "method": "POST",
+    "path": {},
+    "path_template": "/books",
+    "query": {}
+  },
+  "response": {
+    "body": {
+      "message": "Could not store empty subtitle"
+    },
+    "body_truncated": false,
+    "content_type": "application/json",
+    "headers": {
+      "content-length": "44",
+      "content-type": "application/json",
+      "date": "Wed, 23 Dec 2026 05:59:21 GMT",
+      "server": "uvicorn",
+      "x-bench-request": "1",
+      "x-demo-defect": "BKS-14"
+    },
+    "size": 44,
+    "status": 500
+  },
+  "run_id": "a8f1e5bc12664b0fb635eacf082fa665",
+  "sequence_id": null,
+  "step_index": null
+}

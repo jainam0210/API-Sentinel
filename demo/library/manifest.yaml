@@ -1,0 +1,76 @@
+api: library
+dataset: held-out
+marker_header: X-Demo-Defect
+defects:
+  - id: LBR-01
+    variant: defective
+    category: missing_field
+    description: The room detail serializer omits empty equipment lists.
+    endpoint: GET /rooms/{room_id}
+    expected_behavior: Equipment appears even when the list is empty.
+    defective_behavior: The equipment field is omitted.
+    trigger_conditions: Fetch a room with no equipment.
+    expected_detection_mechanism: positive
+  - id: LBR-02
+    variant: defective
+    category: wrong_type
+    description: Group-room capacity is serialized as text.
+    endpoint: GET /rooms/{room_id}
+    expected_behavior: Capacity is an integer.
+    defective_behavior: Capacity is a string.
+    trigger_conditions: Fetch a group room with capacity above one.
+    expected_detection_mechanism: positive
+  - id: LBR-03
+    variant: defective
+    category: invalid_input_accepted
+    description: Very short reservations receive a receipt.
+    endpoint: POST /reservations
+    expected_behavior: Durations below 15 minutes return 400.
+    defective_behavior: The service returns 201 for a duration from zero through 14 minutes.
+    trigger_conditions: Submit an otherwise valid reservation shorter than the posted minimum.
+    expected_detection_mechanism: negative
+  - id: LBR-04
+    variant: defective
+    category: wrong_content_type
+    description: The empty schedule uses text instead of JSON.
+    endpoint: GET /rooms/{room_id}/schedule
+    expected_behavior: An empty calendar returns a JSON object with an empty items array.
+    defective_behavior: An empty calendar returns text/plain.
+    trigger_conditions: Read a room schedule for a day without reservations.
+    expected_detection_mechanism: positive
+  - id: LBR-05
+    variant: defective
+    category: inconsistent_update
+    description: Shortening a reservation returns the revised length without saving it.
+    endpoint: GET /reservations/{reservation_id}
+    expected_behavior: Reading the reservation returns its revised duration.
+    defective_behavior: Reading the reservation returns its previous duration.
+    trigger_conditions: Create a reservation, shorten its duration, then fetch it.
+    expected_detection_mechanism: stateful
+  - id: LBR-06
+    variant: defective
+    category: wrong_delete_behavior
+    description: The first cancellation leaves the reservation visible.
+    endpoint: GET /reservations/{reservation_id}
+    expected_behavior: A successful cancellation makes the reservation read return 404.
+    defective_behavior: The first cancellation returns 204 and the reservation read returns 200.
+    trigger_conditions: Create a reservation, cancel it once, then fetch it.
+    expected_detection_mechanism: stateful
+  - id: LBR-07
+    variant: defective
+    category: stateful_inconsistency
+    description: Overlapping reservations receive a confirmation.
+    endpoint: POST /reservations
+    expected_behavior: A booking that overlaps an existing one returns 409.
+    defective_behavior: The service returns 201 for the conflicting booking.
+    trigger_conditions: Submit a second booking for the same room and day with an overlapping interval.
+    expected_detection_mechanism: stateful
+  - id: LBR-08
+    variant: defective
+    category: latency_regression
+    description: Occupied calendar days incur an extra availability lookup.
+    endpoint: GET /rooms/{room_id}/availability
+    expected_behavior: Availability is computed in memory.
+    defective_behavior: Availability waits an additional 120 milliseconds.
+    trigger_conditions: Query availability for a room and day with a reservation.
+    expected_detection_mechanism: perf

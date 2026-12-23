@@ -18,6 +18,11 @@ def load(path: Path) -> dict[str, Any]:
 @pytest.mark.parametrize("pair", PAIRS, ids=lambda path: path.name)
 def test_pair_documents_and_label(pair: Path) -> None:
     assert {path.name for path in pair.iterdir()} == {"old.yaml", "new.yaml", "label.yaml"}
+    for name in ("old.yaml", "new.yaml"):
+        assert not any(
+            isinstance(token, (yaml.tokens.AnchorToken, yaml.tokens.AliasToken))
+            for token in yaml.scan((pair / name).read_text(encoding="utf-8"))
+        ), f"{pair.name}/{name} must be accepted by Sentinel's YAML importer"
     old, new, label = (load(pair / name) for name in ("old.yaml", "new.yaml", "label.yaml"))
     for spec in (old, new):
         assert spec["openapi"] == "3.1.0"

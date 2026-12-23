@@ -1,0 +1,339 @@
+{
+  "cases": [
+    {
+      "operation": "deleteBook",
+      "path_parameters": {
+        "book_id": 1
+      }
+    },
+    {
+      "operation": "getUser",
+      "path_parameters": {
+        "user_id": 1
+      }
+    },
+    {
+      "body": {
+        "book_id": 1,
+        "quantity": 1,
+        "user_id": 1
+      },
+      "media_type": "application/json",
+      "operation": "createOrder"
+    },
+    {
+      "body": {
+        "price_cents": 0
+      },
+      "media_type": "application/json",
+      "operation": "updateBook",
+      "path_parameters": {
+        "book_id": 1
+      }
+    },
+    {
+      "operation": "getBook",
+      "path_parameters": {
+        "book_id": 1
+      }
+    },
+    {
+      "operation": "health"
+    },
+    {
+      "operation": "getOrder",
+      "path_parameters": {
+        "order_id": 1
+      }
+    },
+    {
+      "operation": "listBooks"
+    },
+    {
+      "body": {
+        "author": "0",
+        "price_cents": 0,
+        "title": "0"
+      },
+      "media_type": "application/json",
+      "operation": "createBook"
+    },
+    {
+      "operation": "deleteBook",
+      "path_parameters": {
+        "book_id": 550
+      }
+    },
+    {
+      "operation": "getUser",
+      "path_parameters": {
+        "user_id": 1025
+      }
+    },
+    {
+      "body": {
+        "book_id": 609091289430521,
+        "quantity": 3.0,
+        "user_id": 115952238
+      },
+      "media_type": "application/json",
+      "operation": "createOrder"
+    },
+    {
+      "body": {
+        "price_cents": 1999
+      },
+      "media_type": "application/json",
+      "operation": "updateBook",
+      "path_parameters": {
+        "book_id": 12410
+      }
+    },
+    {
+      "operation": "getBook",
+      "path_parameters": {
+        "book_id": 5
+      }
+    },
+    {
+      "operation": "health"
+    },
+    {
+      "operation": "getOrder",
+      "path_parameters": {
+        "order_id": 9007199254740991
+      }
+    },
+    {
+      "operation": "listBooks",
+      "query": {
+        "limit": 43
+      }
+    },
+    {
+      "body": {
+        "author": "7\udbcb\udf50\u0094\uda42\udf718\u00d0\u00a5\u0007\u00d2\udb1a\udd33\u001f\u00e3Z",
+        "price_cents": 4511,
+        "title": "Scunthorpe"
+      },
+      "media_type": "application/json",
+      "operation": "createBook"
+    },
+    {
+      "operation": "deleteBook",
+      "path_parameters": {
+        "book_id": 3248921
+      }
+    },
+    {
+      "operation": "getUser",
+      "path_parameters": {
+        "user_id": 5107694093
+      }
+    },
+    {
+      "body": {
+        "book_id": 31432145,
+        "quantity": 5,
+        "user_id": 49716320.0
+      },
+      "media_type": "application/json",
+      "operation": "createOrder"
+    },
+    {
+      "body": {
+        "price_cents": 759
+      },
+      "media_type": "application/json",
+      "operation": "updateBook",
+      "path_parameters": {
+        "book_id": 593
+      }
+    },
+    {
+      "operation": "getBook",
+      "path_parameters": {
+        "book_id": 2
+      }
+    },
+    {
+      "operation": "health"
+    },
+    {
+      "operation": "getOrder",
+      "path_parameters": {
+        "order_id": 5423250961411
+      }
+    },
+    {
+      "operation": "listBooks",
+      "query": {
+        "offset": 48329
+      }
+    },
+    {
+      "body": {
+        "author": "BT\u001b",
+        "description": "\u00d0%",
+        "price_cents": 2510,
+        "subtitle": null,
+        "tags": [
+          ",\u00df",
+          "S\ud9dc\udd5b\ud804\ude9b>\u00ea\ud9c2\ude807\ud93e\udf0aF",
+          "\u00fa\u0089f",
+          "\u00ac\udb61\udf84\u00be\u00c4U\u00c7",
+          "\u00a8",
+          "\u0089\u00ed\uda9e\udef9\u00ae\u00bd\u00c5"
+        ],
+        "title": "\u0012_"
+      },
+      "media_type": "application/json",
+      "operation": "createBook"
+    },
+    {
+      "operation": "deleteBook",
+      "path_parameters": {
+        "book_id": 245933727
+      }
+    },
+    {
+      "operation": "getUser",
+      "path_parameters": {
+        "user_id": 5350294988499990
+      }
+    },
+    {
+      "body": {
+        "book_id": 253,
+        "quantity": 1.0,
+        "user_id": 1019
+      },
+      "media_type": "application/json",
+      "operation": "createOrder"
+    },
+    {
+      "body": {
+        "price_cents": 1999
+      },
+      "media_type": "application/json",
+      "operation": "updateBook",
+      "path_parameters": {
+        "book_id": 866
+      }
+    },
+    {
+      "operation": "getBook",
+      "path_parameters": {
+        "book_id": 20486
+      }
+    },
+    {
+      "operation": "health"
+    },
+    {
+      "operation": "getOrder",
+      "path_parameters": {
+        "order_id": 473
+      }
+    },
+    {
+      "operation": "listBooks",
+      "query": {
+        "offset": 0
+      }
+    },
+    {
+      "body": {
+        "author": "\u00fcY",
+        "price_cents": 8576.0,
+        "title": "\u00a4"
+      },
+      "media_type": "application/json",
+      "operation": "createBook"
+    },
+    {
+      "operation": "deleteBook",
+      "path_parameters": {
+        "book_id": 5
+      }
+    },
+    {
+      "operation": "getUser",
+      "path_parameters": {
+        "user_id": 42380872
+      }
+    },
+    {
+      "body": {
+        "book_id": 177698.0,
+        "quantity": 5,
+        "user_id": 482
+      },
+      "media_type": "application/json",
+      "operation": "createOrder"
+    },
+    {
+      "body": {
+        "price_cents": 339
+      },
+      "media_type": "application/json",
+      "operation": "updateBook",
+      "path_parameters": {
+        "book_id": 17036
+      }
+    },
+    {
+      "operation": "getBook",
+      "path_parameters": {
+        "book_id": 5
+      }
+    },
+    {
+      "operation": "health"
+    },
+    {
+      "operation": "getOrder",
+      "path_parameters": {
+        "order_id": 1
+      }
+    },
+    {
+      "operation": "listBooks",
+      "query": {
+        "limit": 2
+      }
+    },
+    {
+      "body": {
+        "author": "q\u009d\u008f\udb73\udda5",
+        "price_cents": 4557.0,
+        "subtitle": null,
+        "tags": [],
+        "title": "\u008c\udafb\udec9\u00ee\udbe8\udd76*\u00d1\ud995\ude5cG"
+      },
+      "media_type": "application/json",
+      "operation": "createBook"
+    },
+    {
+      "operation": "deleteBook",
+      "path_parameters": {
+        "book_id": 3
+      }
+    },
+    {
+      "operation": "getUser",
+      "path_parameters": {
+        "user_id": 1
+      }
+    },
+    {
+      "body": {
+        "book_id": 84.0,
+        "quantity": 3.0,
+        "user_id": 352120
+      },
+      "media_type": "application/json",
+      "operation": "createOrder"
+    }
+  ]
+}

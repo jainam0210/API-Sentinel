@@ -1,0 +1,25 @@
+{
+  "changes": [
+    {
+      "direction": "both",
+      "explanation": "API surface (client ↔ server): the API version changed from `1.0.0` to `2.0.0`. Existing clients can continue using the previously documented operations.",
+      "new": "2.0.0",
+      "old": "1.0.0",
+      "operation_id": "(specification)",
+      "severity": "non_breaking"
+    },
+    {
+      "direction": "request",
+      "explanation": "Request (client → server): the request's body became nullable. Existing clients can continue sending requests allowed by the previous contract.",
+      "new": "null",
+      "old": "string",
+      "operation_id": "createItem",
+      "severity": "non_breaking"
+    }
+  ],
+  "id": "c70111023fd74ed4875d580f5c33cf19",
+  "new_version_id": "new.yaml",
+  "oasdiff_version": "1.46.0",
+  "old_version_id": "old.yaml",
+  "project_id": "cli"
+}

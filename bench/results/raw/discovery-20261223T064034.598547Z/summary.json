@@ -1,0 +1,328 @@
+{
+  "complete": false,
+  "dataset": "dev",
+  "results": [
+    {
+      "approach": "boundary_negative",
+      "dataset": "dev",
+      "metrics": {
+        "command_seconds": {
+          "mean": 11.690323028000421,
+          "n": 1,
+          "std": 0.0
+        },
+        "defects_detected": {
+          "mean": 7,
+          "n": 1,
+          "std": 0.0
+        },
+        "false_positive_candidates": {
+          "mean": 15,
+          "n": 1,
+          "std": 0.0
+        },
+        "pending_candidates": {
+          "mean": 15,
+          "n": 1,
+          "std": 0.0
+        },
+        "pre_request_seconds": {
+          "mean": 1.5194347200003904,
+          "n": 1,
+          "std": 0.0
+        },
+        "recall": {
+          "mean": 0.5,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests": {
+          "mean": 580,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_to_BKS-01": {
+          "mean": 277,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_to_BKS-02": {
+          "mean": 413,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_to_BKS-03": {
+          "mean": 414,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_to_BKS-04": {
+          "mean": 357,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_to_BKS-11": {
+          "mean": 415,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_to_BKS-12": {
+          "mean": 7,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_to_BKS-15": {
+          "mean": 18,
+          "n": 1,
+          "std": 0.0
+        },
+        "reviewed_false_positives": {
+          "mean": 0,
+          "n": 1,
+          "std": 0.0
+        },
+        "reviewed_spec_ambiguities": {
+          "mean": 0,
+          "n": 1,
+          "std": 0.0
+        },
+        "seconds_to_BKS-01": {
+          "mean": 6.8648781830006556,
+          "n": 1,
+          "std": 0.0
+        },
+        "seconds_to_BKS-02": {
+          "mean": 8.556369733000793,
+          "n": 1,
+          "std": 0.0
+        },
+        "seconds_to_BKS-03": {
+          "mean": 8.574554791000082,
+          "n": 1,
+          "std": 0.0
+        },
+        "seconds_to_BKS-04": {
+          "mean": 7.89889513000071,
+          "n": 1,
+          "std": 0.0
+        },
+        "seconds_to_BKS-11": {
+          "mean": 8.591479782000533,
+          "n": 1,
+          "std": 0.0
+        },
+        "seconds_to_BKS-12": {
+          "mean": 2.1399009920005483,
+          "n": 1,
+          "std": 0.0
+        },
+        "seconds_to_BKS-15": {
+          "mean": 2.4274264460000268,
+          "n": 1,
+          "std": 0.0
+        },
+        "total_seconds": {
+          "mean": 11.691313439000623,
+          "n": 1,
+          "std": 0.0
+        }
+      },
+      "trials": 1
+    },
+    {
+      "approach": "property_based",
+      "dataset": "dev",
+      "metrics": {
+        "command_seconds": {
+          "mean": 17.31026706600005,
+          "n": 1,
+          "std": 0.0
+        },
+        "defects_detected": {
+          "mean": 2,
+          "n": 1,
+          "std": 0.0
+        },
+        "false_positive_candidates": {
+          "mean": 7,
+          "n": 1,
+          "std": 0.0
+        },
+        "pending_candidates": {
+          "mean": 7,
+          "n": 1,
+          "std": 0.0
+        },
+        "pre_request_seconds": {
+          "mean": 1.5022426149998864,
+          "n": 1,
+          "std": 0.0
+        },
+        "recall": {
+          "mean": 0.14285714285714285,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests": {
+          "mean": 843,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_to_BKS-14": {
+          "mean": 129,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_to_BKS-15": {
+          "mean": 207,
+          "n": 1,
+          "std": 0.0
+        },
+        "reviewed_false_positives": {
+          "mean": 0,
+          "n": 1,
+          "std": 0.0
+        },
+        "reviewed_spec_ambiguities": {
+          "mean": 0,
+          "n": 1,
+          "std": 0.0
+        },
+        "seconds_to_BKS-14": {
+          "mean": 3.4094854909999412,
+          "n": 1,
+          "std": 0.0
+        },
+        "seconds_to_BKS-15": {
+          "mean": 4.923986263000188,
+          "n": 1,
+          "std": 0.0
+        },
+        "total_seconds": {
+          "mean": 17.312883295000574,
+          "n": 1,
+          "std": 0.0
+        }
+      },
+      "trials": 1
+    },
+    {
+      "approach": "random_schema_valid",
+      "dataset": "dev",
+      "metrics": {
+        "command_seconds": {
+          "mean": 39.28100850800001,
+          "n": 1,
+          "std": 0.0
+        },
+        "defects_detected": {
+          "mean": 6,
+          "n": 1,
+          "std": 0.0
+        },
+        "false_positive_candidates": {
+          "mean": 6,
+          "n": 1,
+          "std": 0.0
+        },
+        "pending_candidates": {
+          "mean": 6,
+          "n": 1,
+          "std": 0.0
+        },
+        "pre_request_seconds": {
+          "mean": 6.548038636000456,
+          "n": 1,
+          "std": 0.0
+        },
+        "recall": {
+          "mean": 0.42857142857142855,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests": {
+          "mean": 2000,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_to_BKS-01": {
+          "mean": 284,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_to_BKS-02": {
+          "mean": 669,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_to_BKS-03": {
+          "mean": 736,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_to_BKS-11": {
+          "mean": 668,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_to_BKS-14": {
+          "mean": 460,
+          "n": 1,
+          "std": 0.0
+        },
+        "requests_to_BKS-15": {
+          "mean": 1334,
+          "n": 1,
+          "std": 0.0
+        },
+        "reviewed_false_positives": {
+          "mean": 0,
+          "n": 1,
+          "std": 0.0
+        },
+        "reviewed_spec_ambiguities": {
+          "mean": 0,
+          "n": 1,
+          "std": 0.0
+        },
+        "seconds_to_BKS-01": {
+          "mean": 9.807230162000451,
+          "n": 1,
+          "std": 0.0
+        },
+        "seconds_to_BKS-02": {
+          "mean": 15.089716213000429,
+          "n": 1,
+          "std": 0.0
+        },
+        "seconds_to_BKS-03": {
+          "mean": 16.350791329000458,
+          "n": 1,
+          "std": 0.0
+        },
+        "seconds_to_BKS-11": {
+          "mean": 15.068136447000143,
+          "n": 1,
+          "std": 0.0
+        },
+        "seconds_to_BKS-14": {
+          "mean": 12.015528062000158,
+          "n": 1,
+          "std": 0.0
+        },
+        "seconds_to_BKS-15": {
+          "mean": 27.48808171700057,
+          "n": 1,
+          "std": 0.0
+        },
+        "total_seconds": {
+          "mean": 42.16403580899987,
+          "n": 1,
+          "std": 0.0
+        }
+      },
+      "trials": 1
+    }
+  ],
+  "suite": "discovery"
+}

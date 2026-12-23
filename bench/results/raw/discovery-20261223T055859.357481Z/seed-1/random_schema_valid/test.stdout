@@ -1,0 +1,976 @@
+{
+  "coverage": {
+    "documented_status_hits": 13,
+    "documented_status_total": 33,
+    "label": "API specification coverage — not source code coverage",
+    "operations": [
+      {
+        "documented_status_hits": 1,
+        "documented_status_total": 3,
+        "documented_statuses": [
+          "201",
+          "400",
+          "401"
+        ],
+        "documented_statuses_observed": 1,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [
+          201
+        ],
+        "operation_id": "createBook",
+        "parameters_exercised": [],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 1,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "201",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 1,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [
+          404
+        ],
+        "operation_id": "createOrder",
+        "parameters_exercised": [],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 2,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "204",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 2,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [
+          204,
+          404
+        ],
+        "operation_id": "deleteBook",
+        "parameters_exercised": [
+          "path.book_id"
+        ],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 2,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "200",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 2,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [
+          200,
+          404
+        ],
+        "operation_id": "getBook",
+        "parameters_exercised": [
+          "path.book_id"
+        ],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 1,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "200",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 1,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [
+          404
+        ],
+        "operation_id": "getOrder",
+        "parameters_exercised": [
+          "path.order_id"
+        ],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 2,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "200",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 2,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [
+          200,
+          404
+        ],
+        "operation_id": "getUser",
+        "parameters_exercised": [
+          "path.user_id"
+        ],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 1,
+        "documented_status_total": 1,
+        "documented_statuses": [
+          "200"
+        ],
+        "documented_statuses_observed": 1,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [
+          200
+        ],
+        "operation_id": "health",
+        "parameters_exercised": [],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 1,
+        "documented_status_total": 3,
+        "documented_statuses": [
+          "200",
+          "400",
+          "401"
+        ],
+        "documented_statuses_observed": 1,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [
+          200
+        ],
+        "operation_id": "listBooks",
+        "parameters_exercised": [
+          "query.limit",
+          "query.offset"
+        ],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 0,
+        "documented_status_total": 2,
+        "documented_statuses": [
+          "204",
+          "401"
+        ],
+        "documented_statuses_observed": 0,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [],
+        "operation_id": "reset",
+        "parameters_exercised": [],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 2,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "200",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 2,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [
+          200,
+          404
+        ],
+        "operation_id": "updateBook",
+        "parameters_exercised": [
+          "path.book_id"
+        ],
+        "positive": 0
+      }
+    ],
+    "operations_tested": 9,
+    "operations_total": 10,
+    "run_id": "b170028039604f88bd9d86f1076170cc"
+  },
+  "failures": [
+    {
+      "category": "response_schema_violation",
+      "check_name": "response_schema_conformance",
+      "classification": "confirmed_contract_violation",
+      "explanation": "The response violates the documented schema. The implementation or the spec may be wrong.",
+      "fingerprint": "e27e8463c7807abf77151f11b6a24ef0dd2392b3",
+      "group_id": "1a2099ca51d24270a973aa66c1e57f87",
+      "id": "5c7c04e3887948b793a8f055694a228a",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "getBook",
+      "original_case_id": "be4006063548478aad8b76d81458d778",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "response_schema_violation",
+      "check_name": "response_schema_conformance",
+      "classification": "confirmed_contract_violation",
+      "explanation": "The response violates the documented schema. The implementation or the spec may be wrong.",
+      "fingerprint": "e27e8463c7807abf77151f11b6a24ef0dd2392b3",
+      "group_id": "1a2099ca51d24270a973aa66c1e57f87",
+      "id": "3dd6581d01e64391a655785f62b90e06",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "getBook",
+      "original_case_id": "b8c06b6565ae41ebb272fecc97fa20d6",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "18a442272f400b40450c7910b14a19da268fddc9",
+      "group_id": "48220e227f914c77b51156114d8a4eca",
+      "id": "f7ccb6f585c645baa46b82df3fa71b24",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "getBook",
+      "original_case_id": "268c4df64f5c46b6866103df62f83a84",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "response_schema_violation",
+      "check_name": "response_schema_conformance",
+      "classification": "confirmed_contract_violation",
+      "explanation": "The response violates the documented schema. The implementation or the spec may be wrong.",
+      "fingerprint": "e27e8463c7807abf77151f11b6a24ef0dd2392b3",
+      "group_id": "1a2099ca51d24270a973aa66c1e57f87",
+      "id": "6332d4e6e52e4910b5462d8bc913dc58",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "getBook",
+      "original_case_id": "10fb7a00a7974ff691a2385b13972416",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "d709cc0c1fbc8065c3ef708bb051583a582178fd",
+      "group_id": "a8232176ea384edfb9c2fcfec6c7ba2c",
+      "id": "d5952bc4b7484d4b8e24eca8f1ba8456",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "updateBook",
+      "original_case_id": "d458a66db9c341159cd33b8f3a06108c",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "d709cc0c1fbc8065c3ef708bb051583a582178fd",
+      "group_id": "a8232176ea384edfb9c2fcfec6c7ba2c",
+      "id": "00f379b722bd4911880aa5647f25fcbd",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "updateBook",
+      "original_case_id": "64ba38b61d7f47e59d1c6c0526c21348",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "d709cc0c1fbc8065c3ef708bb051583a582178fd",
+      "group_id": "a8232176ea384edfb9c2fcfec6c7ba2c",
+      "id": "8f25fd6713b3495baf0213d3b3598f57",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "updateBook",
+      "original_case_id": "34147fe52b7d42d4b35516fae545971f",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "d709cc0c1fbc8065c3ef708bb051583a582178fd",
+      "group_id": "a8232176ea384edfb9c2fcfec6c7ba2c",
+      "id": "bf73106c1671489ba25314df92a1883e",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "updateBook",
+      "original_case_id": "dc52c53d3ec64d0eb778f4a0d52020f7",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "e3893e43e603899e670311db5154d23e7dc5d8ad",
+      "group_id": "fe3064af8542477b92c9ae48472c17ad",
+      "id": "8db2f917b9394f17adceb3033f3620f5",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "deleteBook",
+      "original_case_id": "d419cc644cb64d60b43690965cc5472e",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "e3893e43e603899e670311db5154d23e7dc5d8ad",
+      "group_id": "fe3064af8542477b92c9ae48472c17ad",
+      "id": "3a43b248b3cc463390698c1177773797",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "deleteBook",
+      "original_case_id": "96555a1206c7440793422cbdea172028",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "e3893e43e603899e670311db5154d23e7dc5d8ad",
+      "group_id": "fe3064af8542477b92c9ae48472c17ad",
+      "id": "e56b572814ed424bb65d0849ae3cb479",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "deleteBook",
+      "original_case_id": "d6152291efdb40dc93f3bf7edefaa280",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "response_schema_violation",
+      "check_name": "response_schema_conformance",
+      "classification": "confirmed_contract_violation",
+      "explanation": "The response violates the documented schema. The implementation or the spec may be wrong.",
+      "fingerprint": "ebbfae874043b470991cd7e81b45dbaaa772dd5f",
+      "group_id": "d26b63d01e7b4ea9a82d893c293cff8a",
+      "id": "bbac5faec0934420aa151d15844c708b",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "getUser",
+      "original_case_id": "61310f09abcf4fc0af252a9d390827d6",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "94727a7cb9ad9cf64a6b1b944473b9b5b240a2cb",
+      "group_id": "7a11664459764b808a54c0a9c621496c",
+      "id": "6b7279aeb465489fbb9c77d90f2113fb",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "getUser",
+      "original_case_id": "e2944286039b4a928dbe2a6d25187376",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "94727a7cb9ad9cf64a6b1b944473b9b5b240a2cb",
+      "group_id": "7a11664459764b808a54c0a9c621496c",
+      "id": "5f98c055cca04782894341212e08cdf0",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "getUser",
+      "original_case_id": "a0cd76f677284b9eacd12c8f57c3b243",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "94727a7cb9ad9cf64a6b1b944473b9b5b240a2cb",
+      "group_id": "7a11664459764b808a54c0a9c621496c",
+      "id": "5ddb827cb00f437badf1a82cc26e9499",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "getUser",
+      "original_case_id": "6b97f6f1cf494d46801a722e7c3cd4bd",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "94727a7cb9ad9cf64a6b1b944473b9b5b240a2cb",
+      "group_id": "7a11664459764b808a54c0a9c621496c",
+      "id": "3cdd745b472d48fdbd24817bb7124021",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "getUser",
+      "original_case_id": "532bb25d8fc3435290f7e495c692d3d2",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "response_schema_violation",
+      "check_name": "response_schema_conformance",
+      "classification": "confirmed_contract_violation",
+      "explanation": "The response violates the documented schema. The implementation or the spec may be wrong.",
+      "fingerprint": "ebbfae874043b470991cd7e81b45dbaaa772dd5f",
+      "group_id": "d26b63d01e7b4ea9a82d893c293cff8a",
+      "id": "4031625413e14b2cb1487b34fd98523b",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "getUser",
+      "original_case_id": "6db0866c25a741b3b1c24013504f945a",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "660658b2fad02d4230911478d4fb8c0540b3474b",
+      "group_id": "006c302e16a84a5f94bb270803aebff2",
+      "id": "88777a74abf947618f32d6220bb5d31a",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "createOrder",
+      "original_case_id": "321b78d7a8ac4e97a205d836f583e756",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "660658b2fad02d4230911478d4fb8c0540b3474b",
+      "group_id": "006c302e16a84a5f94bb270803aebff2",
+      "id": "41d53f55c2ba4869943a5c25cbae293e",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "createOrder",
+      "original_case_id": "92f766d0f8084f37988ad9fea669db1f",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "660658b2fad02d4230911478d4fb8c0540b3474b",
+      "group_id": "006c302e16a84a5f94bb270803aebff2",
+      "id": "a19626cad8b24d499d68ea868e156506",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "createOrder",
+      "original_case_id": "be30083ebf444cd7bd4ff34682a0f6dd",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "660658b2fad02d4230911478d4fb8c0540b3474b",
+      "group_id": "006c302e16a84a5f94bb270803aebff2",
+      "id": "1506a2c6b55443f2b98ff621acbff371",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "createOrder",
+      "original_case_id": "34b19281f9d1427db5b7b330cc924435",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "660658b2fad02d4230911478d4fb8c0540b3474b",
+      "group_id": "006c302e16a84a5f94bb270803aebff2",
+      "id": "504446b0618b47cf818c951176a054c2",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "createOrder",
+      "original_case_id": "253ca75ad10a41d99727cb31c456aa16",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "660658b2fad02d4230911478d4fb8c0540b3474b",
+      "group_id": "006c302e16a84a5f94bb270803aebff2",
+      "id": "80403ada26314a5385284c45783dce73",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "createOrder",
+      "original_case_id": "648d976ad5c142f4b88f92107bf8f664",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "9921af058cd073ec08aa0c6886bf19d263c68e98",
+      "group_id": "61af8fc3416c4f10aaea681bd4ed5f5f",
+      "id": "92b22a5abe6f483286e7fe69dad7712d",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "getOrder",
+      "original_case_id": "c52a2bc8a90a40cb8d5322ae09bd7c0e",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "9921af058cd073ec08aa0c6886bf19d263c68e98",
+      "group_id": "61af8fc3416c4f10aaea681bd4ed5f5f",
+      "id": "cadb0a996d0d4780841c331a0982dc1e",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "getOrder",
+      "original_case_id": "0bfcfba4270545de8cd3e3749e9644b5",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "9921af058cd073ec08aa0c6886bf19d263c68e98",
+      "group_id": "61af8fc3416c4f10aaea681bd4ed5f5f",
+      "id": "f0fe0ce744894f7ea1ef549827022ae5",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "getOrder",
+      "original_case_id": "929c3842e882459fb9ff43c6e2b05275",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "9921af058cd073ec08aa0c6886bf19d263c68e98",
+      "group_id": "61af8fc3416c4f10aaea681bd4ed5f5f",
+      "id": "dc2429041e444b07a674b08e308add71",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "getOrder",
+      "original_case_id": "904fc5f7a6084866a22033c217d8c9f7",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "9921af058cd073ec08aa0c6886bf19d263c68e98",
+      "group_id": "61af8fc3416c4f10aaea681bd4ed5f5f",
+      "id": "c3d6e3e211e7467691c8ea6d9f57b32c",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "getOrder",
+      "original_case_id": "ee7bdc75fcf344fa8fad99b4a876727c",
+      "reproducibility": "not_reproduced",
+      "run_id": "b170028039604f88bd9d86f1076170cc",
+      "seed": 1
+    }
+  ],
+  "groups": [
+    {
+      "fingerprint": "18a442272f400b40450c7910b14a19da268fddc9",
+      "first_seen_run": "b170028039604f88bd9d86f1076170cc",
+      "id": "48220e227f914c77b51156114d8a4eca",
+      "last_seen_run": "b170028039604f88bd9d86f1076170cc",
+      "occurrences": 1,
+      "project_id": "4ed00598093f4bc4a41776be0d8bfe97",
+      "representative_failure_id": "f7ccb6f585c645baa46b82df3fa71b24",
+      "status": "open"
+    },
+    {
+      "fingerprint": "660658b2fad02d4230911478d4fb8c0540b3474b",
+      "first_seen_run": "b170028039604f88bd9d86f1076170cc",
+      "id": "006c302e16a84a5f94bb270803aebff2",
+      "last_seen_run": "b170028039604f88bd9d86f1076170cc",
+      "occurrences": 6,
+      "project_id": "4ed00598093f4bc4a41776be0d8bfe97",
+      "representative_failure_id": "80403ada26314a5385284c45783dce73",
+      "status": "open"
+    },
+    {
+      "fingerprint": "94727a7cb9ad9cf64a6b1b944473b9b5b240a2cb",
+      "first_seen_run": "b170028039604f88bd9d86f1076170cc",
+      "id": "7a11664459764b808a54c0a9c621496c",
+      "last_seen_run": "b170028039604f88bd9d86f1076170cc",
+      "occurrences": 4,
+      "project_id": "4ed00598093f4bc4a41776be0d8bfe97",
+      "representative_failure_id": "3cdd745b472d48fdbd24817bb7124021",
+      "status": "open"
+    },
+    {
+      "fingerprint": "9921af058cd073ec08aa0c6886bf19d263c68e98",
+      "first_seen_run": "b170028039604f88bd9d86f1076170cc",
+      "id": "61af8fc3416c4f10aaea681bd4ed5f5f",
+      "last_seen_run": "b170028039604f88bd9d86f1076170cc",
+      "occurrences": 5,
+      "project_id": "4ed00598093f4bc4a41776be0d8bfe97",
+      "representative_failure_id": "c3d6e3e211e7467691c8ea6d9f57b32c",
+      "status": "open"
+    },
+    {
+      "fingerprint": "d709cc0c1fbc8065c3ef708bb051583a582178fd",
+      "first_seen_run": "b170028039604f88bd9d86f1076170cc",
+      "id": "a8232176ea384edfb9c2fcfec6c7ba2c",
+      "last_seen_run": "b170028039604f88bd9d86f1076170cc",
+      "occurrences": 4,
+      "project_id": "4ed00598093f4bc4a41776be0d8bfe97",
+      "representative_failure_id": "bf73106c1671489ba25314df92a1883e",
+      "status": "open"
+    },
+    {
+      "fingerprint": "e27e8463c7807abf77151f11b6a24ef0dd2392b3",
+      "first_seen_run": "b170028039604f88bd9d86f1076170cc",
+      "id": "1a2099ca51d24270a973aa66c1e57f87",
+      "last_seen_run": "b170028039604f88bd9d86f1076170cc",
+      "occurrences": 3,
+      "project_id": "4ed00598093f4bc4a41776be0d8bfe97",
+      "representative_failure_id": "6332d4e6e52e4910b5462d8bc913dc58",
+      "status": "open"
+    },
+    {
+      "fingerprint": "e3893e43e603899e670311db5154d23e7dc5d8ad",
+      "first_seen_run": "b170028039604f88bd9d86f1076170cc",
+      "id": "fe3064af8542477b92c9ae48472c17ad",
+      "last_seen_run": "b170028039604f88bd9d86f1076170cc",
+      "occurrences": 3,
+      "project_id": "4ed00598093f4bc4a41776be0d8bfe97",
+      "representative_failure_id": "e56b572814ed424bb65d0849ae3cb479",
+      "status": "open"
+    },
+    {
+      "fingerprint": "ebbfae874043b470991cd7e81b45dbaaa772dd5f",
+      "first_seen_run": "b170028039604f88bd9d86f1076170cc",
+      "id": "d26b63d01e7b4ea9a82d893c293cff8a",
+      "last_seen_run": "b170028039604f88bd9d86f1076170cc",
+      "occurrences": 2,
+      "project_id": "4ed00598093f4bc4a41776be0d8bfe97",
+      "representative_failure_id": "4031625413e14b2cb1487b34fd98523b",
+      "status": "open"
+    }
+  ],
+  "limitations": [],
+  "performance": {
+    "operations": [
+      {
+        "error_rate": 0.0,
+        "max_ms": 3.4683339999901364,
+        "mean_ms": 2.8261354000278516,
+        "median_ms": 2.7493019999837998,
+        "min_ms": 2.5308040001164045,
+        "n": 5,
+        "operation_id": "createBook",
+        "p95_ms": 3.341941000007864,
+        "p99_ms": null,
+        "requests_per_second": 3.377958415980716,
+        "timeout_rate": 0.0
+      },
+      {
+        "error_rate": 1.0,
+        "max_ms": 3.2329129999197903,
+        "mean_ms": 2.577048333326578,
+        "median_ms": 2.490928499923939,
+        "min_ms": 2.180796000175178,
+        "n": 6,
+        "operation_id": "createOrder",
+        "p95_ms": 3.1095749999394684,
+        "p99_ms": null,
+        "requests_per_second": 4.053550099176859,
+        "timeout_rate": 0.0
+      },
+      {
+        "error_rate": 0.5,
+        "max_ms": 2.54189099996438,
+        "mean_ms": 2.2814919999139724,
+        "median_ms": 2.257669499840631,
+        "min_ms": 2.1024979998855997,
+        "n": 6,
+        "operation_id": "deleteBook",
+        "p95_ms": 2.507317499976125,
+        "p99_ms": null,
+        "requests_per_second": 4.053550099176859,
+        "timeout_rate": 0.0
+      },
+      {
+        "error_rate": 0.8,
+        "max_ms": 304.0591310000309,
+        "mean_ms": 62.795515400011936,
+        "median_ms": 2.545150000059948,
+        "min_ms": 2.3072139999840147,
+        "n": 5,
+        "operation_id": "getBook",
+        "p95_ms": 243.79634679999066,
+        "p99_ms": null,
+        "requests_per_second": 3.377958415980716,
+        "timeout_rate": 0.0
+      },
+      {
+        "error_rate": 1.0,
+        "max_ms": 2.59451000010813,
+        "mean_ms": 2.3943184000017936,
+        "median_ms": 2.4562060000334895,
+        "min_ms": 2.0838820000790292,
+        "n": 5,
+        "operation_id": "getOrder",
+        "p95_ms": 2.5762308000594203,
+        "p99_ms": null,
+        "requests_per_second": 3.377958415980716,
+        "timeout_rate": 0.0
+      },
+      {
+        "error_rate": 1.0,
+        "max_ms": 2.7322329999606154,
+        "mean_ms": 2.3200184999723206,
+        "median_ms": 2.2374369999624832,
+        "min_ms": 2.0229570000083186,
+        "n": 6,
+        "operation_id": "getUser",
+        "p95_ms": 2.6804654999637023,
+        "p99_ms": null,
+        "requests_per_second": 4.053550099176859,
+        "timeout_rate": 0.0
+      },
+      {
+        "error_rate": 0.0,
+        "max_ms": 3.3606560000407626,
+        "mean_ms": 1.712802400061264,
+        "median_ms": 1.3002289999803907,
+        "min_ms": 1.2037000001328124,
+        "n": 5,
+        "operation_id": "health",
+        "p95_ms": 2.9755598000519963,
+        "p99_ms": null,
+        "requests_per_second": 3.377958415980716,
+        "timeout_rate": 0.0
+      },
+      {
+        "error_rate": 0.0,
+        "max_ms": 21.33879000007255,
+        "mean_ms": 6.124752599953354,
+        "median_ms": 2.4320319998878404,
+        "min_ms": 2.0117469998695015,
+        "n": 5,
+        "operation_id": "listBooks",
+        "p95_ms": 17.593352400035652,
+        "p99_ms": null,
+        "requests_per_second": 3.377958415980716,
+        "timeout_rate": 0.0
+      },
+      {
+        "error_rate": 0.8,
+        "max_ms": 2.7190210000753723,
+        "mean_ms": 2.4833648000821995,
+        "median_ms": 2.40542300002744,
+        "min_ms": 2.3301319999973202,
+        "n": 5,
+        "operation_id": "updateBook",
+        "p95_ms": 2.6901326000825065,
+        "p99_ms": null,
+        "requests_per_second": 3.377958415980716,
+        "timeout_rate": 0.0
+      }
+    ],
+    "run_id": "b170028039604f88bd9d86f1076170cc"
+  },
+  "run": {
+    "cases": 48,
+    "config": {
+      "allow_unsafe_production": false,
+      "auth": {
+        "kind": "headers",
+        "location": null,
+        "name": null,
+        "scopes": [],
+        "token_url": null,
+        "values": {
+          "Authorization": "env:BENCH_DEMO_AUTHORIZATION",
+          "X-API-Key": "env:BENCH_DEMO_KEY"
+        }
+      },
+      "checks": {
+        "enabled": [
+          "not_a_server_error",
+          "status_code_conformance",
+          "content_type_conformance",
+          "response_schema_conformance",
+          "response_headers_conformance",
+          "negative_data_rejection",
+          "positive_data_acceptance"
+        ],
+        "ignore_volatile": [],
+        "invariants": []
+      },
+      "engine_versions": {
+        "api-sentinel": "0.1.0",
+        "hypothesis": "6.177.1",
+        "openapi-spec-validator": "0.9.0",
+        "schemathesis": "4.36.3"
+      },
+      "limits": {
+        "concurrency": 1,
+        "max_examples_per_op": 6,
+        "max_request_bytes": 1048576,
+        "max_requests_total": 48,
+        "max_response_bytes": 1048576,
+        "max_run_seconds": 30,
+        "max_stateful_steps": 8,
+        "rate_limit_rps": 100.0,
+        "request_timeout_s": 4.0
+      },
+      "project_id": "4ed00598093f4bc4a41776be0d8bfe97",
+      "seed": 1,
+      "selection": {
+        "exclude": [
+          "reset"
+        ],
+        "methods": [],
+        "operation_ids": [],
+        "path_glob": "*",
+        "tags": []
+      },
+      "spec_version_id": "ccae600c47e34424a0724f7c7fc96303",
+      "strategies": {
+        "boundary": {
+          "enabled": false,
+          "options": {}
+        },
+        "examples": {
+          "enabled": false,
+          "options": {}
+        },
+        "negative": {
+          "enabled": false,
+          "options": {}
+        },
+        "performance": {
+          "enabled": false,
+          "options": {}
+        },
+        "positive": {
+          "enabled": false,
+          "options": {}
+        },
+        "stateful": {
+          "enabled": false,
+          "options": {}
+        }
+      },
+      "target": {
+        "allow_private_network": false,
+        "allowed_methods": [
+          "GET",
+          "POST",
+          "PATCH",
+          "DELETE"
+        ],
+        "authorized_at": "2026-12-23T05:59:00.849242Z",
+        "authorized_by": "jainam-modi",
+        "base_url": "http://127.0.0.1:40763/",
+        "env_kind": "local",
+        "extra_allowed_hosts": [],
+        "name": "127.0.0.1"
+      }
+    },
+    "environment": {
+      "os": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43",
+      "python": "3.12.11"
+    },
+    "failures": 28,
+    "finished_at": "2026-12-23T05:59:02.476983Z",
+    "id": "b170028039604f88bd9d86f1076170cc",
+    "spec_sha256": "b5ce171c603ffb4b88d3279f7f98ddc4808475bb027263fee207464108c0f321",
+    "started_at": "2026-12-23T05:59:00.996799Z",
+    "status": "completed",
+    "unique_groups": 8
+  }
+}

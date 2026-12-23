@@ -1,0 +1,52 @@
+{
+  "changes": [
+    {
+      "direction": "both",
+      "explanation": "API surface (client ↔ server): the API version changed from `1.0.0` to `2.0.0`. Existing clients can continue using the previously documented operations.",
+      "new": "2.0.0",
+      "old": "1.0.0",
+      "operation_id": "(specification)",
+      "severity": "non_breaking"
+    },
+    {
+      "direction": "response",
+      "explanation": "Response (server → client): the response property `warehouse` became required for the status `200`. Existing clients already accept this property when it is present.",
+      "new": {
+        "properties": {
+          "sku": {
+            "type": "string"
+          },
+          "warehouse": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sku",
+          "warehouse"
+        ],
+        "type": "object"
+      },
+      "old": {
+        "properties": {
+          "sku": {
+            "type": "string"
+          },
+          "warehouse": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sku"
+        ],
+        "type": "object"
+      },
+      "operation_id": "listItems",
+      "severity": "non_breaking"
+    }
+  ],
+  "id": "d6dd471392cb4169a69f2dad894cf8e8",
+  "new_version_id": "new.yaml",
+  "oasdiff_version": "1.46.0",
+  "old_version_id": "old.yaml",
+  "project_id": "cli"
+}

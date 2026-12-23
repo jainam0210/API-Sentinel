@@ -1,0 +1,292 @@
+{
+  "cases": [
+    {
+      "operation": "health",
+      "query": {
+        "sample": 0
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 1
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 2
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 3
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 4
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 5
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 6
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 7
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 8
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 9
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 10
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 11
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 12
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 13
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 14
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 15
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 16
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 17
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 18
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 19
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 20
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 21
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 22
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 23
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 24
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 25
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 26
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 27
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 28
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 29
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 30
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 31
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 32
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 33
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 34
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 35
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 36
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 37
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 38
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 39
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 40
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 41
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 42
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 43
+      }
+    },
+    {
+      "operation": "health",
+      "query": {
+        "sample": 44
+      }
+    },
+    {
+      "operation": "listBooks",
+      "query": {
+        "limit": 50
+      }
+    },
+    {
+      "operation": "getBook",
+      "path_parameters": {
+        "book_id": 2
+      }
+    },
+    {
+      "operation": "getUser",
+      "path_parameters": {
+        "user_id": 1
+      }
+    }
+  ]
+}

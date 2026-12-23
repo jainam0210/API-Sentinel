@@ -1,0 +1,1 @@
+{"approach": "oasdiff + our mapping", "dataset": "dev", "metrics": {"accuracy": 0.9459459459459459, "ambiguous_pairs": 4, "direction_accuracy_where_scored": 1.0, "fn": 2, "fp": 0, "pairs": 37, "precision": 1.0, "recall": 0.8947368421052632, "tp": 17}, "request_budget": 2000, "seed": 1, "status": "completed"}

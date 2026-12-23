@@ -1,0 +1,693 @@
+{
+  "coverage": {
+    "documented_status_hits": 18,
+    "documented_status_total": 33,
+    "label": "API specification coverage — not source code coverage",
+    "operations": [
+      {
+        "documented_status_hits": 1,
+        "documented_status_total": 3,
+        "documented_statuses": [
+          "201",
+          "400",
+          "401"
+        ],
+        "documented_statuses_observed": 1,
+        "links_exercised": [],
+        "negative": 3,
+        "observed_statuses": [
+          201
+        ],
+        "operation_id": "createBook",
+        "parameters_exercised": [],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 2,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "201",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 2,
+        "links_exercised": [],
+        "negative": 6,
+        "observed_statuses": [
+          201,
+          404
+        ],
+        "operation_id": "createOrder",
+        "parameters_exercised": [],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 3,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "204",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 3,
+        "links_exercised": [],
+        "negative": 3,
+        "observed_statuses": [
+          204,
+          400,
+          404
+        ],
+        "operation_id": "deleteBook",
+        "parameters_exercised": [
+          "path.book_id"
+        ],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 3,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "200",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 3,
+        "links_exercised": [],
+        "negative": 3,
+        "observed_statuses": [
+          200,
+          400,
+          404
+        ],
+        "operation_id": "getBook",
+        "parameters_exercised": [
+          "path.book_id"
+        ],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 2,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "200",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 2,
+        "links_exercised": [],
+        "negative": 3,
+        "observed_statuses": [
+          400,
+          404
+        ],
+        "operation_id": "getOrder",
+        "parameters_exercised": [
+          "path.order_id"
+        ],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 3,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "200",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 3,
+        "links_exercised": [],
+        "negative": 3,
+        "observed_statuses": [
+          200,
+          400,
+          404
+        ],
+        "operation_id": "getUser",
+        "parameters_exercised": [
+          "path.user_id"
+        ],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 1,
+        "documented_status_total": 1,
+        "documented_statuses": [
+          "200"
+        ],
+        "documented_statuses_observed": 1,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [
+          200
+        ],
+        "operation_id": "health",
+        "parameters_exercised": [],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 1,
+        "documented_status_total": 3,
+        "documented_statuses": [
+          "200",
+          "400",
+          "401"
+        ],
+        "documented_statuses_observed": 1,
+        "links_exercised": [],
+        "negative": 3,
+        "observed_statuses": [
+          200
+        ],
+        "operation_id": "listBooks",
+        "parameters_exercised": [
+          "query.limit",
+          "query.offset"
+        ],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 0,
+        "documented_status_total": 2,
+        "documented_statuses": [
+          "204",
+          "401"
+        ],
+        "documented_statuses_observed": 0,
+        "links_exercised": [],
+        "negative": 0,
+        "observed_statuses": [],
+        "operation_id": "reset",
+        "parameters_exercised": [],
+        "positive": 0
+      },
+      {
+        "documented_status_hits": 2,
+        "documented_status_total": 4,
+        "documented_statuses": [
+          "200",
+          "400",
+          "401",
+          "404"
+        ],
+        "documented_statuses_observed": 2,
+        "links_exercised": [],
+        "negative": 3,
+        "observed_statuses": [
+          200,
+          400
+        ],
+        "operation_id": "updateBook",
+        "parameters_exercised": [
+          "path.book_id"
+        ],
+        "positive": 0
+      }
+    ],
+    "operations_tested": 9,
+    "operations_total": 10,
+    "run_id": "b5cb8557aed946ad8661241708e1088f"
+  },
+  "failures": [
+    {
+      "category": "invalid_input_accepted",
+      "check_name": "negative_data_rejection",
+      "classification": "confirmed_contract_violation",
+      "explanation": "The API accepted input that violates the request schema.",
+      "fingerprint": "926e78d455bfcda952b9fe428ee984dd24bb99c8",
+      "group_id": "37e18106424c4878aef3f07e374e2012",
+      "id": "2309797922624c93b6d3d15f4d8a1f4d",
+      "minimization": "failed",
+      "minimized_case_id": null,
+      "operation_id": "listBooks",
+      "original_case_id": "cdf803b3e7a64092902722380e19af75",
+      "reproducibility": "not_reproduced",
+      "run_id": "b5cb8557aed946ad8661241708e1088f",
+      "seed": 1
+    },
+    {
+      "category": "invalid_input_accepted",
+      "check_name": "negative_data_rejection",
+      "classification": "confirmed_contract_violation",
+      "explanation": "The API accepted input that violates the request schema.",
+      "fingerprint": "48628aac6b33463cc7276c9effdba07e11ebb1fb",
+      "group_id": "7a8e6750b79f4098b9316fa8e3115a2a",
+      "id": "b294b2d5c227479cb697584191a16e6c",
+      "minimization": "failed",
+      "minimized_case_id": null,
+      "operation_id": "createBook",
+      "original_case_id": "67f5cd7bdf714fdbbc5a1cf631ee0631",
+      "reproducibility": "not_reproduced",
+      "run_id": "b5cb8557aed946ad8661241708e1088f",
+      "seed": 1
+    },
+    {
+      "category": "invalid_input_accepted",
+      "check_name": "negative_data_rejection",
+      "classification": "confirmed_contract_violation",
+      "explanation": "The API accepted input that violates the request schema.",
+      "fingerprint": "e799f276d6a4aeb122c5b87d421c998956d20902",
+      "group_id": "e618265955e44cfb9303d21d1e0f122d",
+      "id": "a819c8e65c4b48b98f966575ca9cbde0",
+      "minimization": "failed",
+      "minimized_case_id": null,
+      "operation_id": "createOrder",
+      "original_case_id": "7d2b774d9344429bb5cd18276462c161",
+      "reproducibility": "not_reproduced",
+      "run_id": "b5cb8557aed946ad8661241708e1088f",
+      "seed": 1
+    },
+    {
+      "category": "invalid_input_accepted",
+      "check_name": "negative_data_rejection",
+      "classification": "confirmed_contract_violation",
+      "explanation": "The API accepted input that violates the request schema.",
+      "fingerprint": "7e7b0a8cd541fe3e8ed4b033438e2961e34c9bf5",
+      "group_id": "153d73f34f5148098800508762b48718",
+      "id": "efeec4fa3d6c471d8e917f7864a03b2e",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "health",
+      "original_case_id": "4dfc7ce46e8f461182bc5c719868a92e",
+      "reproducibility": "not_reproduced",
+      "run_id": "b5cb8557aed946ad8661241708e1088f",
+      "seed": 1
+    },
+    {
+      "category": "invalid_input_accepted",
+      "check_name": "negative_data_rejection",
+      "classification": "confirmed_contract_violation",
+      "explanation": "The API accepted input that violates the request schema.",
+      "fingerprint": "7e7b0a8cd541fe3e8ed4b033438e2961e34c9bf5",
+      "group_id": "153d73f34f5148098800508762b48718",
+      "id": "391ffcfed1574cd8a3e27fa61b28c2bd",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "health",
+      "original_case_id": "4516c4eafc594e0aab51494b7b858388",
+      "reproducibility": "not_reproduced",
+      "run_id": "b5cb8557aed946ad8661241708e1088f",
+      "seed": 1
+    },
+    {
+      "category": "response_schema_violation",
+      "check_name": "response_schema_conformance",
+      "classification": "confirmed_contract_violation",
+      "explanation": "The response violates the documented schema. The implementation or the spec may be wrong.",
+      "fingerprint": "e27e8463c7807abf77151f11b6a24ef0dd2392b3",
+      "group_id": "9d41a82f708946c1aaf65da3d54e7d2b",
+      "id": "8f1001157eca40c5bd9d877b07070b65",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "getBook",
+      "original_case_id": "90629782834e4a62ba23bc266875de0f",
+      "reproducibility": "not_reproduced",
+      "run_id": "b5cb8557aed946ad8661241708e1088f",
+      "seed": 1
+    },
+    {
+      "category": "response_schema_violation",
+      "check_name": "response_schema_conformance",
+      "classification": "confirmed_contract_violation",
+      "explanation": "The response violates the documented schema. The implementation or the spec may be wrong.",
+      "fingerprint": "50e079f2eeb9ea15223eb523e0ae0c8b7e2a663a",
+      "group_id": "bed91d51fdfa4170837a3db6b775cb41",
+      "id": "0c31eb67b58e4f59a9dd9e253580c715",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "getBook",
+      "original_case_id": "dd07eee861aa49efa12117a753c179a2",
+      "reproducibility": "not_reproduced",
+      "run_id": "b5cb8557aed946ad8661241708e1088f",
+      "seed": 1
+    },
+    {
+      "category": "response_schema_violation",
+      "check_name": "response_schema_conformance",
+      "classification": "confirmed_contract_violation",
+      "explanation": "The response violates the documented schema. The implementation or the spec may be wrong.",
+      "fingerprint": "ebbfae874043b470991cd7e81b45dbaaa772dd5f",
+      "group_id": "ea74cd41f8354785bdcbff15419d31c7",
+      "id": "65fe3571dbb9450ca719932096b41a3c",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "getUser",
+      "original_case_id": "87bfeb62656d4abcabfc00d38fae2fa3",
+      "reproducibility": "not_reproduced",
+      "run_id": "b5cb8557aed946ad8661241708e1088f",
+      "seed": 1
+    },
+    {
+      "category": "response_schema_violation",
+      "check_name": "response_schema_conformance",
+      "classification": "confirmed_contract_violation",
+      "explanation": "The response violates the documented schema. The implementation or the spec may be wrong.",
+      "fingerprint": "ebbfae874043b470991cd7e81b45dbaaa772dd5f",
+      "group_id": "ea74cd41f8354785bdcbff15419d31c7",
+      "id": "b1f9388c1da9440089ddbd0ff68cbaff",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "getUser",
+      "original_case_id": "f557a89538374e878c23fcaae529dd61",
+      "reproducibility": "not_reproduced",
+      "run_id": "b5cb8557aed946ad8661241708e1088f",
+      "seed": 1
+    },
+    {
+      "category": "valid_input_rejected",
+      "check_name": "positive_data_acceptance",
+      "classification": "potential_implementation_defect",
+      "explanation": "The API rejected input that satisfies the request schema.",
+      "fingerprint": "94727a7cb9ad9cf64a6b1b944473b9b5b240a2cb",
+      "group_id": "2b377b82cb52482ea1ef41099708f6d0",
+      "id": "d76c5b5f9a2c4a6f88b07136fc967311",
+      "minimization": "not_attempted",
+      "minimized_case_id": null,
+      "operation_id": "getUser",
+      "original_case_id": "2b686cad2b7c41e08c8619065811c115",
+      "reproducibility": "not_reproduced",
+      "run_id": "b5cb8557aed946ad8661241708e1088f",
+      "seed": 1
+    }
+  ],
+  "groups": [
+    {
+      "fingerprint": "48628aac6b33463cc7276c9effdba07e11ebb1fb",
+      "first_seen_run": "b5cb8557aed946ad8661241708e1088f",
+      "id": "7a8e6750b79f4098b9316fa8e3115a2a",
+      "last_seen_run": "b5cb8557aed946ad8661241708e1088f",
+      "occurrences": 1,
+      "project_id": "55ced5a6daa147cd9a558bcc7216d930",
+      "representative_failure_id": "b294b2d5c227479cb697584191a16e6c",
+      "status": "open"
+    },
+    {
+      "fingerprint": "50e079f2eeb9ea15223eb523e0ae0c8b7e2a663a",
+      "first_seen_run": "b5cb8557aed946ad8661241708e1088f",
+      "id": "bed91d51fdfa4170837a3db6b775cb41",
+      "last_seen_run": "b5cb8557aed946ad8661241708e1088f",
+      "occurrences": 1,
+      "project_id": "55ced5a6daa147cd9a558bcc7216d930",
+      "representative_failure_id": "0c31eb67b58e4f59a9dd9e253580c715",
+      "status": "open"
+    },
+    {
+      "fingerprint": "7e7b0a8cd541fe3e8ed4b033438e2961e34c9bf5",
+      "first_seen_run": "b5cb8557aed946ad8661241708e1088f",
+      "id": "153d73f34f5148098800508762b48718",
+      "last_seen_run": "b5cb8557aed946ad8661241708e1088f",
+      "occurrences": 2,
+      "project_id": "55ced5a6daa147cd9a558bcc7216d930",
+      "representative_failure_id": "391ffcfed1574cd8a3e27fa61b28c2bd",
+      "status": "open"
+    },
+    {
+      "fingerprint": "926e78d455bfcda952b9fe428ee984dd24bb99c8",
+      "first_seen_run": "b5cb8557aed946ad8661241708e1088f",
+      "id": "37e18106424c4878aef3f07e374e2012",
+      "last_seen_run": "b5cb8557aed946ad8661241708e1088f",
+      "occurrences": 1,
+      "project_id": "55ced5a6daa147cd9a558bcc7216d930",
+      "representative_failure_id": "2309797922624c93b6d3d15f4d8a1f4d",
+      "status": "open"
+    },
+    {
+      "fingerprint": "94727a7cb9ad9cf64a6b1b944473b9b5b240a2cb",
+      "first_seen_run": "b5cb8557aed946ad8661241708e1088f",
+      "id": "2b377b82cb52482ea1ef41099708f6d0",
+      "last_seen_run": "b5cb8557aed946ad8661241708e1088f",
+      "occurrences": 1,
+      "project_id": "55ced5a6daa147cd9a558bcc7216d930",
+      "representative_failure_id": "d76c5b5f9a2c4a6f88b07136fc967311",
+      "status": "open"
+    },
+    {
+      "fingerprint": "e27e8463c7807abf77151f11b6a24ef0dd2392b3",
+      "first_seen_run": "b5cb8557aed946ad8661241708e1088f",
+      "id": "9d41a82f708946c1aaf65da3d54e7d2b",
+      "last_seen_run": "b5cb8557aed946ad8661241708e1088f",
+      "occurrences": 1,
+      "project_id": "55ced5a6daa147cd9a558bcc7216d930",
+      "representative_failure_id": "8f1001157eca40c5bd9d877b07070b65",
+      "status": "open"
+    },
+    {
+      "fingerprint": "e799f276d6a4aeb122c5b87d421c998956d20902",
+      "first_seen_run": "b5cb8557aed946ad8661241708e1088f",
+      "id": "e618265955e44cfb9303d21d1e0f122d",
+      "last_seen_run": "b5cb8557aed946ad8661241708e1088f",
+      "occurrences": 1,
+      "project_id": "55ced5a6daa147cd9a558bcc7216d930",
+      "representative_failure_id": "a819c8e65c4b48b98f966575ca9cbde0",
+      "status": "open"
+    },
+    {
+      "fingerprint": "ebbfae874043b470991cd7e81b45dbaaa772dd5f",
+      "first_seen_run": "b5cb8557aed946ad8661241708e1088f",
+      "id": "ea74cd41f8354785bdcbff15419d31c7",
+      "last_seen_run": "b5cb8557aed946ad8661241708e1088f",
+      "occurrences": 2,
+      "project_id": "55ced5a6daa147cd9a558bcc7216d930",
+      "representative_failure_id": "b1f9388c1da9440089ddbd0ff68cbaff",
+      "status": "open"
+    }
+  ],
+  "limitations": [],
+  "performance": {
+    "operations": [
+      {
+        "error_rate": 0.5,
+        "max_ms": 2.968096000586229,
+        "mean_ms": 2.584396000202105,
+        "median_ms": 2.583323000180826,
+        "min_ms": 2.2338919998219353,
+        "n": 6,
+        "operation_id": "createBook",
+        "p95_ms": 2.9289045005498338,
+        "p99_ms": null,
+        "requests_per_second": 3.29161756670463,
+        "timeout_rate": 0.0
+      },
+      {
+        "error_rate": 0.6666666666666666,
+        "max_ms": 3.9961420006875414,
+        "mean_ms": 2.866946999953749,
+        "median_ms": 2.696397999443434,
+        "min_ms": 2.3579429998790147,
+        "n": 6,
+        "operation_id": "createOrder",
+        "p95_ms": 3.7594477505535906,
+        "p99_ms": null,
+        "requests_per_second": 3.29161756670463,
+        "timeout_rate": 0.0
+      },
+      {
+        "error_rate": 0.0,
+        "max_ms": 2.77750700024626,
+        "mean_ms": 2.2391233336141645,
+        "median_ms": 2.234123500329588,
+        "min_ms": 1.7971350007428555,
+        "n": 6,
+        "operation_id": "deleteBook",
+        "p95_ms": 2.722554000229138,
+        "p99_ms": null,
+        "requests_per_second": 3.29161756670463,
+        "timeout_rate": 0.0
+      },
+      {
+        "error_rate": 0.3333333333333333,
+        "max_ms": 303.76070799957233,
+        "mean_ms": 52.84035699984694,
+        "median_ms": 2.6953960000355437,
+        "min_ms": 2.204548000008799,
+        "n": 6,
+        "operation_id": "getBook",
+        "p95_ms": 228.67414824963816,
+        "p99_ms": null,
+        "requests_per_second": 3.29161756670463,
+        "timeout_rate": 0.0
+      },
+      {
+        "error_rate": 0.0,
+        "max_ms": 2.9270929999256623,
+        "mean_ms": 2.74522933341359,
+        "median_ms": 2.769071000329859,
+        "min_ms": 2.5395239999852492,
+        "n": 3,
+        "operation_id": "getOrder",
+        "p95_ms": 2.911290799966082,
+        "p99_ms": null,
+        "requests_per_second": 1.645808783352315,
+        "timeout_rate": 0.0
+      },
+      {
+        "error_rate": 0.5,
+        "max_ms": 3.1759719995534397,
+        "mean_ms": 2.5778604998170827,
+        "median_ms": 2.6352650002081646,
+        "min_ms": 1.6919199997573742,
+        "n": 6,
+        "operation_id": "getUser",
+        "p95_ms": 3.1171874995834514,
+        "p99_ms": null,
+        "requests_per_second": 3.29161756670463,
+        "timeout_rate": 0.0
+      },
+      {
+        "error_rate": 0.6666666666666666,
+        "max_ms": 2.5170389999402687,
+        "mean_ms": 2.1956066666461993,
+        "median_ms": 2.4514770002497244,
+        "min_ms": 1.6183039997486048,
+        "n": 3,
+        "operation_id": "health",
+        "p95_ms": 2.5104827999712143,
+        "p99_ms": null,
+        "requests_per_second": 1.645808783352315,
+        "timeout_rate": 0.0
+      },
+      {
+        "error_rate": 0.5,
+        "max_ms": 3.6768260006283526,
+        "mean_ms": 2.994348333383338,
+        "median_ms": 2.9744824996669195,
+        "min_ms": 2.500509000128659,
+        "n": 6,
+        "operation_id": "listBooks",
+        "p95_ms": 3.5239165003986272,
+        "p99_ms": null,
+        "requests_per_second": 3.29161756670463,
+        "timeout_rate": 0.0
+      },
+      {
+        "error_rate": 0.0,
+        "max_ms": 3.1832949998715776,
+        "mean_ms": 2.4722338331836604,
+        "median_ms": 2.4327419996552635,
+        "min_ms": 1.8640120006239158,
+        "n": 6,
+        "operation_id": "updateBook",
+        "p95_ms": 3.0223879998629855,
+        "p99_ms": null,
+        "requests_per_second": 3.29161756670463,
+        "timeout_rate": 0.0
+      }
+    ],
+    "run_id": "b5cb8557aed946ad8661241708e1088f"
+  },
+  "run": {
+    "cases": 48,
+    "config": {
+      "allow_unsafe_production": false,
+      "auth": {
+        "kind": "headers",
+        "location": null,
+        "name": null,
+        "scopes": [],
+        "token_url": null,
+        "values": {
+          "Authorization": "env:BENCH_DEMO_AUTHORIZATION",
+          "X-API-Key": "env:BENCH_DEMO_KEY"
+        }
+      },
+      "checks": {
+        "enabled": [
+          "not_a_server_error",
+          "status_code_conformance",
+          "content_type_conformance",
+          "response_schema_conformance",
+          "response_headers_conformance",
+          "negative_data_rejection",
+          "positive_data_acceptance"
+        ],
+        "ignore_volatile": [],
+        "invariants": []
+      },
+      "engine_versions": {
+        "api-sentinel": "0.1.0",
+        "hypothesis": "6.177.1",
+        "openapi-spec-validator": "0.9.0",
+        "schemathesis": "4.36.3"
+      },
+      "limits": {
+        "concurrency": 1,
+        "max_examples_per_op": 3,
+        "max_request_bytes": 1048576,
+        "max_requests_total": 48,
+        "max_response_bytes": 1048576,
+        "max_run_seconds": 30,
+        "max_stateful_steps": 8,
+        "rate_limit_rps": 100.0,
+        "request_timeout_s": 4.0
+      },
+      "project_id": "55ced5a6daa147cd9a558bcc7216d930",
+      "seed": 1,
+      "selection": {
+        "exclude": [
+          "reset"
+        ],
+        "methods": [],
+        "operation_ids": [],
+        "path_glob": "*",
+        "tags": []
+      },
+      "spec_version_id": "85789bfe5b4c4f4e8cbc4f9d19416ff3",
+      "strategies": {
+        "boundary": {
+          "enabled": true,
+          "options": {}
+        },
+        "examples": {
+          "enabled": false,
+          "options": {}
+        },
+        "negative": {
+          "enabled": true,
+          "options": {}
+        },
+        "performance": {
+          "enabled": false,
+          "options": {}
+        },
+        "positive": {
+          "enabled": false,
+          "options": {}
+        },
+        "stateful": {
+          "enabled": false,
+          "options": {}
+        }
+      },
+      "target": {
+        "allow_private_network": false,
+        "allowed_methods": [
+          "GET",
+          "POST",
+          "PATCH",
+          "DELETE"
+        ],
+        "authorized_at": "2026-12-23T06:42:51.434759Z",
+        "authorized_by": "jainam-modi",
+        "base_url": "http://127.0.0.1:46027/",
+        "env_kind": "local",
+        "extra_allowed_hosts": [],
+        "name": "127.0.0.1"
+      }
+    },
+    "environment": {
+      "os": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43",
+      "python": "3.12.11"
+    },
+    "failures": 10,
+    "finished_at": "2026-12-23T06:42:53.406499Z",
+    "id": "b5cb8557aed946ad8661241708e1088f",
+    "spec_sha256": "b5ce171c603ffb4b88d3279f7f98ddc4808475bb027263fee207464108c0f321",
+    "started_at": "2026-12-23T06:42:51.583687Z",
+    "status": "completed",
+    "unique_groups": 8
+  }
+}

@@ -15,8 +15,9 @@ paths:
               schema:
                 type: object
                 properties:
-                  sku: &id001
+                  sku:
                     type: string
-                  warehouse: *id001
+                  warehouse:
+                    type: string
                 required:
                 - sku
