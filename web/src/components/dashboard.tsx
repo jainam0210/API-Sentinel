@@ -1,8 +1,9 @@
-import { cloneElement, useEffect, useId, useRef } from 'react'
+import { cloneElement, useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent, ReactElement, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, CircleAlert, Inbox } from 'lucide-react'
+import { ArrowLeft, CircleAlert, Inbox, Info } from 'lucide-react'
 import { isNotFound } from '../api/client'
+import { fieldHelp, type HelpTopic } from '../fieldHelp'
 import { Button } from './ui/button'
 
 export const coverageLabel = 'API specification coverage — not source code coverage'
@@ -73,14 +74,58 @@ export function Badge({ value, tone }: { value: string; tone?: 'good' | 'warn' |
   return <span className={`badge ${tone ?? defaultTone}`}>{words(value)}</span>
 }
 
-export function Field({ label, children, hint }: {
-  label: string; children: ReactElement<{ id: string; 'aria-describedby'?: string }>; hint?: string
+/**
+ * An (i) button whose tooltip explains a field: meaning, format, example and default.
+ * It opens on hover and on keyboard focus, stays open while hovered, and Escape closes it.
+ * Place it inside an element with the `has-tip` class; the tooltip spans that element.
+ */
+export function InfoTip({ topic, label, id: given }: { topic: HelpTopic; label: string; id?: string }) {
+  const generated = useId()
+  const id = given ?? generated
+  const [open, setOpen] = useState(false)
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const help = fieldHelp[topic]
+  useEffect(() => {
+    if (!open) return
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      // Close the tooltip only, not the dialog around it.
+      event.preventDefault()
+      event.stopPropagation()
+      setOpen(false)
+    }
+    document.addEventListener('keydown', escape, true)
+    return () => document.removeEventListener('keydown', escape, true)
+  }, [open])
+  useEffect(() => () => clearTimeout(leaving.current), [])
+  const show = () => { clearTimeout(leaving.current); setOpen(true) }
+  const hide = () => { leaving.current = setTimeout(() => setOpen(false), 120) }
+  return <span className="info-tip" onMouseEnter={show} onMouseLeave={hide}>
+    <button type="button" className="info-button" aria-describedby={id}
+      onFocus={show} onBlur={() => setOpen(false)} onClick={show}>
+      <Info aria-hidden="true" size={15} /><span className="sr-only">About {label}</span>
+    </button>
+    <span role="tooltip" id={id} className="tooltip" hidden={!open}>
+      <span>{help.meaning}</span>
+      <span><strong>Format:</strong> {help.format}</span>
+      <span><strong>Example:</strong> {help.example}</span>
+      <span><strong>Default:</strong> {help.default}</span>
+    </span>
+  </span>
+}
+
+export function Field({ label, children, hint, info, error }: {
+  label: string; hint?: string; info?: HelpTopic; error?: string
+  children: ReactElement<{ id: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean }>
 }) {
   const id = useId()
+  const described = [hint && `${id}-hint`, error && `${id}-error`, info && `${id}-info`].filter(Boolean).join(' ')
   return <div className="field">
-    <label htmlFor={id}>{label}</label>
-    {cloneElement(children, { id, 'aria-describedby': hint ? `${id}-hint` : undefined })}
+    <div className="label-row has-tip"><label htmlFor={id}>{label}</label>
+      {info && <InfoTip topic={info} label={label} id={`${id}-info`} />}</div>
+    {cloneElement(children, { id, 'aria-describedby': described || undefined, ...(error ? { 'aria-invalid': true } : {}) })}
     {hint && <small id={`${id}-hint`}>{hint}</small>}
+    {error && <small className="field-error" id={`${id}-error`}>{error}</small>}
   </div>
 }
 

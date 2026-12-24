@@ -382,7 +382,7 @@ test('Run config keeps which custom headers are identifiers', async () => {
   await user.type(headers, 'X-Tenant-ID=env:TENANT public')
   await user.type(screen.getByLabelText('Saved configuration name'), 'Tenant')
   await user.click(screen.getByRole('button', { name: 'Save configuration' }))
-  expect(await screen.findByText(/Use env:VARIABLE or session:ID/)).toBeVisible()
+  expect(await screen.findByRole('alert')).toHaveTextContent(/Use env:VARIABLE or session:ID/)
   expect(saved).toEqual([])
 
   await user.clear(headers)
@@ -625,7 +625,7 @@ test('Reports offers formats and downloads the selected artifact', async () => {
   const { click, revoke } = mockDownload()
   const { user } = open('/reports?run=r')
   expect(await screen.findByRole('button', { name: 'SARIF 2.1.0' })).toBeEnabled()
-  expect(screen.getAllByRole('button')).toHaveLength(8)
+  expect(within(screen.getByRole('main')).getAllByRole('button')).toHaveLength(8)
   await user.click(screen.getByRole('button', { name: 'SARIF 2.1.0' }))
   await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:test'), { timeout: 2000 })
   expect(screen.getByText('Report downloaded.')).toBeVisible()

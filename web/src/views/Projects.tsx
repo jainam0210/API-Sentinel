@@ -1,11 +1,11 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowUpRight, Folder, Plus } from 'lucide-react'
 import { api, specPath, useProjects, useRuns, useSpecs, useTargets, useVersions, value } from '../api/client'
 import type { Data } from '../api/client'
-import { Badge, Confirm, Dialog, Empty, ErrorText, Field, formData, list, methods, Page, Panel, QueryState, stamp, Table } from '../components/dashboard'
+import { Badge, Confirm, Dialog, Empty, ErrorText, Field, formData, InfoTip, list, methods, Page, Panel, QueryState, readOnlyMethods, stamp, Table } from '../components/dashboard'
 import { useFailures } from './Failures'
 import { Button } from '../components/ui/button'
 
@@ -118,8 +118,20 @@ function SpecVersions({ spec }: { spec: Data['Specification'] }) {
   </div>
 }
 
+type Environment = Data['Target']['env_kind']
+type Method = (typeof methods)[number]
+
+/** Local and Test targets may receive every method but TRACE; Staging and Production only read. */
+export function defaultMethods(environment: Environment): Method[] {
+  return environment === 'local' || environment === 'test' ? methods.filter(method => method !== 'TRACE') : [...readOnlyMethods]
+}
+
 function TargetEditor({ project, target, close }: { project: string; target?: Data['SavedTarget']; close: () => void }) {
   const [confirmed, setConfirmed] = useState(false)
+  const ids = useId()
+  const [environment, setEnvironment] = useState<Environment>(target?.env_kind ?? 'local')
+  const [allowed, setAllowed] = useState<Method[]>(() => target
+    ? methods.filter(method => target.allowed_methods.includes(method)) : defaultMethods('local'))
   const client = useQueryClient()
   const mutation = useMutation({
     mutationFn: async (body: Data['TargetInput']) => target
@@ -132,30 +144,44 @@ function TargetEditor({ project, target, close }: { project: string; target?: Da
     if (!confirmed) return
     mutation.mutate({
       project_id: project, name: String(form.get('name')).trim(), base_url: String(form.get('origin')),
-      env_kind: form.get('environment') as Data['Target']['env_kind'],
+      env_kind: environment,
       authorized_by: String(form.get('authorized')).trim(), authorized_at: new Date().toISOString(),
-      allow_private_network: form.has('private'), allowed_methods: methods.filter(method => form.getAll('method').includes(method)),
+      allow_private_network: form.has('private'), allowed_methods: methods.filter(method => allowed.includes(method)),
       extra_allowed_hosts: String(form.get('oauth')).split(/[,\s]+/).filter(Boolean),
     })
   }
   return <Dialog title={target ? 'Edit target' : 'Add target'} close={close}>
     <form onSubmit={submit}>
       <div className="fields">
-        <Field label="Target name"><input name="name" required defaultValue={target?.name} /></Field>
-        <Field label="Base URL"><input name="origin" type="url" required placeholder="http://127.0.0.1:8000" defaultValue={target?.base_url} /></Field>
-        <Field label="Environment"><select name="environment" defaultValue={target?.env_kind ?? 'local'}>
+        <Field label="Target name" info="targetName"><input name="name" required defaultValue={target?.name} /></Field>
+        <Field label="Base URL" info="baseUrl"><input name="origin" type="url" required placeholder="http://127.0.0.1:8000" defaultValue={target?.base_url} /></Field>
+        <Field label="Environment" info="environment"><select name="environment" value={environment} onChange={event => {
+          const next = event.target.value as Environment
+          setEnvironment(next)
+          setAllowed(defaultMethods(next))
+        }}>
           <option value="local">Local</option><option value="test">Test</option>
           <option value="staging">Staging</option><option value="production">Production</option>
         </select></Field>
-        <Field label="Authorized by"><input name="authorized" required defaultValue={target?.authorized_by} /></Field>
+        <Field label="Authorized by" info="authorizedBy" hint="Your name — the person who confirms you may test this API">
+          <input name="authorized" required placeholder="Your name" autoComplete="name" defaultValue={target?.authorized_by} />
+        </Field>
       </div>
-      <fieldset className="checkbox-group"><legend>Allowed methods</legend>{methods.map(method => <label key={method}>
-        <input type="checkbox" name="method" value={method} defaultChecked={(target?.allowed_methods ?? methods.slice(0, 3)).includes(method)} /> {method}
-      </label>)}</fieldset>
-      <Field label="Allowed OAuth hosts" hint="Separate hostnames with commas."><input name="oauth" defaultValue={target?.extra_allowed_hosts.join(', ')} /></Field>
-      <label className="check"><input type="checkbox" name="private" defaultChecked={target?.allow_private_network} /> Allow private network addresses</label>
-      <label className="check"><input type="checkbox" required checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
+      <fieldset className="checkbox-group" aria-labelledby={`${ids}-methods`} aria-describedby={`${ids}-defaults`}>
+        <legend className="legend-row has-tip"><span id={`${ids}-methods`}>Allowed methods</span>
+          <InfoTip topic="allowedMethods" label="Allowed methods" /></legend>
+        {methods.map(method => <label key={method}>
+          <input type="checkbox" name="method" value={method} checked={allowed.includes(method)} onChange={event => setAllowed(
+            event.target.checked ? [...allowed, method] : allowed.filter(item => item !== method))} /> {method}
+        </label>)}
+        <small id={`${ids}-defaults`} className="method-defaults">Changing the environment selects its defaults: Local and Test allow all methods except TRACE; Staging and Production allow GET, HEAD and OPTIONS.</small>
+      </fieldset>
+      <Field label="Allowed OAuth hosts" info="oauthHosts" hint="Separate hostnames with commas."><input name="oauth" defaultValue={target?.extra_allowed_hosts.join(', ')} /></Field>
+      <div className="check has-tip"><label><input type="checkbox" name="private" defaultChecked={target?.allow_private_network} /> Allow private network addresses</label>
+        <InfoTip topic="privateNetwork" label="Allow private network addresses" /></div>
+      <div className="check has-tip"><label><input type="checkbox" required checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
         I confirm I am authorized to test this target.</label>
+        <InfoTip topic="authorizationConfirmed" label="the authorization confirmation" /></div>
       <ErrorText error={mutation.error} />
       <div className="dialog-actions"><Button skin="primary" type="submit" disabled={!confirmed || mutation.isPending}>
         {mutation.isPending ? 'Saving…' : 'Save target'}

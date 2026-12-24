@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Activity, FileChartColumn, FolderClosed, GitCompareArrows, Layers3, ListTree, Settings2, ShieldCheck, TriangleAlert } from 'lucide-react'
+import { Activity, FileChartColumn, FolderClosed, GitCompareArrows, Layers3, ListTree, Moon, Settings2, ShieldCheck, Sun, TriangleAlert } from 'lucide-react'
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom'
 import { Regressions, SpecDiff } from './views/Comparisons'
 import { FailureGroup, FailureInspector, Failures } from './views/Failures'
@@ -9,6 +9,7 @@ import { Reports } from './views/Reports'
 import { RunConfig } from './views/RunConfig'
 import { Runs } from './views/Runs'
 import { Settings } from './views/Settings'
+import { useTheme } from './theme'
 
 const Explorer = lazy(() => import('./views/Explorer').then(module => ({ default: module.Explorer })))
 const Results = lazy(() => import('./views/Results').then(module => ({ default: module.Results })))
@@ -18,6 +19,14 @@ const pages = [
   ['failures', 'Failures', TriangleAlert], ['regressions', 'Regressions', GitCompareArrows], ['diffs', 'Spec Diff', Layers3],
   ['reports', 'Reports', FileChartColumn], ['settings', 'Settings', Settings2],
 ] as const
+
+function ThemeToggle() {
+  const { theme, toggle } = useTheme()
+  const dark = theme === 'dark'
+  return <button type="button" className="button theme-toggle" aria-pressed={dark} onClick={toggle}>
+    {dark ? <Moon aria-hidden="true" size={16} /> : <Sun aria-hidden="true" size={16} />} Dark mode
+  </button>
+}
 
 export function App() {
   return <div className="app">
@@ -29,6 +38,7 @@ export function App() {
         {pages.map(([path, label, Icon]) => <NavLink key={path} to={'/' + path}><Icon aria-hidden="true" size={18} /> {label}</NavLink>)}
       </nav>
     </aside>
+    <header className="app-header"><ThemeToggle /></header>
     <main id="main" className="main" tabIndex={-1}>
       <div className="workspace">
         <Suspense fallback={<p className="empty" role="status">Loading view…</p>}>
