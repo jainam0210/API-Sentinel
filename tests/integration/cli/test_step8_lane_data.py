@@ -1,24 +1,17 @@
-"""Step 8 call sites for lane DATA: R-08, R-15, R-16, R-24 and R-26.
+"""Step 8, where the CLI and engine use the comparison, storage and classification work.
 
-Tests marked with `after_merge` need code that exists only on step8/data. They are skipped
-until both lanes are merged at 8M, where every one of them has to run.
+R-08, R-15, R-16, R-24 and R-26.
 """
 
 import json
 
 import pytest
 
-from api_sentinel.analysis import classify, regression
-from api_sentinel.contracts import results as r
 from tests.integration.cli.test_step5_cli import invoke, workspace
 from tests.integration.engine.scripted import serve
 from tests.integration.engine.test_run import Memory
 
 __all__ = ["workspace"]
-
-
-def after_merge(present):
-    return pytest.mark.skipif(not present, reason="needs step8/data; complete at 8M")
 
 
 def spec(schema=None, **operation):
@@ -77,7 +70,6 @@ def test_an_unreadable_baseline_is_refused_before_anything_is_sent(project):
     assert result.exit_code == 2 and not calls
 
 
-@after_merge(hasattr(regression, "comparison_lines"))
 def test_the_summary_prints_every_kind_of_change(project):
     with serve(lambda *_: (200, {})) as (url, _):
         run(url, "--report-dir", "old")
@@ -92,7 +84,6 @@ def test_the_summary_still_compares_with_the_baseline(project):
     assert out.count("Against the baseline: 0 newly failing") == 1
 
 
-@after_merge("reason" in r.RunSummary.model_fields)
 def test_the_summary_says_why_a_run_ended_early():
     from api_sentinel.cli.output import summary
     from tests.fixtures.mock_data import report
@@ -103,7 +94,6 @@ def test_the_summary_says_why_a_run_ended_early():
     assert "Reason: Engine stopped" in text
 
 
-@after_merge("dynamic_keys" in r.CheckResult.model_fields)
 def test_captured_checks_keep_the_keys_that_are_data():
     schema = {
         "type": "object",
@@ -115,11 +105,10 @@ def test_captured_checks_keep_the_keys_that_are_data():
         sink.document = lambda _: spec(schema)
         sink.config.target.allowed_methods = ["GET"]
         sink.execute()
-    kept = [c for case in sink.cases for c in case.checks if getattr(c, "dynamic_keys", None)]
+    kept = [c for case in sink.cases for c in case.checks if c.dynamic_keys]
     assert kept and all(c.dynamic_keys[0].declared == ["total"] for c in kept)
 
 
-@after_merge(hasattr(classify, "unverifiable"))
 def test_a_check_on_an_unsupported_construct_is_not_a_violation(project):
     assert findings(project, "positive_data_acceptance") == {"unsupported_validation"}
 

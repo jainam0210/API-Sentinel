@@ -8,9 +8,14 @@ from typing import Any, cast
 
 from pydantic import BaseModel
 
-from api_sentinel.analysis import regression
 from api_sentinel.analysis.perf_stats import cut_short, unevaluated_thresholds
-from api_sentinel.analysis.regression import attach_failures, compare, corpus, options
+from api_sentinel.analysis.regression import (
+    attach_failures,
+    compare,
+    comparison_lines,
+    corpus,
+    options,
+)
 from api_sentinel.contracts.results import (
     CaseRecord,
     Comparison,
@@ -30,6 +35,8 @@ from api_sentinel.reports.reproduction import ReplayCase
 from api_sentinel.security.redact import clean_text, redact_record
 from api_sentinel.store.capture import run_scope
 
+# Answers that say when to come back, not how the operation behaves.
+THROTTLED = frozenset({429, 503})
 _STATUS_TOTALS = ("documented_status_hits", "documented_status_total")
 
 
@@ -152,7 +159,10 @@ def request_name(case: CaseRecord) -> str:
 
 
 def outages(report: Report, cases: list[CaseRecord]) -> list[str]:
-    """Where the target stopped answering, or never answered. Either makes the run incomplete."""
+    """Where the target stopped answering, never answered or only throttled.
+
+    Each makes the run incomplete (D-log-74).
+    """
     sent = [case for case in cases if not cut_short(case, report.run.config)]
     if all(case.timestamp for case in sent):
         sent.sort(key=lambda case: cast(datetime, case.timestamp))
@@ -168,13 +178,26 @@ def outages(report: Report, cases: list[CaseRecord]) -> list[str]:
     by_operation: dict[str, list[CaseRecord]] = {}
     for case in sent:
         by_operation.setdefault(case.operation_id, []).append(case)
+    throttled = []
     for name, rows in sorted(by_operation.items()):
-        if not any(case.response for case in rows):
-            request = rows[0].request
+        request = rows[0].request
+        statuses = [case.response.status for case in rows if case.response]
+        if statuses and THROTTLED.issuperset(statuses):
+            missing = len(rows) - len(statuses)
+            throttled.append(
+                f"{name} ({request.method} {request.path_template}, {len(rows)} request(s)"
+                + (f", {missing} without a response)" if missing else ")")
+            )
+        if not statuses:
             found.append(
                 f"No answer from {name} ({request.method} {request.path_template}): "
                 f"{len(rows)} request(s) got no response"
             )
+    if throttled:
+        found.append(
+            f"The target throttled every request (429 or 503) to {len(throttled)} of "
+            f"{len(by_operation)} operation(s): {', '.join(throttled)}"
+        )
     return found
 
 
@@ -188,13 +211,8 @@ def exit_code(
         return 4
     if outages(report, cases):
         return 3
-    if (
-        report.failures
-        and all(failure.classification == "environment" for failure in report.failures)
-        and cases
-        and all(case.response is None or case.response.status in {429, 503} for case in cases)
-    ):
-        return 3
+    if cases and not any(case.response for case in cases):
+        return 3  # Also when the run's own time limit cut every request short.
     for failure in report.failures:
         if not actionable(failure):
             continue
@@ -240,8 +258,7 @@ def summary(
     failed = sum(any(check.result == "fail" for check in case.checks) for case in cases)
     lines = [
         f"Run {run.id}: {run.status}",
-        # Lane DATA adds the field. At 8M: read run.reason directly.
-        *([f"Reason: {clean_text(reason)}"] if (reason := getattr(run, "reason", None)) else []),
+        *([f"Reason: {clean_text(run.reason)}"] if run.reason else []),
         f"Cases: {run.cases} sent, {failed} with a failed check",
         *map(clean_text, incomplete(report, cases)),
     ]
@@ -265,15 +282,7 @@ def summary(
         lines.append("Not tested:")
         lines.extend(f"  {clean_text(line)}" for line in skipped)
     if comparison is not None:
-        # Lane DATA adds the helper. At 8M: call comparison_lines directly and drop the fallback.
-        described = getattr(regression, "comparison_lines", None)
-        fallback = (
-            f"Against the baseline: {len(comparison.newly_failing)} newly failing, "
-            f"{len(comparison.resolved)} resolved, {len(comparison.persistent)} persistent, "
-            f"{len(comparison.status_changed)} status changes, "
-            f"{len(comparison.latency_changed)} latency changes"
-        )
-        lines.extend(map(clean_text, described(comparison) if described else [fallback]))
+        lines.extend(map(clean_text, comparison_lines(comparison)))
     if files:
         lines.append("Reports:")
         lines.extend(f"  {clean_text(path)}" for path in files)

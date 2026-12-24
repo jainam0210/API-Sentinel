@@ -20,7 +20,7 @@ from api_sentinel.analysis import coverage, grouping, perf_stats, preflight, reg
 from api_sentinel.contracts import api as a
 from api_sentinel.contracts import config as c
 from api_sentinel.contracts import results as r
-from api_sentinel.security.redact import redact, redact_fields, redact_record
+from api_sentinel.security.redact import clean_text, redact, redact_fields, redact_record
 from api_sentinel.spec.registry import declared_schemes, security_schemes
 
 from . import models as m
@@ -734,6 +734,7 @@ class Repository:
                 for item in require(db, m.SpecVersion, row.spec_version_id).unsupported_json
             ]
             limitations.extend(row.stats_json.get("limitations", []))
+            limitations.extend(row.stats_json.get("unevaluated_thresholds", []))
             if row.status != "completed":
                 limitations.append(f"Run status: {row.status}. Results may be partial.")
             if row.stats_json.get("pruned"):
@@ -1141,6 +1142,8 @@ def prepare(db: Session, row: m.Run, *, completed: bool = False) -> Prepared:
         extra = perf_stats.threshold_failures(row.id, config, cases) if completed else []
         report = run_coverage(db, row, cases)
         perf = run_performance(db, row, cases)
+        # Kept with the run, because retention later removes the samples that prove it.
+        gaps = [clean_text(gap) for gap in perf_stats.unevaluated_thresholds(config, cases)]
     query = select(m.Failure.original_case_id, m.Failure.minimized_case_id)
     stored = db.execute(query.where(m.Failure.run_id == row.id)).all()
     added = [(item.original_case_id, item.minimized_case_id) for item in extra]
@@ -1170,6 +1173,7 @@ def prepare(db: Session, row: m.Run, *, completed: bool = False) -> Prepared:
             "passed": sum(not any(c.result == "fail" for c in case.checks) for case in cases),
             "coverage": report.model_dump(mode="json"),
             "performance": perf.model_dump(mode="json"),
+            "unevaluated_thresholds": gaps,
             "tested_operations": sorted({case.operation_id for case in cases}),
         },
         threshold_failures=extra,

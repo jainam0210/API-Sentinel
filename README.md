@@ -53,8 +53,9 @@ axe-core rules at three widths (`make e2e`).
 Commands below run as `api-sentinel …` inside the virtual environment
 (`source .venv/bin/activate`), or as `uv run api-sentinel …`. Add `--help` to any command
 for its options and an example of each.
-Exit codes: 0 ok, 1 policy failures found, 2 usage or config error, 3 target unreachable,
-4 internal error.
+Exit codes: 0 ok; 1 policy failures found; 2 usage or configuration error, including missing
+credentials; 3 target unreachable, stopped answering, an operation never answered, throttled
+every request, or a performance threshold could not be evaluated; 4 internal error.
 
 ### Credentials
 

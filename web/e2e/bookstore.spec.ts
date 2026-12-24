@@ -150,6 +150,8 @@ test('bookstore runs, progress, failure replay, regression, exports and retentio
   await page.getByRole('link', { name: 'View results' }).click()
   await expect(banner).toHaveClass(/\bdanger\b/)
   await page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name: 'Test Runs' }).click()
+  // The results page also says "cancelled", so wait until it is gone.
+  await expect(page.getByRole('heading', { name: 'Test Runs', level: 1 })).toBeVisible()
   await expect(page.getByText('cancelled', { exact: true })).toBeVisible()
   await screenshot(page, 'test-runs')
 

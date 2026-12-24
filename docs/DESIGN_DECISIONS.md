@@ -541,7 +541,8 @@ upgrade.
 A matching path and a successful POST do not prove that the run created a
 resource, because the endpoint may return an existing row. An inferred delete
 therefore needs evidence. The identifier must be absent from the collection
-listing before the POST and present afterwards. Without a readable listing, or
+listing before the POST and present afterwards (corrected by D-log-73, which also
+needs the value this run wrote). Without a readable listing, or
 when pagination hides the new row, nothing is deleted and the phase event counts
 the resource as unconfirmed. This costs two reads per create and can leave test
 data behind, which is recoverable, while deleting existing data is not. Declared
@@ -1050,8 +1051,8 @@ write to loopback is allowed without further configuration.
 If no request has ever connected to the target and one fails to connect, the run
 records that case and stops with "target unreachable" (CLI exit 3). No separate
 preflight request is sent, so pinned addresses and recorded request counts are
-unchanged. A target that connects once and then drops is handled by the existing
-failure and budget rules. The alternative was a preflight connection before the
+unchanged. A target that connects once and then drops was handled by the existing
+failure and budget rules (corrected by D-log-74). The alternative was a preflight connection before the
 run. The trade-off is that a server which accepts connections and never answers
 counts as reachable, and is bounded only by the request timeout and run limits.
 
@@ -1225,3 +1226,56 @@ which is why the major version changes. The alternative was one bump per finding
 date. Each cell imports one small document, indexes it and draws one request, so
 "Yes" does not mean that every use of a construct was tried. The alternative was a
 table written by hand, which is the unmeasured claim that the review found.
+
+## D-log-73 — Cleanup proves ownership with a run-unique value
+
+Creates carry a random value in plain text fields, and an inferred delete needs the
+new row to show it. The alternative was listing difference alone, which can delete
+existing rows. The trade-offs are more leftovers on APIs without text fields, and
+that those creates do not match between runs under `--baseline`. An upsert over an
+unlisted row matched on a non-text key remains a risk. This corrects D-log-27.
+
+## D-log-74 — An outage makes a run incomplete
+
+The run exits 3 if the target stops answering, or an operation that was sent requests
+got no answer. This beats exit 1. One unanswered final request counts. A timeout cut
+short by the run's own limit does not. Operations never sent are listed as not run.
+This corrects D-log-59, whose first failed connection now also stops waiting workers.
+
+Jainam added at 8M: if every request to an operation, or to the whole run, is answered
+429 or 503, the run is incomplete too. It exits 3 whatever `--fail-on` names, and the
+summary says "target throttled every request" and names the operations. Such answers
+say when to come back, not how the operation behaves, and such a run used to exit 0.
+One other answer is enough for the ordinary policies to decide. An operation whose
+requests were partly throttled and otherwise unanswered counts as throttled, because
+neither rule alone would cover it. The alternative was to require `Retry-After`, which
+many servers leave out. The trade-off is that an operation that always fails with 503
+exits 3 instead of 1. Its failures stay in the report.
+
+## D-log-75 — A threshold needs samples
+
+No usable samples, or more than 5% lost, exits 3 when `perf` is in `--fail-on`. A real
+policy failure still exits 1. The alternative was to ignore the gap, which lets CI pass
+without a measurement. The gap is stored with the run, so the dashboard and later
+exports list it as a limitation, also after retention removed the samples.
+
+## D-log-76 — `localhost` must resolve to loopback
+
+Otherwise it is refused, even with approval. The alternative was a contract field for
+the approver. The server uses the same definition of loopback, so every address in
+`127.0.0.0/8` can be bound and used without a token.
+
+## D-log-77 — Replay confirms the same violation
+
+It compares the violation's identity, not only the check name. A different failure
+exits 0 with a notice. Sequence steps are never exported as runnable. Whether a body
+was sent comes from its recorded size, which extends D-log-46.
+
+## D-log-78 — Only typed settings errors exit 2
+
+Other engine errors exit 4, and replay connection errors exit 3 while the server still
+answers 409.
+
+## D-log-79 — A baseline supplies the default seed
+
+An explicitly chosen seed wins.

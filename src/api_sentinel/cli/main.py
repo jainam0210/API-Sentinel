@@ -13,7 +13,7 @@ from referencing.exceptions import Unresolvable
 from yaml import YAMLError
 
 from api_sentinel.analysis import preflight
-from api_sentinel.analysis.perf_stats import unevaluated_thresholds, validate_keys
+from api_sentinel.analysis.perf_stats import validate_keys
 from api_sentinel.analysis.regression import attach_failures
 from api_sentinel.analysis.regression import compare as compare_runs
 from api_sentinel.analysis.regression import options as regression_options
@@ -29,6 +29,7 @@ from api_sentinel.reports.render import canonical, failure_export, report_export
 from api_sentinel.reports.reproduction import ReplayCase, build, confirmed_curl
 from api_sentinel.security.credentials import WeakCredential
 from api_sentinel.security.redact import clean_text, redact
+from api_sentinel.security.targets import is_loopback_host
 from api_sentinel.server.ingestion import from_text, registry
 from api_sentinel.spec.registry import security_schemes
 from api_sentinel.spec.validate import load
@@ -38,7 +39,6 @@ from api_sentinel.store.retention import collect
 
 from .configuration import (
     AUTH_FORMS,
-    LOOPBACK,
     ConfigError,
     boolean,
     choose,
@@ -278,12 +278,6 @@ def execute(
             if not (quiet or as_json):
                 sink.observer = Progress()
             result, cases = run_in_process(engine, sink)
-            # A stored run's report does not know these yet, so every report written here does.
-            result.limitations.extend(
-                clean_text(gap)
-                for gap in unevaluated_thresholds(config, cases)
-                if clean_text(gap) not in result.limitations
-            )
             data = {item.id: item for item in cases}
             examples = []
             if any(fmt in {"curl", "pytest"} for fmt in requested):
@@ -770,7 +764,7 @@ def serve(
     port: Annotated[int, typer.Option(help="Port from 1 to 65535. Example: 8765")] = 8765,
 ) -> None:
     """Serve the local API and supervise its worker processes."""
-    if host not in LOOPBACK and not os.getenv("API_SENTINEL_TOKEN"):
+    if not is_loopback_host(host) and not os.getenv("API_SENTINEL_TOKEN"):
         abort("Set API_SENTINEL_TOKEN before binding to a non-loopback address", 2)
     if not 1 <= port <= 65535:
         abort("Invalid server port", 2)

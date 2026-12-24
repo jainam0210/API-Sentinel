@@ -288,12 +288,7 @@ class Transport:
                             "result": result.result,
                             "name": redact(result.name),
                             "message": redact(result.message),
-                            # Lane DATA adds the field. At 8M: read result.dynamic_keys directly.
-                            **(
-                                {"dynamic_keys": [redact_record(key) for key in keys]}
-                                if (keys := getattr(result, "dynamic_keys", None))
-                                else {}
-                            ),
+                            "dynamic_keys": [redact_record(key) for key in result.dynamic_keys],
                         }
                         for result in results
                     ],

@@ -264,3 +264,35 @@ automated accessibility and width checks on the changed views in both themes.
 | R-29 foreign origins | `integration/server/test_origin.py` |
 | R-30 expanded reference depth; minimized case kept | `security/test_refs.py::test_depth_counts_a_chain_that_was_already_measured`; `unit/store/test_ownership.py::test_a_minimized_case_outside_the_corpus_survives_retention` |
 | R-32 run URL fallback | `web/src/fe2.test.tsx`, "R-32" |
+
+## Step 8 review findings (lane ENG)
+
+Paths are under `integration/`.
+
+| Finding | Test |
+|---|---|
+| R-01 only a row that shows this run's value is deleted | `engine/test_ownership.py::test_an_existing_row_that_becomes_visible_is_never_deleted`, `::test_a_matching_id_in_a_nested_object_is_not_ownership`, `::test_a_row_without_the_runs_value_is_left_behind`, `::test_a_row_carrying_the_runs_value_is_cleaned_up` |
+| R-02 the complete key, and once only | `engine/test_ownership.py::test_a_declared_link_grants_only_the_complete_key` |
+| R-03 performance-only runs only read | `engine/test_ownership.py::test_a_performance_only_run_sends_no_writes` |
+| R-04 malformed case files quote nothing | `cli/test_step8_inputs.py::test_a_bad_case_file_is_an_input_error_that_quotes_nothing` |
+| R-05 loopback is decided by address | `cli/test_step8_inputs.py::test_localhost_that_resolves_elsewhere_is_refused`, `::test_every_loopback_address_gets_the_local_defaults`, `::test_other_hosts_still_need_approval` |
+| R-07 sequence steps are never exported as runnable | `cli/test_step8_inputs.py::test_exports_never_run_one_step_of_a_sequence`, `::test_a_failure_outside_a_sequence_is_still_runnable` |
+| R-08 a corpus replays each sequence once | `engine/test_replay_fidelity.py::test_a_mixed_corpus_replays_each_sequence_once`, `::test_ownership_reads_name_their_sequence_but_are_not_steps`, `::test_a_stopped_corpus_replay_returns_an_exact_prefix` |
+| R-09 a target that exits or hangs mid-run | `cli/test_step8_gates.py::test_a_target_that_exits_mid_run_is_an_environment_failure`, `::test_an_operation_that_never_answers_is_an_environment_failure`, `::test_an_outage_the_target_recovers_from_is_not_one`, `::test_a_request_cut_short_by_the_run_limit_is_not_an_outage` |
+| R-10 thresholds need usable samples | `cli/test_step8_gates.py::test_a_threshold_without_samples_does_not_pass`, `::test_a_timeout_is_not_a_latency_regression`, `::test_a_gate_that_lost_many_samples_is_incomplete_but_a_real_breach_fails` |
+| R-13 replays confirm the same violation | `engine/test_replay_fidelity.py::test_a_replay_confirms_only_the_same_violation`, `::test_each_check_of_a_shrunk_case_is_matched_on_its_own`, `::test_the_replay_command_fails_only_for_the_recorded_violation` |
+| R-18 step numbers survive a verification read | `engine/test_replay_fidelity.py::test_a_verification_read_keeps_its_step_number` |
+| R-19 the recorded bytes are sent again | `engine/test_replay_fidelity.py::test_replay_and_exports_send_the_recorded_bytes`, `::test_adding_a_body_is_never_a_reduction` |
+| R-20 waiting workers stop | `cli/test_step8_gates.py::test_a_waiting_worker_sends_nothing_after_the_first_failed_connection` |
+| R-21 budget stops name the work not done | `cli/test_step8_gates.py::test_a_budget_stop_names_the_work_not_done`, `::test_a_budget_that_ends_before_the_deletes_says_so` |
+| R-22 exit codes keep their meaning | `cli/test_step8_errors.py::test_a_correctable_setting_is_a_usage_error`, `::test_an_internal_error_keeps_its_own_code`, `::test_replay_failures_keep_their_meaning`, `::test_a_sequence_replay_against_a_dead_target_exits_3`, `::test_a_corpus_replay_against_a_closed_port_is_unreachable` |
+| R-23 referenced security schemes | `cli/test_step8_errors.py::test_a_referenced_scheme_is_judged_like_the_one_it_names` |
+
+## Step 8M integration
+
+| Requirement | Test |
+|---|---|
+| CLI and engine use the comparison lines, stored reason, dynamic keys and unsupported constructs; a baseline supplies the seed (D-log-79) | `integration/cli/test_step8_lane_data.py` |
+| D-log-74 throttling every request to an operation or run exits 3 and names the operations | `integration/cli/test_step8_gates.py::test_a_target_that_throttles_every_request_is_incomplete`, `::test_one_other_answer_is_enough_not_to_be_throttled`, `::test_a_mix_of_throttling_and_silence_is_incomplete_too` |
+| D-log-75 stored reports and exports list an unevaluated threshold, also after retention | `integration/cli/test_step8_gates.py::test_the_stored_report_keeps_an_unevaluated_threshold` |
+| D-log-76 the server treats all of `127.0.0.0/8` as loopback | `integration/server/test_origin.py::test_every_loopback_address_is_local_without_a_token`, `::test_serve_binds_any_loopback_address_without_a_token` |

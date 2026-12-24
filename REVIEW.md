@@ -1,6 +1,7 @@
 # API Sentinel independent review, Step 6
 
-Merged from `REVIEW-claude.md` (C- IDs) and `REVIEW-codex.md` (X- IDs). Both reviewed `step6/review` at `a2fa1df`.
+Merged from [`REVIEW-claude.md`](docs/review/REVIEW-claude.md) (C- IDs) and
+[`REVIEW-codex.md`](docs/review/REVIEW-codex.md) (X- IDs). Both reviewed `step6/review` at `a2fa1df`.
 **Reproduced** means the reviewer ran it and saw the failure. **Read** means it comes from reading code or committed files.
 Merging did not re-test anything.
 
@@ -9,40 +10,44 @@ Those that touch the same code or topic but fail differently stay separate and l
 
 ## Findings
 
+Step 8 fixed 30 findings. Jainam deferred R-28 and R-31 to Step 7. **FIXED** names the test that
+covers the failure scenario, under `tests/` unless it says `web/`. The sections below describe the
+code as reviewed, before the fixes.
+
 | ID | Severity | Source | Finding | Evidence | Status |
 |---|---|---|---|---|---|
-| R-01 | High | X-01 | A page change passes the ownership check | Reproduced | OPEN |
-| R-02 | High | X-02 | A partial declared link authorizes the wrong parent | Reproduced | OPEN |
-| R-03 | High | X-03 | Performance-only runs send writes | Reproduced | OPEN |
-| R-04 | High | X-04 | Malformed user YAML reaches stderr verbatim | Reproduced | OPEN |
-| R-05 | High | X-05 | The CLI grants loopback privileges before resolution | Reproduced | OPEN |
-| R-06 | High | C-01, C-04 | Redaction rewrites stored specs and hides breaking diff changes | Reproduced | OPEN |
-| R-07 | High | X-09 | Executable exports lose sequence ownership | Reproduced | OPEN |
-| R-08 | High | X-06 | Corpus replay splits one sequence into several lifetimes | Reproduced | OPEN |
-| R-09 | High | C-02 | A target that dies or hangs mid-run passes CI | Reproduced | OPEN |
-| R-10 | High | X-11 | Performance gates can pass without evidence or fail on infrastructure | Reproduced | OPEN |
-| R-11 | High | C-03 | Failure groups do not follow the cause | Reproduced | OPEN |
-| R-12 | Medium | C-10 | Some encodings of a credential survive redaction | Reproduced | OPEN |
-| R-13 | Medium | X-08 | Different violations receive the same reproduction verdict | Reproduced | OPEN |
-| R-14 | Medium | X-16 | Replay comparison links live evidence to a historical failure | Read | OPEN |
-| R-15 | Medium | C-05 | Baseline comparison does not say what it failed to compare | Reproduced | OPEN |
-| R-16 | Medium | C-06 | Unchanged APIs fail the regression policy, and the summary does not say why | Reproduced | OPEN |
-| R-17 | Medium | C-07 | Latency changes can come from sampling alone | Reproduced (synthetic) | OPEN |
-| R-18 | Medium | X-07 | A verification read shifts replay step numbers | Reproduced | OPEN |
-| R-19 | Medium | X-10 | Missing bodies and JSON scalars change during replay | Reproduced | OPEN |
-| R-20 | Medium | X-12 | Rate-limited workers keep sending after the first failed connection | Reproduced | OPEN |
-| R-21 | Medium | X-13 | Ordinary budget stops disappear from the summary | Reproduced | OPEN |
-| R-22 | Medium | X-14 | CLI error codes change at the engine boundary | Reproduced | OPEN |
-| R-23 | Medium | X-15 | Referenced API keys reverse the preflight warning | Reproduced | OPEN |
-| R-24 | Medium | C-08 | Starting the server interrupts a live CLI run | Reproduced | OPEN |
-| R-25 | Medium | C-09 | Finishing a large run locks out other writers | Reproduced; slot leak read | OPEN |
-| R-26 | Medium | C-11 | `unsupported_validation` cannot occur | Read | OPEN |
-| R-27 | Medium | C-12 | The compatibility matrix is claimed but does not exist | Read | OPEN |
-| R-28 | Medium | C-13 | "Same budget" is a ceiling, and spend differs by more than three times | Read from raw files | OPEN |
-| R-29 | Low | C-14 | A web page can trigger cleanup on a tokenless loopback server | Reproduced | OPEN |
-| R-30 | Low | C-15 | Two safety rules are untested | Reproduced | OPEN |
-| R-31 | Low | C-16 | Committed benchmark evidence does not meet the stated rule | Read | OPEN |
-| R-32 | Low | X-17 | The run URL fallback can break unnoticed | Reproduced | OPEN |
+| R-01 | High | X-01 | A page change passes the ownership check | Reproduced | FIXED: `integration/engine/test_ownership.py::test_an_existing_row_that_becomes_visible_is_never_deleted`, `integration/engine/test_ownership.py::test_a_matching_id_in_a_nested_object_is_not_ownership` |
+| R-02 | High | X-02 | A partial declared link authorizes the wrong parent | Reproduced | FIXED: `integration/engine/test_ownership.py::test_a_declared_link_grants_only_the_complete_key` |
+| R-03 | High | X-03 | Performance-only runs send writes | Reproduced | FIXED: `integration/engine/test_ownership.py::test_a_performance_only_run_sends_no_writes` |
+| R-04 | High | X-04 | Malformed user YAML reaches stderr verbatim | Reproduced | FIXED: `integration/cli/test_step8_inputs.py::test_a_bad_case_file_is_an_input_error_that_quotes_nothing` |
+| R-05 | High | X-05 | The CLI grants loopback privileges before resolution | Reproduced | FIXED: `integration/cli/test_step8_inputs.py::test_localhost_that_resolves_elsewhere_is_refused`, `integration/cli/test_step8_inputs.py::test_every_loopback_address_gets_the_local_defaults` |
+| R-06 | High | C-01, C-04 | Redaction rewrites stored specs and hides breaking diff changes | Reproduced | FIXED: `integration/test_secret_names.py::test_secret_named_path_component_and_enum_agree_in_cli_and_worker`, `unit/diff/test_oasdiff.py::test_narrowed_enum_is_breaking_whatever_the_property_is_called` |
+| R-07 | High | X-09 | Executable exports lose sequence ownership | Reproduced | FIXED: `integration/cli/test_step8_inputs.py::test_exports_never_run_one_step_of_a_sequence` |
+| R-08 | High | X-06 | Corpus replay splits one sequence into several lifetimes | Reproduced | FIXED: `integration/engine/test_replay_fidelity.py::test_a_mixed_corpus_replays_each_sequence_once`, `unit/analysis/test_regression.py::test_corpus_rebuilds_each_sequence_once_and_in_step_order` |
+| R-09 | High | C-02 | A target that dies or hangs mid-run passes CI | Reproduced | FIXED: `integration/cli/test_step8_gates.py::test_a_target_that_exits_mid_run_is_an_environment_failure`, `integration/cli/test_step8_gates.py::test_an_operation_that_never_answers_is_an_environment_failure` |
+| R-10 | High | X-11 | Performance gates can pass without evidence or fail on infrastructure | Reproduced | FIXED: `integration/cli/test_step8_gates.py::test_a_threshold_without_samples_does_not_pass`, `integration/cli/test_step8_gates.py::test_a_timeout_is_not_a_latency_regression` |
+| R-11 | High | C-03 | Failure groups do not follow the cause | Reproduced | FIXED: `unit/engine/test_violations.py::test_two_hundred_responses_with_three_causes_make_three_groups`, `unit/engine/test_violations.py::test_data_used_as_an_object_key_does_not_split_a_group` |
+| R-12 | Medium | C-10 | Some encodings of a credential survive redaction | Reproduced | FIXED: `unit/security/test_redact.py::test_an_escaped_echo_of_a_credential_is_masked` |
+| R-13 | Medium | X-08 | Different violations receive the same reproduction verdict | Reproduced | FIXED: `integration/engine/test_replay_fidelity.py::test_a_replay_confirms_only_the_same_violation`, `integration/engine/test_replay_fidelity.py::test_the_replay_command_fails_only_for_the_recorded_violation` |
+| R-14 | Medium | X-16 | Replay comparison links live evidence to a historical failure | Read | FIXED: `integration/server/test_step5_api.py::test_comparison_findings_carry_both_sides_of_the_evidence` |
+| R-15 | Medium | C-05 | Baseline comparison does not say what it failed to compare | Reproduced | FIXED: `unit/analysis/test_regression.py::test_a_comparison_counts_what_it_could_not_compare`, `integration/cli/test_step8_lane_data.py::test_a_run_uses_the_seed_of_its_baseline` |
+| R-16 | Medium | C-06 | Unchanged APIs fail the regression policy, and the summary does not say why | Reproduced | FIXED: `unit/analysis/test_regression.py::test_a_configured_volatile_path_is_ignored_completely`, `unit/analysis/test_regression.py::test_keys_that_are_data_are_compared_as_one`, `integration/cli/test_step8_lane_data.py::test_the_summary_prints_every_kind_of_change` |
+| R-17 | Medium | C-07 | Latency changes can come from sampling alone | Reproduced (synthetic) | FIXED: `unit/analysis/test_regression.py::test_latency_is_compared_over_matched_requests_only` |
+| R-18 | Medium | X-07 | A verification read shifts replay step numbers | Reproduced | FIXED: `integration/engine/test_replay_fidelity.py::test_a_verification_read_keeps_its_step_number` |
+| R-19 | Medium | X-10 | Missing bodies and JSON scalars change during replay | Reproduced | FIXED: `integration/engine/test_replay_fidelity.py::test_replay_and_exports_send_the_recorded_bytes`, `integration/engine/test_replay_fidelity.py::test_adding_a_body_is_never_a_reduction` |
+| R-20 | Medium | X-12 | Rate-limited workers keep sending after the first failed connection | Reproduced | FIXED: `integration/cli/test_step8_gates.py::test_a_waiting_worker_sends_nothing_after_the_first_failed_connection` |
+| R-21 | Medium | X-13 | Ordinary budget stops disappear from the summary | Reproduced | FIXED: `integration/cli/test_step8_gates.py::test_a_budget_stop_names_the_work_not_done`, `integration/cli/test_step8_gates.py::test_a_budget_that_ends_before_the_deletes_says_so` |
+| R-22 | Medium | X-14 | CLI error codes change at the engine boundary | Reproduced | FIXED: `integration/cli/test_step8_errors.py::test_a_correctable_setting_is_a_usage_error`, `integration/cli/test_step8_errors.py::test_replay_failures_keep_their_meaning` |
+| R-23 | Medium | X-15 | Referenced API keys reverse the preflight warning | Reproduced | FIXED: `integration/cli/test_step8_errors.py::test_a_referenced_scheme_is_judged_like_the_one_it_names` |
+| R-24 | Medium | C-08 | Starting the server interrupts a live CLI run | Reproduced | FIXED: `unit/store/test_ownership.py::test_startup_leaves_a_run_whose_process_is_alive`, `unit/store/test_ownership.py::test_an_interrupted_run_says_why` |
+| R-25 | Medium | C-09 | Finishing a large run locks out other writers | Reproduced; slot leak read | FIXED: `unit/store/test_ownership.py::test_another_writer_succeeds_while_a_run_is_summarized`, `unit/server/test_supervisor.py::test_a_locked_database_does_not_keep_the_worker_slot` |
+| R-26 | Medium | C-11 | `unsupported_validation` cannot occur | Read | FIXED: `unit/analysis/test_classification_grouping.py::test_an_unsupported_construct_only_excuses_the_checks_it_affects`, `integration/cli/test_step8_lane_data.py::test_a_check_on_an_unsupported_construct_is_not_a_violation` |
+| R-27 | Medium | C-12 | The compatibility matrix is claimed but does not exist | Read | FIXED: `unit/spec/test_compatibility.py::test_the_published_matrix_is_current` |
+| R-28 | Medium | C-13 | "Same budget" is a ceiling, and spend differs by more than three times | Read from raw files | DEFERRED to Step 7: benchmark reporting, regenerated from a clean commit |
+| R-29 | Low | C-14 | A web page can trigger cleanup on a tokenless loopback server | Reproduced | FIXED: `integration/server/test_origin.py::test_a_foreign_origin_cannot_change_state` |
+| R-30 | Low | C-15 | Two safety rules are untested | Reproduced | FIXED: `security/test_refs.py::test_depth_counts_a_chain_that_was_already_measured`, `unit/store/test_ownership.py::test_a_minimized_case_outside_the_corpus_survives_retention` |
+| R-31 | Low | C-16 | Committed benchmark evidence does not meet the stated rule | Read | DEFERRED to Step 7: benchmark reporting, regenerated from a clean commit |
+| R-32 | Low | X-17 | The run URL fallback can break unnoticed | Reproduced | FIXED: `web/src/fe2.test.tsx`, "R-32: runs that carry only their target configuration are still told apart by URL" |
 
 ## High
 

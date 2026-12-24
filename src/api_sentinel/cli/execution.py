@@ -6,7 +6,6 @@ from importlib.metadata import version
 from typing import Any, Protocol, cast
 from uuid import uuid4
 
-from api_sentinel.analysis import classify as classification
 from api_sentinel.analysis import coverage, grouping, perf_stats, preflight
 from api_sentinel.analysis.classify import classify
 from api_sentinel.analysis.fingerprint import violation
@@ -20,7 +19,7 @@ from api_sentinel.engine.phases.generate import identity
 from api_sentinel.engine.phases.stateful import LIFECYCLE_MISMATCH
 from api_sentinel.engine.plugins import Plugin
 from api_sentinel.security.credentials import WeakCredential
-from api_sentinel.security.redact import redact, redact_fields, redact_record
+from api_sentinel.security.redact import clean_text, redact, redact_fields, redact_record
 from api_sentinel.spec.registry import security_schemes
 from api_sentinel.store.capture import run_scope, safe_case
 from api_sentinel.store.repo import Conflict, Repository, environment, now, serializable
@@ -302,18 +301,12 @@ class Capture:
             name = {"auth_enforcement": "ignored_auth", "environment": check.message}.get(
                 check.name, check.name
             )
-            # Lane DATA's classify takes the constructs and decides if they matter to the check.
-            # Until 8M it takes a flag that would excuse every failure. Then: always pass them.
-            constructs: dict[str, Any] = (
-                {"unsupported": self.operations[original.operation_id].unsupported}
-                if hasattr(classification, "unverifiable")
-                else {}
-            )
+            operation = self.operations[original.operation_id]
             finding = classify(
                 original,
                 name,
-                **constructs,
-                documented_statuses=tuple(self.operations[original.operation_id].responses),
+                unsupported=operation.unsupported,
+                documented_statuses=tuple(operation.responses),
                 request_valid=False if name == "negative_data_rejection" else None,
             )
             if finding is None:
@@ -444,6 +437,8 @@ def run_in_process(
         ]
     operations = registry(sink.document)
     checked = preflight.assess(sink.config, operations, security_schemes(sink.document))
+    with run_scope(sink.config.auth):
+        gaps = list(map(clean_text, perf_stats.unevaluated_thresholds(sink.config, sink.cases)))
     report = r.Report(
         run=r.RunSummary(
             id=sink.run_id,
@@ -472,6 +467,7 @@ def run_in_process(
         limitations=sorted(
             {f"Unsupported spec construct: {item}" for op in operations for item in op.unsupported}
         )
-        + checked.limitations,
+        + checked.limitations
+        + gaps,
     )
     return report, sink.cases

@@ -21,6 +21,7 @@ from api_sentinel.contracts.config import explain_invalid
 from api_sentinel.diff.oasdiff_runner import DiffError
 from api_sentinel.security.credentials import WeakCredential
 from api_sentinel.security.redact import clean_text
+from api_sentinel.security.targets import is_loopback_host
 from api_sentinel.store.repo import Conflict, Missing, Repository
 
 from . import sse
@@ -29,7 +30,6 @@ from .routes.live import router
 from .runs import Supervisor
 from .services import Services
 
-LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
 DEV_ORIGIN = "http://127.0.0.1:5173"
 READS = frozenset({"GET", "HEAD", "OPTIONS"})
 PORTS = {"http": 80, "https": 443}
@@ -139,7 +139,9 @@ def create_app(
         # and the dashboard asks for the token before it calls the API.
         public = token and serves_web and dashboard_request(app, request.scope)
         if not public and (
-            token or host not in LOOPBACK or (address and address[0] not in LOOPBACK)
+            token
+            or not is_loopback_host(host or "")
+            or (address and not is_loopback_host(address[0]))
         ):
             presented = request.headers.get("Authorization", "")
             if not token or not compare_digest(presented.encode(), f"Bearer {token}".encode()):

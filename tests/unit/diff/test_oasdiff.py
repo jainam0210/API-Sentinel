@@ -208,7 +208,8 @@ def test_secret_named_property_keeps_its_schema_in_the_report_and_the_store():
         ({"type": "string", "default": "old-needle"}, {"type": "string", "default": "new`needle"}),
         ({"type": "string", "default": "old-needle"}, {"type": "string"}),
         ({"type": "string"}, {"type": "string", "default": "new-needle"}),
-        ({"type": "integer", "default": 731}, {"type": "integer", "default": 947}),
+        # The report has random hex IDs and times. Neither can contain three digits and a point.
+        ({"type": "number", "default": 731.25}, {"type": "number", "default": 947.25}),
     ],
 )
 @pytest.mark.parametrize("where", ["property", "parameter"])
@@ -226,7 +227,7 @@ def test_a_secret_default_is_compared_but_never_reported(old, new, where):
     report = oasdiff_runner.run(REQUEST, *documents)
     assert report.changes
     text = report.model_dump_json()
-    assert "needle" not in text and "731" not in text and "947" not in text
+    assert "needle" not in text and "731.25" not in text and "947.25" not in text
 
 
 def test_an_ordinary_default_is_still_shown():

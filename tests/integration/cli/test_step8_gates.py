@@ -1,13 +1,17 @@
-"""Step 8 R-09, R-10, R-20 and R-21: a run that could not finish its work says so."""
+"""Step 8 R-09, R-10, R-20, R-21 and D-log-74: a run that could not finish its work says so."""
 
 import json
+import re
 from time import monotonic, sleep
 
 import pytest
+from fastapi.testclient import TestClient
 
 from api_sentinel.cli.output import read_report
 from api_sentinel.engine import transport
 from api_sentinel.security.fetch import ConnectFailed
+from api_sentinel.server.app import create_app
+from api_sentinel.store.repo import Repository
 from tests.integration.cli.test_step5_cli import invoke, workspace
 from tests.integration.engine.scripted import serve
 from tests.integration.engine.test_run import Memory
@@ -175,6 +179,89 @@ def test_a_gate_that_lost_many_samples_is_incomplete_but_a_real_breach_fails(pro
             result = test_spec(url, *PERF)
         assert result.exit_code == code, result.output
         assert ("2 of 7 samples were lost" in result.output) == (code == 3)
+
+
+READS = '[selection]\noperation_ids = ["first", "second"]\n'
+
+
+@pytest.mark.parametrize("save", [False, True])
+@pytest.mark.parametrize("status", [429, 503])
+@pytest.mark.parametrize(
+    ("throttled", "said"),
+    [
+        (("/a",), r"to 1 of 2 operation\(s\): first \(GET /a, \d+ request\(s\)\)\n"),
+        (("/a", "/b"), r"to 2 of 2 operation\(s\): first \(GET /a, .*, second \(GET /b, "),
+    ],
+    ids=["operation", "run"],
+)
+def test_a_target_that_throttles_every_request_is_incomplete(
+    project, throttled, said, status, save
+):
+    """D-log-74. It holds whatever --fail-on names, and without a Retry-After header."""
+    configure(project, rest=READS)
+    extra = ["--fail-on", "perf", *(["--save"] if save else [])]
+    with serve(lambda _, path, __: (status if path in throttled else 200, {})) as (url, _):
+        result = test_spec(url, "--strategies", "positive", *extra)
+        quiet = test_spec(url, "--strategies", "positive", *extra, "--json")
+    assert result.exit_code == quiet.exit_code == 3, result.output
+    line = r"The target throttled every request \(429 or 503\) " + said
+    assert re.search(line, result.output), result.output
+    assert json.loads(quiet.stdout) and "target throttled every request" in quiet.stderr
+
+
+@pytest.mark.parametrize("other", [200, 404])
+def test_one_other_answer_is_enough_not_to_be_throttled(project, other):
+    configure(project, rest=READS)
+    calls = []
+
+    def answer(method, path, body):
+        calls.append(path)
+        return (other if calls.count(path) == 2 else 429), {}
+
+    with serve(answer) as (url, _):
+        result = test_spec(url, "--strategies", "positive", "--fail-on", "perf")
+    assert result.exit_code == 0 and "throttled" not in result.output, result.output
+
+
+def test_a_mix_of_throttling_and_silence_is_incomplete_too(project):
+    """Neither rule alone covers an operation that answers once with 429 and then hangs."""
+    configure(project, rest=READS)
+    calls = []
+
+    def answer(method, path, body):
+        calls.append(path)
+        if path == "/a":
+            return (429, {}) if calls.count(path) == 1 else None
+        return 200, {}
+
+    with serve(answer) as (url, _):
+        result = test_spec(url, "--strategies", "positive")
+    assert result.exit_code == 3, result.output
+    assert re.search(r"first \(GET /a, \d+ request\(s\), \d+ without a response\)", result.output)
+
+
+def test_the_stored_report_keeps_an_unevaluated_threshold(project):
+    """The dashboard and later exports read it, also after retention removed the samples."""
+    configure(project, limits="max_requests_total = 1", rest=THRESHOLD)
+    with serve(lambda *_: (200, {})) as (url, _):
+        test_spec(url, *PERF, "--save", "--report-dir", "o")
+        test_spec(url, *PERF, "--save")
+    said = "Performance threshold not evaluated for GET /b: no usable samples"
+    assert read_report(project / "o" / "run.json").limitations.count(said) == 1
+    run_id = read_report(project / "o" / "run.json").run.id
+    repo = Repository.open()
+    try:
+        with TestClient(create_app(repo), base_url="http://127.0.0.1") as client:
+            assert client.put("/api/v1/settings", json={"retention_runs": 1}).is_success
+            for _ in range(2):
+                report = client.get(f"/api/v1/reports/{run_id}").json()
+                assert report["limitations"].count(said) == 1
+                assert client.post("/api/v1/settings/gc").is_success
+        assert "Retention kept" in repo.report(run_id).limitations[-1]
+    finally:
+        repo.engine.dispose()
+    exported = invoke("report", run_id, "--format", "md")
+    assert exported.exit_code == 0 and "threshold not evaluated for GET /b" in exported.output
 
 
 @pytest.mark.parametrize("save", [False, True])

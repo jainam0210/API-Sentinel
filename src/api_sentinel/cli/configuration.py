@@ -16,8 +16,6 @@ from api_sentinel.security.credentials import check_credentials
 from api_sentinel.security.targets import is_loopback_host
 from api_sentinel.store.repo import now
 
-# Hosts the server may bind to without a token.
-LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
 STRATEGIES = frozenset({"examples", "positive", "negative", "boundary", "stateful", "performance"})
 
 
