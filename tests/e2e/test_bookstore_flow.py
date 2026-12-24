@@ -205,6 +205,9 @@ key="env:BOOK_KEY"
 [limits]
 rate_limit_rps=80
 max_requests_total=160
+[target]
+# Read-only: the exported failure must replay against data that no write has changed.
+allowed_methods=["GET","HEAD","OPTIONS"]
 """)
     args = [
         str(Path(sys.executable).with_name("api-sentinel")),

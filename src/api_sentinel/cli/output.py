@@ -1,12 +1,13 @@
 """Report files and policy evaluation for CLI execution."""
 
 import json
+from collections import Counter
 from pathlib import Path
 from typing import Any, cast
 
 from pydantic import BaseModel
 
-from api_sentinel.analysis.regression import compare, corpus, options
+from api_sentinel.analysis.regression import attach_failures, compare, corpus, options
 from api_sentinel.contracts.results import CaseRecord, Comparison, RegressionReport, Report
 from api_sentinel.reports.render import (
     EXTENSIONS,
@@ -17,7 +18,7 @@ from api_sentinel.reports.render import (
     report_export,
 )
 from api_sentinel.reports.reproduction import ReplayCase
-from api_sentinel.security.redact import redact_record
+from api_sentinel.security.redact import clean_text, redact_record
 from api_sentinel.store.capture import run_scope
 
 _STATUS_TOTALS = ("documented_status_hits", "documented_status_total")
@@ -80,7 +81,7 @@ def compare_archive(
     cases: list[CaseRecord],
 ) -> RegressionReport:
     old, baseline_cases = load_archive(baseline)
-    return compare(
+    result = compare(
         Comparison(
             project_id=current.run.config.project_id, run_a=old.run.id, run_b=current.run.id
         ),
@@ -89,6 +90,7 @@ def compare_archive(
         ignore_volatile=old.run.config.checks.ignore_volatile,
         relative_threshold=options(current.run.config).relative_latency_threshold,
     )
+    return attach_failures(result, old.failures, current.failures)
 
 
 def load_archive(path: Path) -> tuple[Report, list[CaseRecord]]:
@@ -174,3 +176,50 @@ def run_json(report: Report, comparison: RegressionReport | None) -> str:
         with run_scope(report.run.config.auth):
             data["regression"] = redact_record(comparison)
     return canonical(data)
+
+
+def summary(
+    report: Report,
+    cases: list[CaseRecord],
+    skipped: list[str],
+    files: list[str],
+    comparison: RegressionReport | None,
+) -> str:
+    """The short default result of a run. The reports hold the detail."""
+    run = report.run
+    failed = sum(any(check.result == "fail" for check in case.checks) for case in cases)
+    lines = [
+        f"Run {run.id}: {run.status}",
+        f"Cases: {run.cases} sent, {failed} with a failed check",
+    ]
+    if categories := Counter(failure.category for failure in report.failures):
+        lines.append("Failures by category:")
+        lines.extend(f"  {name}: {count}" for name, count in sorted(categories.items()))
+    lines.append(f"{run.unique_groups} unique failure groups ({run.failures} observations)")
+    lines.extend(
+        f"Stopped early in {phase.phase}: {clean_text(phase.stopped)}"
+        for phase in report.phases
+        if phase.stopped
+    )
+    lines.extend(
+        f"  {clean_text(item.operation_id)}: {item.n} requests, "
+        f"median {item.median_ms:.0f} ms, p95 {item.p95_ms:.0f} ms"
+        for item in report.performance.operations
+        if item.requests_per_second is not None
+    )
+    if skipped:
+        lines.append("Not tested:")
+        lines.extend(f"  {clean_text(line)}" for line in skipped)
+    if comparison is not None:
+        lines.append(
+            f"Against the baseline: {len(comparison.newly_failing)} newly failing, "
+            f"{len(comparison.resolved)} resolved, {len(comparison.persistent)} persistent, "
+            f"{len(comparison.status_changed)} status changes, "
+            f"{len(comparison.latency_changed)} latency changes"
+        )
+    if files:
+        lines.append("Reports:")
+        lines.extend(f"  {clean_text(path)}" for path in files)
+    else:
+        lines.append("Full report: add --json, or --report-dir DIR")
+    return "\n".join(lines) + "\n"

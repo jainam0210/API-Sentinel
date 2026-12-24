@@ -7,7 +7,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Mapper, mapped_column
 from api_sentinel.contracts import config
 from api_sentinel.contracts.results import RegressionReport, SpecDiffReport
 
-from .migrations.guards_0004 import TABLES, guards
+from .migrations.guards_0005 import TABLES, guards
 from .types import (
     AuthJSON,
     CompressedSpec,
@@ -194,6 +194,7 @@ class Failure(Base):
     seed: Mapped[int]
     fingerprint: Mapped[str]
     timestamp: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    minimization_reason: Mapped[str | None] = mapped_column(SafeText())
 
 
 class PerfSample(Base):

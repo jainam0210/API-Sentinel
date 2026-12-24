@@ -12,9 +12,17 @@ from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from api_sentinel.contracts.config import RunConfig
-from api_sentinel.contracts.results import CaseRecord, Change, Comparison, RegressionReport
+from api_sentinel.contracts.results import (
+    CaseRecord,
+    Change,
+    Comparison,
+    Evidence,
+    Failure,
+    RegressionReport,
+)
 
-from .classify import TRANSPORT, temporary_response
+from .classify import RULES, TRANSPORT, Finding, temporary_response
+from .fingerprint import violation
 
 
 class RegressionOptions(BaseModel):
@@ -257,6 +265,76 @@ def mann_whitney(left: Sequence[float], right: Sequence[float]) -> float:
     return math.erfc(z / math.sqrt(2))
 
 
+def evidence(case: CaseRecord) -> Evidence:
+    response = case.response
+    paths = (
+        violation(check.name, check.message)[0] for check in case.checks if check.result == "fail"
+    )
+    return Evidence(
+        case_id=case.id,
+        status=response.status if response else None,
+        content_type=response.content_type if response else None,
+        schema_path=next((path for path in paths if path), None),
+        elapsed_ms=case.elapsed_ms,
+    )
+
+
+def finding_for(old: CaseRecord, new: CaseRecord) -> Finding | None:
+    """What the failing side failed, the current one first. Passing pairs have none."""
+    for case in (new, old):
+        for check in case.checks:
+            if check.result == "fail":
+                name = {"auth_enforcement": "ignored_auth"}.get(check.name, check.name)
+                return RULES.get(
+                    name,
+                    Finding(
+                        "invariant_violation",
+                        "potential_implementation_defect",
+                        "The response violated a configured invariant.",
+                    ),
+                )
+    return None
+
+
+def attach_failures(
+    report: RegressionReport, baseline: Sequence[Failure], current: Sequence[Failure]
+) -> RegressionReport:
+    """Link each finding to the failures recorded for its two requests, where there are any."""
+    before, after = [
+        {
+            case_id: failure
+            for failure in reversed(failures)
+            for case_id in (failure.original_case_id, failure.minimized_case_id)
+            if case_id
+        }
+        for failures in (baseline, current)
+    ]
+    for changes in (
+        report.newly_failing,
+        report.resolved,
+        report.persistent,
+        report.behaviour_changed,
+        report.status_changed,
+    ):
+        for index, change in enumerate(changes):
+            if change.baseline is None or change.current is None:
+                continue
+            old = before.get(change.baseline.case_id or "")
+            new = after.get(change.current.case_id or "")
+            update: dict[str, object] = {
+                "baseline": change.baseline.model_copy(
+                    update={"failure_id": old.id if old else None}
+                ),
+                "current": change.current.model_copy(
+                    update={"failure_id": new.id if new else None}
+                ),
+            }
+            if shown := new or old:
+                update.update(category=shown.category, explanation=shown.explanation)
+            changes[index] = change.model_copy(update=update)
+    return report
+
+
 def compare(
     request: Comparison,
     baseline: Sequence[CaseRecord],
@@ -287,7 +365,17 @@ def compare(
         if not candidates:
             continue
         new = candidates.popleft()
-        change = Change(operation_id=old.operation_id, case_id=old.id)
+        finding = finding_for(old, new)
+        change = Change(
+            operation_id=old.operation_id,
+            case_id=old.id,
+            method=old.request.method,
+            path=old.request.path_template,
+            category=finding.category if finding else None,
+            explanation=finding.explanation if finding else None,
+            baseline=evidence(old),
+            current=evidence(new),
+        )
         if (
             old.response is None
             or new.response is None
@@ -333,10 +421,13 @@ def compare(
         if new_ms > old_ms and new_ms >= old_ms * (1 + relative_threshold):
             p_value = mann_whitney(left, right)
             if p_value < 0.01:
+                measured = next(c for c in current if c.operation_id == operation_id)
                 report.latency_changed.append(
                     Change(
                         operation_id=operation_id,
                         case_id="",
+                        method=measured.request.method,
+                        path=measured.request.path_template,
                         fields={
                             "old_median_ms": old_ms,
                             "new_median_ms": new_ms,

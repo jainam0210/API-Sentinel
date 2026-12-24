@@ -1,12 +1,12 @@
 """The shared engine boundary for CLI runs and API replay."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from importlib.metadata import version
 from typing import Any, Protocol, cast
 from uuid import uuid4
 
-from api_sentinel.analysis import coverage, perf_stats
+from api_sentinel.analysis import coverage, grouping, perf_stats, preflight
 from api_sentinel.analysis.classify import classify
 from api_sentinel.analysis.fingerprint import violation
 from api_sentinel.analysis.grouping import failure_record
@@ -17,6 +17,7 @@ from api_sentinel.engine.phases.stateful import LIFECYCLE_MISMATCH
 from api_sentinel.engine.plugins import Plugin
 from api_sentinel.security.credentials import WeakCredential
 from api_sentinel.security.redact import redact, redact_fields, redact_record
+from api_sentinel.spec.registry import security_schemes
 from api_sentinel.store.capture import run_scope, safe_case
 from api_sentinel.store.repo import Conflict, Repository, environment, now, serializable
 
@@ -59,6 +60,8 @@ class SharedEngine:
         bridge = Capture(sink)
         row = orchestrator.run(config, bridge, plugins=sink.plugins, user_yaml=sink.user_yaml)
         if row.status == "error":
+            if bridge.message:
+                raise TargetUnavailable(bridge.message)
             if bridge.reason == "environment":
                 raise ConnectionError
             raise ExecutionFailed(f"Engine execution failed: {bridge.detail}")
@@ -157,6 +160,7 @@ class Sink:
 
     plugins: tuple[Plugin, ...] = ()
     user_yaml: str = ""
+    observer: Callable[[str, r.Data], None] | None = None
 
     def case(self, case: r.CaseRecord) -> r.CaseRecord:
         if case.run_id != self.run_id:
@@ -182,6 +186,8 @@ class Sink:
         return result
 
     def emit(self, event_type: str, payload: r.Data) -> None:
+        if self.observer:
+            self.observer(event_type, payload)
         if not self.repository and event_type == "phase_done":
             with run_scope(self.config.auth):
                 self.phases.append(perf_stats.phase_summary(redact_fields(payload)))
@@ -212,6 +218,7 @@ class Capture:
         self.run_id = sink.run_id
         self.groups: set[str] = set()
         self.reason = ""
+        self.message: str | None = None
         self.passed = 0
         self.failed = 0
         self.last_progress: r.Data = {}
@@ -227,9 +234,13 @@ class Capture:
     def cancelled(self) -> bool:
         return self.sink.cancelled()
 
+    def explain(self, message: str) -> None:
+        """Why the run is about to end in an error, kept with the stored run."""
+        self.message = message
+
     def summary(self, row: r.RunSummary) -> None:
         if row.status != "running" and self.sink.repository:
-            self.sink.repository.finish_run(self.run_id, row.status)
+            self.sink.repository.finish_run(self.run_id, row.status, reason=self.message)
 
     def event(self, event: r.Event) -> None:
         if event.type == "failure":
@@ -293,6 +304,7 @@ class Capture:
                 attempted_minimization=original.phase in ("positive", "negative")
                 or (original.step_index == 3 and check.message == LIFECYCLE_MISMATCH),
                 # Replays of a shrunk case say nothing about a check it no longer fails.
+                discarded=minimized is not None and final is None,
                 replay_outcomes=[matches(item) for item in replays]
                 if final or not minimized
                 else [],
@@ -340,6 +352,10 @@ def run_in_process(
         if repo:
             repo.finish_run(sink.run_id, "cancelled", reason="Execution interrupted")
         raise
+    except TargetUnavailable as exc:
+        if repo:
+            repo.finish_run(sink.run_id, "error", reason=str(exc))
+        raise
     except (ConnectionError, TimeoutError):
         if repo:
             repo.finish_run(sink.run_id, "error", reason="Target was unavailable")
@@ -373,7 +389,21 @@ def run_in_process(
                 status="open",
             )
         groups[failure.group_id].occurrences += 1
+    by_id = {case.id: case for case in sink.cases}
+    failures = {failure.id: failure for failure in sink.failures}
+    with run_scope(sink.config.auth):
+        described = [
+            grouping.described(
+                group,
+                failures[group.representative_failure_id],
+                by_id[failures[group.representative_failure_id].original_case_id],
+                first_seen=start,
+                occurrences_in_run=group.occurrences,
+            )
+            for group in groups.values()
+        ]
     operations = registry(sink.document)
+    checked = preflight.assess(sink.config, operations, security_schemes(sink.document))
     report = r.Report(
         run=r.RunSummary(
             id=sink.run_id,
@@ -387,10 +417,11 @@ def run_in_process(
             failures=len(sink.failures),
             unique_groups=len(groups),
             passed=sum(not any(c.result == "fail" for c in case.checks) for case in sink.cases),
+            warnings=checked.warnings,
         ),
         failures=sink.failures,
         phases=sink.phases,
-        groups=list(groups.values()),
+        groups=described,
         coverage=coverage.summarize(sink.run_id, operations, sink.cases, link_hits=sink.link_hits),
         performance=perf_stats.summarize(
             sink.run_id,
@@ -400,6 +431,7 @@ def run_in_process(
         ),
         limitations=sorted(
             {f"Unsupported spec construct: {item}" for op in operations for item in op.unsupported}
-        ),
+        )
+        + checked.limitations,
     )
     return report, sink.cases

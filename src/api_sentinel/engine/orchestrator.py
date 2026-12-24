@@ -162,6 +162,8 @@ class Execution:
         if any(c.name == "environment" for c in record.checks):
             self.capture(record, None)
         self.events.emit("progress", cases=self.row.cases, requests=self.budget.count)
+        if self.transport.unreachable:
+            raise self.budget.stop("unreachable")
         return record
 
     def operation(
@@ -356,7 +358,7 @@ def _snapshot(row: RunSummary) -> RunSummary:
     data["engine_versions"] = config.engine_versions
     snapshot = row.model_copy(deep=True)
     snapshot.config = RunConfig.model_validate(data)
-    return snapshot
+    return RunSummary.model_validate(snapshot)  # Rebuilds the fields copied from config.
 
 
 def _execute(
@@ -387,6 +389,7 @@ def _execute(
     )
     reason = "finished"
     failure: dict[str, str] = {}
+    unreachable = False
     try:
         budget.poll()
         for rule in config.checks.invariants:
@@ -397,7 +400,11 @@ def _execute(
         validated = load(json.dumps(doc).encode(), stored=True)
         add_links(validated, config)
         registry = index(validated)
-        pin = authorize(config, credentials.pins)
+        try:
+            pin = authorize(config, credentials.pins)
+        except OSError:  # The host name did not resolve within the request timeout.
+            unreachable = True
+            raise
         transport = Transport(config, pin, credentials, row.id, plugins)
         transport.schemes = registry.security_schemes
         transport.anonymous_fields += tuple(
@@ -414,6 +421,9 @@ def _execute(
     except StopRun as stop:
         reason = str(stop)
         row.status = "cancelled" if reason == "cancelled" else "completed"
+        if reason == "unreachable":
+            row.status = "error"
+            unreachable = True
     except (OSError, http.client.HTTPException):
         row.status = "error"
         reason = "environment"
@@ -425,6 +435,12 @@ def _execute(
     row.finished_at = datetime.now(UTC)
     row.unique_groups = sink.group_count()
     row = _snapshot(row)
+    if unreachable:
+        with credential_scope(values=credentials.masks(), headers=config.auth.secret_names()):
+            failure["message"] = f"target unreachable: {clean_text(str(config.target.base_url))}"
+        explain = getattr(sink, "explain", None)
+        if explain is not None:
+            explain(failure["message"])
     sink.summary(row)
     events.emit(
         {"completed": "run_done", "cancelled": "run_cancelled", "error": "run_error"}[row.status],

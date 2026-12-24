@@ -45,76 +45,107 @@ DEMO_VARIANT=defective make demo PORT=8081 # demo bookstore with seeded defects 
 DEMO_VARIANT=correct   make demo PORT=8082 # correct bookstore (third terminal)
 ```
 
+The dashboard's accessibility is checked for keyboard navigation and with automated
+axe-core rules at three widths (`make e2e`).
+
 ## CLI
 
-Every command runs as `uv run api-sentinel …`; add `--help` to any command for its options.
+Commands below run as `api-sentinel …` inside the virtual environment
+(`source .venv/bin/activate`), or as `uv run api-sentinel …`. Add `--help` to any command
+for its options and an example of each.
 Exit codes: 0 ok, 1 policy failures found, 2 usage or config error, 3 target unreachable,
 4 internal error.
 
 ### Credentials
 
-`--auth` on the command line accepts only a bearer token, by reference:
+`--auth` takes credentials by reference, never the secret itself:
 
-```sh
---auth bearer:env:MY_TOKEN
-```
+| Form | Sends |
+|---|---|
+| `none` | nothing |
+| `bearer:env:VAR` | `Authorization: Bearer` with the value of `VAR` |
+| `api_key:<header\|query\|cookie>:<NAME>:env:VAR` | the value of `VAR` as `NAME` |
+| `basic:env:USER:env:PASS` | HTTP basic auth from the two variables |
 
-API keys, basic auth and custom headers go in a TOML config file passed with `--config`
-(see `examples/sentinel.toml`). Values are always references such as `env:BOOK_KEY`, never
-the secret itself, and each secret must be at least 8 characters.
+Custom headers, more than one credential and OAuth client credentials go in a TOML file
+passed with `--config` (see `examples/bookstore.toml` and `examples/demo.toml`). Each
+secret must be at least 8 characters.
 
 ### Try it on the demo bookstore
 
-Start a demo first (see Quick start), then:
+Start both demos first (see Quick start), then run these from the repository root. The
+demo's API key and bearer token are public values that only the demo accepts.
+
+<!-- readme-test: the commands below are run by tests/e2e/test_readme.py -->
 
 ```sh
+source .venv/bin/activate
 export BOOK_KEY=bookstore-demo-key
+export BOOK_BEARER="Bearer bookstore-demo-bearer"
 
 # check and inspect a spec
 api-sentinel validate demo/specs/v1.yaml
-api-sentinel inspect  demo/specs/v1.yaml --json
+api-sentinel inspect demo/specs/v1.yaml --json
 
-# run tests against the defective demo and save the run for the dashboard
-api-sentinel test demo/specs/v1.yaml --base-url http://127.0.0.1:8081 \
-  --config examples/sentinel.toml --seed 42 --max-examples 50 \
+# a baseline from the correct demo (exit 0)
+api-sentinel test demo/specs/v1.yaml --base-url http://127.0.0.1:8082 \
+  --config examples/demo.toml --seed 42 --max-examples 20 \
   --strategies positive,negative,boundary,stateful \
-  --report-dir reports --format json,html,junit --save
+  --report-dir reports/baseline --save
 
-# breaking changes between two spec versions (exit 1 if any)
+# the defective demo, saved for the dashboard (exit 1: it finds defects)
+api-sentinel test demo/specs/v1.yaml --base-url http://127.0.0.1:8081 \
+  --config examples/demo.toml --seed 42 --max-examples 20 \
+  --strategies positive,negative,boundary,stateful \
+  --report-dir reports/defective --format json,html,junit --save
+
+# breaking changes between two spec versions (exit 1: there are some)
 api-sentinel diff demo/specs/v1.yaml demo/specs/v2.yaml --fail-on breaking
 
-# reproduce one failure from an exported case
-api-sentinel replay <exported-case>.json
+# read the IDs of those runs, one failure and one stateful sequence from the reports
+BASELINE_ID=$(python -c 'import json; print(json.load(open("reports/baseline/run.json"))["run"]["id"])')
+RUN_ID=$(python -c 'import json; print(json.load(open("reports/defective/run.json"))["run"]["id"])')
+FAILURE_ID=$(python -c 'import json; print(next(f["id"] for f in json.load(open("reports/defective/run.json"))["failures"] if f["category"] == "unexpected_server_error"))')
+SEQUENCE_ID=$(python -c 'import json; print(next(c["sequence_id"] for c in json.load(open("reports/defective/run.corpus.json"))["cases"] if c["sequence_id"]))')
 
-# replay one stateful sequence of a saved run, with fresh IDs and cleanup
-api-sentinel replay-sequence <run-id> <sequence-id>                # verify argument order
+# export one failure and replay it (exit 1: it still happens)
+api-sentinel report "$RUN_ID" --failure-id "$FAILURE_ID" --format json > reports/failure.json
+api-sentinel replay reports/failure.json --config examples/demo.toml
 
-# regression between two archived reports, or two saved runs
-api-sentinel compare reports/<baseline>.json reports/<current>.json
+# replay one stateful sequence with fresh IDs and cleanup (exit 1 if a check fails)
+api-sentinel replay-sequence "$RUN_ID" "$SEQUENCE_ID"
+
+# regression between the two runs, from the report files or from the database
+api-sentinel compare reports/baseline/run.json reports/defective/run.json
+api-sentinel compare --stored "$BASELINE_ID" "$RUN_ID"
 
 # export a saved run
-api-sentinel report <run-id> --format html
+api-sentinel report "$RUN_ID" --format html > reports/report.html
 
 # controlled latency measurement (not a load test)
 api-sentinel perf demo/specs/v1.yaml --base-url http://127.0.0.1:8081 \
-  --duration 30 --concurrency 4 --rps 50                           # verify flag names
-
-# local API and dashboard on http://127.0.0.1:8765
-api-sentinel serve
+  --config examples/demo.toml --duration 30 --concurrency 4 --rps 50
 
 # apply retention settings to stored runs
 api-sentinel gc
+
+# local API and dashboard on http://127.0.0.1:8765 (runs until you stop it)
+api-sentinel serve
 ```
 
 ### Useful options for `test`
 
 | Option | Meaning |
 |---|---|
-| `--strategies` | Any of `positive`, `negative`, `boundary`, `stateful` (comma-separated) |
+| `--strategies` | Any of `examples`, `positive`, `negative`, `boundary`, `stateful`, `performance` (comma-separated) |
+| `--auth` | Credentials by reference, in the forms above |
+| `--quiet` | No progress lines on stderr |
+| `--json` | Full JSON report on stdout instead of the short summary, without progress lines |
 | `--format` | Report formats, e.g. `json,md,html,junit,sarif,csv` |
 | `--fail-on` | Which findings make the exit code 1: `server-error`, `contract`, `regression`, `perf`, `stateful`, `invariant` (default: all) |
 | `--seed` | Makes a run reproducible |
 | `--save` | Stores the run in the local database so the dashboard can show it |
+| `--project` | With `--save`, the project to store the run in (default `CLI runs`); retention is per project |
 | `--baseline` | Compare this run against an earlier report |
 | `--i-am-authorized` | Required for any target that is not on this machine |
 | `--allow-unsafe-production` | Allows more than read-only checks on a production target |
@@ -137,6 +168,33 @@ docker compose up --build
 
 Set `API_SENTINEL_TOKEN` the same way to require a token. The dashboard pages load
 without it; enter it under Settings so the dashboard can call the API.
+
+### Where Docker and `make dev` keep runs
+
+They use separate databases, so a run made in one is not listed in the other.
+
+| How you run it | Database |
+|---|---|
+| `make dev`, `api-sentinel serve`, `test --save` | `~/.local/share/api-sentinel/sentinel.db`, or the file named by `API_SENTINEL_DB` |
+| Docker | `sentinel.db` in the Compose volume `sentinel` (Docker lists it as `<folder>_sentinel`) |
+
+To share one, mount your host directory into the container in your local
+`docker-compose.override.yml`. Add these keys under `services: api-sentinel:`, next to
+the `environment` list copied from the example, and put your own `id -u` and `id -g`
+in `user` so the container can write the files you own:
+
+```yaml
+    user: "1000:1000"
+    environment:
+      - API_SENTINEL_DB=/data/sentinel.db
+    volumes:
+      - ${HOME}/.local/share/api-sentinel:/data
+```
+
+Create the directory first (`mkdir -p ~/.local/share/api-sentinel`), or Docker creates it
+owned by root. The volume's earlier runs stay in the volume. Do not run Docker and
+`make dev` on the shared database at the same time: a server that starts marks every run
+still active in it as interrupted.
 
 License: not yet chosen
 

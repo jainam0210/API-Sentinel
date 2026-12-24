@@ -32,6 +32,14 @@ FORBIDDEN = {
 }
 
 
+class ConnectFailed(OSError):
+    """No connection was made, so the request never reached the destination."""
+
+
+class ConnectTimeout(ConnectFailed, TimeoutError):
+    pass
+
+
 @dataclass
 class Reply:
     status: int
@@ -85,15 +93,20 @@ def exchange(
         raise ValueError("Request too large")
     sock = socket.socket(socket.AF_INET6 if ":" in pin.address else socket.AF_INET)
     try:
-        sock.settimeout(timeout)
-        sock.connect((pin.address, port))
-        if scheme == "https":
-            context = ssl.create_default_context()
-            remaining = timeout - (monotonic() - start)
-            if remaining <= 0:
-                raise TimeoutError
-            sock.settimeout(remaining)
-            sock = context.wrap_socket(sock, server_hostname=host)
+        try:
+            sock.settimeout(timeout)
+            sock.connect((pin.address, port))
+            if scheme == "https":
+                context = ssl.create_default_context()
+                remaining = timeout - (monotonic() - start)
+                if remaining <= 0:
+                    raise TimeoutError
+                sock.settimeout(remaining)
+                sock = context.wrap_socket(sock, server_hostname=host)
+        except TimeoutError as exc:
+            raise ConnectTimeout("Connection timed out") from exc
+        except OSError as exc:
+            raise ConnectFailed(str(exc)) from exc
         conn.sock = sock
 
         def interrupt() -> None:

@@ -41,7 +41,8 @@ from .results import Report as Report
 from .results import RequestRecord as RequestRecord
 from .results import ResponseRecord as ResponseRecord
 from .results import RunSummary as RunSummary
+from .results import RunWarning as RunWarning
 from .results import SpecChange as SpecChange
 from .results import SpecDiffReport as SpecDiffReport
 
-CONTRACT_VERSION = "7.0.0"
+CONTRACT_VERSION = "8.0.0"

@@ -29,6 +29,9 @@ def test_ceiling(key, value):
 def test_production():
     doc = config.model_dump(exclude={"seed"})
     doc["target"]["env_kind"] = "production"
+    # The local fixture starts with the writable local defaults.
+    doc["target"]["allowed_methods"] = ["GET", "HEAD", "OPTIONS"]
+    doc["limits"]["rate_limit_rps"] = 2
     assert isinstance(RunConfig.model_validate(doc).seed, int)
     doc["strategies"]["stateful"]["enabled"] = True
     with pytest.raises(ValidationError):

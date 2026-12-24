@@ -13,7 +13,8 @@ def credential(name, value, authorization_scheme=None):
         return value
     suffix = re.sub(r"[^A-Z0-9]", "_", name.upper())
     if name.lower() == "authorization":
-        return (authorization_scheme or "Bearer") + " " + os.environ["API_SENTINEL_TOKEN"]
+        scheme = "Bearer" if authorization_scheme is None else authorization_scheme
+        return (scheme + " " + os.environ["API_SENTINEL_TOKEN"]).lstrip()
     return os.environ["API_SENTINEL_" + suffix]
 
 

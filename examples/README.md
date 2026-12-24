@@ -6,6 +6,8 @@ Copy `sentinel.toml` to the repository root or pass `--config examples/sentinel.
 uv run api-sentinel test path/to/openapi.yaml --config examples/sentinel.toml
 ```
 
+`demo.toml` is for the local demo bookstore only: it sends both of the demo's public credentials, skips the reset operation and allows a larger request budget, so every strategy gets to run. The quick start in the root README uses it.
+
 `github-actions.yml` starts the local bookstore, runs the composite action and uploads its reports. Copy the workflow under `.github/workflows/` in this repository. It uses `bookstore.toml` because the fixture needs an API key from `BOOK_KEY`. Both configurations can be passed through the action's `config` input.
 
 | Action input | Value |

@@ -1,0 +1,17 @@
+# For the local demo bookstore only. Its API key and bearer token are public demo values.
+# export BOOK_KEY=bookstore-demo-key
+# export BOOK_BEARER="Bearer bookstore-demo-bearer"
+[auth]
+kind = "headers"
+
+[auth.values]
+X-API-Key = "env:BOOK_KEY"
+Authorization = "env:BOOK_BEARER"
+
+[selection]
+# Reset would empty the demo data in the middle of a run.
+exclude = ["reset"]
+
+[limits]
+rate_limit_rps = 100
+max_requests_total = 3000

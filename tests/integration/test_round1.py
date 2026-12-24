@@ -203,7 +203,7 @@ def test_real_credential_boundaries(local, tmp_path, caplog, monkeypatch):
             },
         ).json()["id"]
         assert client.get("settings").json()["data_dir"] == str(tmp_path)
-        assert client.post("settings/gc").json() == {"cases_removed": 0}
+        assert client.post("settings/gc").json()["cases_removed"] == 0
         token = client.post("sessions", json={"value": secret}).json()["reference"]
         assert token.startswith("session:")
         config = {
@@ -525,7 +525,19 @@ def test_two_target_replay(tmp_path, monkeypatch, expires):
             replayed = json.loads(cli("compare", *runs, "--stored", "--replay", expected=0).stdout)
             assert replayed.keys() == result.keys()
             assert replayed["kind"] == "replay" and replayed["replay_omitted"] == 3
-            assert replayed["status_changed"] == result["status_changed"]
+            # The same findings; each replay measures its own latency.
+            findings = [
+                [
+                    {k: v for k, v in item.items() if k not in ("baseline", "current")}
+                    for item in run
+                ]
+                for run in (replayed["status_changed"], result["status_changed"])
+            ]
+            assert findings[0] == findings[1]
+            for side in ("baseline", "current"):
+                assert [c[side]["status"] for c in replayed["status_changed"]] == [
+                    c[side]["status"] for c in result["status_changed"]
+                ]
             assert sorted(servers[0].calls) == [0, 0, 1, 1, 2, 2]
             assert sorted(servers[1].calls) == [0, 1, 2]
             assert client.get(f"/api/v1/compare/{replayed['id']}").json() == replayed
@@ -564,8 +576,8 @@ def test_installed_gc_preserves_failure_corpus_and_summaries(tmp_path, monkeypat
         repo.save_case(record(recent, "recent"))
         repo.finish_run(recent, "completed")
         before = json.loads(cli("report", old, "--format", "json", expected=0).stdout)
-        assert cli("gc", expected=0).stdout.strip() == b"Removed 5 case records"
-        assert cli("gc", expected=0).stdout.strip() == b"Removed 0 case records"
+        assert cli("gc", expected=0).stdout.splitlines()[-1] == b"Removed 5 case records"
+        assert cli("gc", expected=0).stdout.splitlines()[-1] == b"Removed 0 case records"
         after = json.loads(cli("report", old, "--format", "json", expected=0).stdout)
         for key in ("run", "coverage", "performance", "failures", "groups"):
             assert after[key] == before[key]

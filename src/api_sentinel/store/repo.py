@@ -12,11 +12,12 @@ from uuid import uuid4
 from sqlalchemy import Engine, Select, func, select, text
 from sqlalchemy.orm import Session
 
-from api_sentinel.analysis import coverage, perf_stats, regression
+from api_sentinel.analysis import coverage, grouping, perf_stats, preflight, regression
 from api_sentinel.contracts import api as a
 from api_sentinel.contracts import config as c
 from api_sentinel.contracts import results as r
 from api_sentinel.security.redact import redact, redact_fields, redact_record
+from api_sentinel.spec.registry import declared_schemes, security_schemes
 
 from . import models as m
 from .capture import run_scope, safe_case
@@ -254,11 +255,17 @@ class Repository:
                         .distinct()
                     )
                 )
+            schemes = declared_schemes(json.loads(version.raw_json))
             return [
                 operation_record(row).model_copy(
                     update={
                         "failure_count": totals.get(row.operation_id, 0),
                         "coverage": float(row.operation_id in exercised),
+                        "security_schemes": [
+                            scheme
+                            for scheme in schemes
+                            if any(scheme.id in item for item in row.security_json)
+                        ],
                     }
                 )
                 for row in db.scalars(
@@ -353,6 +360,15 @@ class Repository:
         except KeyError:
             raise Conflict("Session credential unavailable") from None
 
+    def preflight(self, config: c.RunConfig) -> preflight.Preflight:
+        with self.session() as db:
+            check_version(db, config)
+        return preflight.assess(
+            config,
+            self.operations(config.spec_version_id),
+            security_schemes(self.document(config.spec_version_id)),
+        )
+
     def create_run(self, config: c.RunConfig, *, identifier: str | None = None) -> r.RunSummary:
         try:
             regression.options(config)
@@ -360,6 +376,7 @@ class Repository:
                 perf_stats.validate_keys(config, self.operations(config.spec_version_id))
         except ValueError:
             raise Conflict("Invalid regression or performance options") from None
+        checked = self.preflight(config)
         with run_scope(config.auth), self.session(write=True) as db:
             version = check_version(db, config)
             target = m.Target(
@@ -380,7 +397,11 @@ class Repository:
                 finished_at=None,
                 versions_json=config.engine_versions,
                 env_json=environment(),
-                stats_json={"spec_sha256": version.sha256},
+                stats_json={
+                    "spec_sha256": version.sha256,
+                    "warnings": [item.model_dump(mode="json") for item in checked.warnings],
+                    "limitations": checked.limitations,
+                },
                 cancel_requested=False,
             )
             db.add(row)
@@ -596,19 +617,27 @@ class Repository:
 
                 return save_grouped(db, row, failure)
 
-    def groups(self, project_id: str | None) -> list[r.FailureGroup]:
+    def groups(self, project_id: str | None, *, run_id: str | None = None) -> list[r.FailureGroup]:
+        """A project's groups, or only those one run observed."""
         with self.session() as db:
             query = filtered(select(m.FailureGroup), m.FailureGroup.project_id, project_id)
+            if run_id is not None:
+                require(db, m.Run, run_id)
+                query = query.where(
+                    m.FailureGroup.id.in_(
+                        select(m.Failure.group_id).where(m.Failure.run_id == run_id)
+                    )
+                )
             return [
-                r.FailureGroup.model_validate(item, from_attributes=True)
+                group_record(db, item, run_id)
                 for item in db.scalars(query.order_by(m.FailureGroup.fingerprint))
             ]
 
-    def group(self, identifier: str) -> r.FailureGroup:
+    def group(self, identifier: str, *, run_id: str | None = None) -> r.FailureGroup:
         with self.session() as db:
-            return r.FailureGroup.model_validate(
-                require(db, m.FailureGroup, identifier), from_attributes=True
-            )
+            if run_id is not None:
+                require(db, m.Run, run_id)
+            return group_record(db, require(db, m.FailureGroup, identifier), run_id)
 
     def coverage(self, run_id: str) -> r.CoverageReport:
         with self.session() as db:
@@ -639,6 +668,7 @@ class Repository:
                 f"Unsupported spec construct: {item}"
                 for item in require(db, m.SpecVersion, row.spec_version_id).unsupported_json
             ]
+            limitations.extend(row.stats_json.get("limitations", []))
             if row.status != "completed":
                 limitations.append(f"Run status: {row.status}. Results may be partial.")
             if row.stats_json.get("pruned"):
@@ -646,9 +676,7 @@ class Repository:
             return r.Report(
                 run=run_summary(db, row),
                 failures=failures,
-                groups=[
-                    r.FailureGroup.model_validate(item, from_attributes=True) for item in groups
-                ],
+                groups=[group_record(db, item, run_id) for item in groups],
                 coverage=run_coverage(db, row),
                 performance=run_performance(db, row),
                 limitations=limitations,
@@ -774,6 +802,7 @@ class Repository:
 def version_record(row: m.SpecVersion) -> a.SpecVersion:
     return a.SpecVersion.model_validate(
         {
+            "security_schemes": declared_schemes(json.loads(row.raw_json)),
             "id": row.id,
             "spec_id": row.spec_id,
             "label": row.label,
@@ -855,12 +884,33 @@ def run_order() -> tuple[Any, Any]:
     )
 
 
+def group_record(db: Session, row: m.FailureGroup, run_id: str | None) -> r.FailureGroup:
+    failure = require(db, m.Failure, row.representative_failure_id)
+    case = require(db, m.CaseRecord, failure.original_case_id)
+    first = require(db, m.Run, row.first_seen_run)
+    in_run = None
+    if run_id is not None:
+        in_run = db.scalar(
+            select(func.count())
+            .select_from(m.Failure)
+            .where(m.Failure.group_id == row.id, m.Failure.run_id == run_id)
+        )
+    return grouping.described(
+        r.FailureGroup.model_validate(row, from_attributes=True),
+        r.Failure.model_validate(failure, from_attributes=True),
+        case_record(case),
+        first_seen=aware(first.started_at or first.created_at),
+        occurrences_in_run=in_run,
+    )
+
+
 def environment() -> dict[str, str]:
     return {"os": platform.platform(), "python": platform.python_version()}
 
 
 def run_summary(db: Session, row: m.Run) -> r.RunSummary:
     stats = row.stats_json
+    version = require(db, m.SpecVersion, row.spec_version_id)
     if {"cases", "failures", "unique_groups"} <= stats.keys():
         cases, failures, groups = stats["cases"], stats["failures"], stats["unique_groups"]
     else:
@@ -876,8 +926,8 @@ def run_summary(db: Session, row: m.Run) -> r.RunSummary:
         {
             "id": row.id,
             "config": c.RunConfig.model_validate(row.config_json),
-            "spec_sha256": stats.get("spec_sha256")
-            or require(db, m.SpecVersion, row.spec_version_id).sha256,
+            "spec_sha256": stats.get("spec_sha256") or version.sha256,
+            "spec_label": version.label,
             "environment": row.env_json,
             "status": row.status,
             "started_at": aware(row.started_at),
@@ -886,6 +936,7 @@ def run_summary(db: Session, row: m.Run) -> r.RunSummary:
             "failures": failures,
             "unique_groups": groups,
             "passed": stats.get("passed"),
+            "warnings": stats.get("warnings", []),
         }
     )
 

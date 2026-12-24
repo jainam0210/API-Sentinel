@@ -147,6 +147,7 @@ def test_cli_save_export_gc_and_replay(tmp_path, monkeypatch):
             "--save",
             "--report-dir",
             str(tmp_path / "saved-exports"),
+            "--json",
             "--fail-on",
             "perf",
         ],
@@ -341,7 +342,7 @@ def test_perf_threshold_failure_export_and_persistence(tmp_path, monkeypatch, sa
     engine.elapsed = 50
     result = runner.invoke(main.app, args)
     assert result.exit_code == 0
-    assert not json.loads(result.stdout)["failures"]
+    assert not read_report(tmp_path / "exports/run.json").failures
 
 
 @pytest.mark.parametrize(
@@ -524,7 +525,7 @@ def test_include_secrets_resolves_current_env_for_confirmed_curl_stdout_only(tmp
         "--fail-on",
         "perf",
     ]
-    saved = runner.invoke(main.app, args)
+    saved = runner.invoke(main.app, [*args, "--json"])
     assert saved.exit_code == 0
     run_id = json.loads(saved.stdout)["run"]["id"]
 

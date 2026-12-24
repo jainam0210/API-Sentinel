@@ -10,7 +10,7 @@ from threading import Thread
 from typing import Any
 from urllib.parse import urlsplit
 
-from api_sentinel.contracts.config import RunConfig
+from api_sentinel.contracts.config import RunConfig, Selection
 
 type Origin = tuple[str, str, int]
 
@@ -98,10 +98,15 @@ def authorize(config: RunConfig, pins: Pins) -> Pin:
 
 
 def selected(config: RunConfig, operation_id: str, method: str, path: str, tags: list[str]) -> bool:
-    s = config.selection
+    return method in config.target.allowed_methods and in_selection(
+        config.selection, operation_id, method, path, tags
+    )
+
+
+def in_selection(s: Selection, operation_id: str, method: str, path: str, tags: list[str]) -> bool:
+    """Whether the run asked for an operation, before the target's method policy."""
     return (
-        method in config.target.allowed_methods
-        and (not s.methods or method in s.methods)
+        (not s.methods or method in s.methods)
         and (not s.operation_ids or operation_id in s.operation_ids)
         and (not s.tags or bool(set(tags).intersection(s.tags)))
         and fnmatchcase(path, s.path_glob)

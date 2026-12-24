@@ -1001,10 +1001,79 @@ separate list of public header names. The trade-off is that a username or client
 ID echoed by a target is now visible in stored cases and reports, and a header
 wrongly declared public is stored in clear.
 
-## D-log-55 — The screen reader review is manual, in Step 4
+## D-log-55 (superseded by D-log-56) — The screen reader review is manual, in Step 4
 
 Jainam decided on 2026-12-23 to review the dashboard with a screen reader by hand
 in Step 4. The automated axe-core and width checks of D-log-51 stay in
 `make e2e`. The alternative was to leave the review out. The trade-off is that
 F-17 has no screen reader evidence until then, and problems found arrive after
 the views are built.
+
+## D-log-56 — No manual screen reader review is in scope
+
+Jainam decided on 2026-12-24 that no manual screen reader review is part of this
+project, which supersedes D-log-55. F-17's accessibility evidence is keyboard
+navigation and the automated axe-core and width checks of D-log-51, and no
+document may claim screen reader support. The alternative was to keep the manual
+review as open release work. The trade-off is that problems which only appear
+with a screen reader are not looked for.
+
+## D-log-57 — Contracts 8.0.0 carries the Step 5 API data
+
+One version bump covers the fields added for the Step 4 hands-on issues: run
+labels and run-list details, validation warnings, security schemes, minimization
+reasons, described failure groups, export placeholders, comparison evidence,
+database size and per-project cleanup. Migration 0005 adds
+`failure.minimization_reason` and lets a stored configuration hold `label`. New
+response fields are optional in the generated client, so a view that ignores them
+still type-checks. The alternative was a minor version per addition. The
+trade-off is one large step for API clients, and optional types for fields the
+server in fact always sends.
+
+## D-log-58 — Local and test targets are written to by default
+
+A `local` or `test` target that names no methods allows all of them except TRACE,
+and starts at 20 requests per second instead of 2. Staging and production keep
+GET, HEAD and OPTIONS at 2. The CLI treats a loopback URL as `local`. A remote
+URL given without `env_kind` or `allowed_methods` stays read-only at 2 requests
+per second (Jainam, 2026-12-24). Explicit values always win. The alternative was
+to keep safe defaults everywhere and only warn. The trade-off is that a first run
+against a local API now creates, changes and deletes its data, and `replay` of a
+write to loopback is allowed without further configuration.
+
+## D-log-59 — A target is unreachable when the first connection fails
+
+If no request has ever connected to the target and one fails to connect, the run
+records that case and stops with "target unreachable" (CLI exit 3). No separate
+preflight request is sent, so pinned addresses and recorded request counts are
+unchanged. A target that connects once and then drops is handled by the existing
+failure and budget rules. The alternative was a preflight connection before the
+run. The trade-off is that a server which accepts connections and never answers
+counts as reachable, and is bounded only by the request timeout and run limits.
+
+## D-log-60 — What a run cannot test is said from the specification and configuration
+
+Skipped methods, security that the configured authentication does not cover and
+budgets that cannot fit the duration are computed before anything is sent, shown
+as warnings and stored as limitations. Operations with uncovered security are
+still sent, because their refusal of an unauthenticated request is worth
+checking. The alternative was to skip them or to refuse the run. The trade-off is
+that their other results are mostly 401 responses, and a requirement the
+specification does not declare cannot be warned about.
+
+## D-log-61 — `test` and `perf` print a summary unless asked for a report
+
+Standard output is a short summary. `--json` prints the full report, `--report-dir`
+writes the report files, and one format other than JSON without a report
+directory is still printed. The alternative was to keep the JSON report as the
+default and add `--summary`. The trade-off is a breaking change: scripts that read
+JSON from standard output, including ones passing only `--format json`, must add
+`--json`.
+
+## D-log-62 — Replayed responses give evidence but no stored case
+
+A comparison finding carries status, content type, failing schema path and latency
+for both sides. A live replay's responses are not stored, so its current side has
+no case ID, and a failure ID appears only where a stored case has a failure. The
+alternative was to store every replayed response as a case. The trade-off is that
+a replayed response cannot be opened in the failure inspector.

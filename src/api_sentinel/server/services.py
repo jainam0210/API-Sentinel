@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 
-from api_sentinel.analysis.regression import compare, corpus, options
+from api_sentinel.analysis.regression import attach_failures, compare, corpus, options
 from api_sentinel.cli.execution import (
     Engine,
     engine_adapter,
@@ -29,6 +29,20 @@ def complete_prefix(cases: list[r.CaseRecord], count: int) -> int:
             incomplete.update(case.sequence_id for case in cases[index:count] if case.sequence_id)
             count = index
     return count
+
+
+def forget_replayed_ids(report: r.RegressionReport) -> None:
+    """Replayed responses are not stored, so their evidence points at no case."""
+    for changes in (
+        report.newly_failing,
+        report.resolved,
+        report.persistent,
+        report.behaviour_changed,
+        report.status_changed,
+    ):
+        for change in changes:
+            if change.current:
+                change.current.case_id = None
 
 
 class Services:
@@ -213,5 +227,12 @@ class Services:
             ignore_volatile=runs[0].config.checks.ignore_volatile,
             relative_threshold=options(runs[1].config).relative_latency_threshold,
         )
+        report = attach_failures(
+            report,
+            self.repo.failures(run_id=body.run_a),
+            self.repo.failures(run_id=body.run_b),
+        )
+        if body.kind == "replay":
+            forget_replayed_ids(report)
         report.replay_omitted = omitted
         return self.repo.save_comparison(report)

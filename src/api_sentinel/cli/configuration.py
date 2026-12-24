@@ -7,9 +7,11 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from pydantic import HttpUrl, ValidationError
+
 from api_sentinel.analysis.perf_stats import thresholds
 from api_sentinel.analysis.regression import options as regression_options
-from api_sentinel.contracts.config import RunConfig
+from api_sentinel.contracts.config import SAFE, RunConfig, explain_invalid, full_url
 from api_sentinel.security.credentials import check_credentials
 from api_sentinel.store.repo import now
 
@@ -45,14 +47,43 @@ def csv_values(value: str) -> list[str]:
     return [item.strip() for item in value.split(",") if item.strip()]
 
 
+class ConfigError(ValueError):
+    """A configuration problem whose message is safe to print: it never repeats input."""
+
+
+AUTH_FORMS = (
+    "none, bearer:env:VAR, api_key:<header|query|cookie>:<NAME>:env:VAR or basic:env:USER:env:PASS"
+)
+AUTH_ERROR = (
+    f"Unsupported --auth value. Use {AUTH_FORMS}. "
+    "Configure anything else in a TOML file: see examples/bookstore.toml"
+)
+
+
 def references(value: Any) -> dict[str, Any]:
     if isinstance(value, dict):
         return value
-    if value == "none":
-        return {"kind": "none"}
-    if isinstance(value, str) and value.startswith("bearer:"):
-        return {"kind": "bearer", "values": {"token": value.removeprefix("bearer:")}}
-    raise ValueError("Use bearer:env:VARIABLE or configure credential references in TOML")
+    match value.split(":") if isinstance(value, str) else []:
+        case ["none"]:
+            return {"kind": "none"}
+        case ["bearer", *ref] if ref:
+            return {"kind": "bearer", "values": {"token": ":".join(ref)}}
+        case ["api_key", ("header" | "query" | "cookie") as location, name, source, key] if name:
+            return {
+                "kind": "api_key",
+                "location": location,
+                "name": name,
+                "values": {"key": f"{source}:{key}"},
+            }
+        case ["basic", user_source, user, password_source, password]:
+            return {
+                "kind": "basic",
+                "values": {
+                    "username": f"{user_source}:{user}",
+                    "password": f"{password_source}:{password}",
+                },
+            }
+    raise ConfigError(AUTH_ERROR)
 
 
 def config_for(
@@ -65,6 +96,7 @@ def config_for(
     auth: str | None = None,
     authorized: bool | None = None,
     unsafe: bool | None = None,
+    label: str | None = None,
     corpus_per_op: int | None = None,
     relative_latency_threshold: float | None = None,
     limit_flags: dict[str, int] | None = None,
@@ -80,11 +112,22 @@ def config_for(
         raise ValueError("Provide --i-am-authorized or authorized = true for non-loopback targets")
     target.setdefault("authorized_by", getpass.getuser())
     target.setdefault("authorized_at", now())
-    target.setdefault("name", hostname or "Target")
-    target.setdefault("env_kind", "local" if local else "test")
+    if "name" not in target:
+        try:
+            target["name"] = full_url(HttpUrl(url))
+        except ValueError:
+            target["name"] = "Target"  # Validating the target below names the bad URL.
     target["base_url"] = url
 
     limits = dict(settings.get("limits", {}))
+    if "env_kind" not in target:
+        target["env_kind"] = "local" if local else "test"
+        if not local:
+            # A remote URL nobody has classified is not written to, or hurried, by default.
+            target.setdefault("allowed_methods", list(SAFE))
+            limits.setdefault("rate_limit_rps", 2)
+    if local and target["env_kind"] in ("local", "test"):
+        target.setdefault("allow_private_network", True)
     values = choose(
         max_examples,
         "max_examples",
@@ -142,12 +185,21 @@ def config_for(
         "auth": references(choose(auth, "auth", settings.get("auth"), "none")),
         "allow_unsafe_production": unsafe is True,
     }
+    if (chosen_label := choose(label, "label", settings.get("label"))) is not None:
+        data["label"] = chosen_label
     if (chosen_seed := choose(seed, "seed", settings.get("seed"))) is not None:
         data["seed"] = chosen_seed
     regression = settings.get("regression", {})
     if not isinstance(regression, dict):
         raise TypeError("Expected a regression settings table")
-    run = RunConfig.model_validate(data)
+    try:
+        run = RunConfig.model_validate(data)
+    except ValidationError as exc:
+        if explained := explain_invalid(exc.errors()):
+            raise ConfigError(
+                "; ".join(f"{'.'.join(loc) or 'configuration'}: {text}" for loc, text in explained)
+            ) from None
+        raise
     stored = run.strategies.positive.options
     configured = stored.get("regression", {})
     if not isinstance(configured, dict):

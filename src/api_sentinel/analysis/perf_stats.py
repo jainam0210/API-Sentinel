@@ -158,5 +158,12 @@ def threshold_failures(run_id: str, config: RunConfig, cases: list[CaseRecord]) 
             f"across {violation.n} performance samples.",
         )
         failure = failure_record(representative, finding, name, config.seed)
-        failures.append(failure.model_copy(update={"minimization": "not_applicable"}))
+        failures.append(
+            failure.model_copy(
+                update={
+                    "minimization": "not_applicable",
+                    "minimization_reason": "a latency threshold over many requests, not one request",
+                }
+            )
+        )
     return failures

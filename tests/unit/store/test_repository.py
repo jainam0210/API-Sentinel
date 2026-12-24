@@ -143,8 +143,8 @@ def test_grouping_is_project_scoped_transactional_and_survives_retention(repo):
     for run in runs:
         repo.finish_run(run.id, "completed")
     expected_perf, expected_coverage = repo.performance("first"), repo.coverage("first")
-    assert collect(repo, 1) == 15
-    assert collect(repo, 1) == 0
+    assert collect(repo, 1).cases_removed == 15
+    assert collect(repo, 1).cases_removed == 0
     assert len(repo.cases("first")) == 28
     assert len(repo.failures(run_id="first")) == 3
     assert repo.run("first").cases == 43
@@ -280,7 +280,7 @@ def test_upgrade_existing_0001_database(tmp_path, monkeypatch):
         assert upgraded.settings().retention_runs == 20
         with upgraded.engine.connect() as conn:
             assert (
-                conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0004"
+                conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0005"
             )
             assert conn.exec_driver_sql("PRAGMA foreign_key_check").fetchall() == []
     finally:

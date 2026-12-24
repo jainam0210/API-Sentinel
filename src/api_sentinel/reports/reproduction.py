@@ -78,7 +78,10 @@ def build(
             case=case.model_copy(update={"request": request}),
             failure=Failure.model_validate(redact_record(failure)),
             base_url=clean_text(base_url),
-            authorization_scheme="Basic" if auth.kind == "basic" else "Bearer",
+            # Custom headers and API keys hold the whole value, so nothing is put before it.
+            authorization_scheme={"basic": "Basic", "headers": "", "api_key": ""}.get(
+                auth.kind, "Bearer"
+            ),
             original_size=request_size(safe_original.request),
             minimized_size=request_size(safe_minimized.request) if safe_minimized else None,
             expectation=spec_data(expectation or {}),
@@ -173,6 +176,57 @@ def credential_variable(name: str) -> str:
     return "API_SENTINEL_" + re.sub(r"[^A-Z0-9]", "_", name.upper())
 
 
+def reference_for(auth: AuthConfig, location: str, name: str) -> str | None:
+    """The configured reference whose value belongs in a masked request field."""
+    references = auth.references()
+    wanted = name.casefold()
+    if auth.kind == "headers" and location == "header":
+        return next((ref for key, ref in references.items() if key.casefold() == wanted), None)
+    if auth.kind == "api_key" and location == auth.location:
+        return (
+            next(iter(references.values()), None) if wanted == str(auth.name).casefold() else None
+        )
+    if location == "header" and wanted == "authorization" and references:
+        if auth.kind == "bearer":
+            return next(iter(references.values()))
+        if auth.kind in ("basic", "oauth2_cc"):
+            return ", ".join(references.values())
+    return None
+
+
+def placeholders(items: list[ReplayCase], auth: AuthConfig) -> dict[str, str]:
+    """Which credential reference each variable in a cURL export stands for."""
+    found = {}
+    for item in items:
+        try:
+            request = payload(item)
+        except ValueError:
+            continue  # An unavailable capture has no command, so no placeholder.
+        fields = [
+            *(("header", name, value) for name, value in request["headers"].items()),
+            *(("cookie", name, value) for name, value in request["cookies"]),
+            *(("query", name, value) for name, value in request["query"]),
+        ]
+        for location, name, value in fields:
+            if value == MASK and (reference := reference_for(auth, location, name)):
+                found[credential_variable(name)] = clean_text(reference)
+    return dict(sorted(found.items()))
+
+
+def placeholder_notes(found: dict[str, str], auth: AuthConfig) -> str:
+    """One comment per variable saying what to put in it."""
+    lines = []
+    for variable, reference in found.items():
+        if auth.kind == "basic":
+            what = f"the base64 of user:password from {reference}"
+        elif auth.kind == "oauth2_cc":
+            what = f"an access token issued for {reference}"
+        else:
+            what = f"the value of {reference}"
+        lines.append(f"# Set {variable} to {what} before running\n")
+    return "".join(lines)
+
+
 def curl(item: ReplayCase) -> str:
     return _curl(item, {})
 
@@ -214,11 +268,9 @@ def _curl(item: ReplayCase, credentials: dict[tuple[str, str], str]) -> str:
         ):
             argument = shlex.quote(f"{name}: {resolved}")
         elif value == MASK:
-            scheme = (
-                (request["authorization_scheme"] or "Bearer") + " "
-                if name.casefold() == "authorization"
-                else ""
-            )
+            kind = request["authorization_scheme"]
+            kind = "Bearer" if kind is None else kind  # Exports before this field was optional.
+            scheme = f"{kind} " if kind and name.casefold() == "authorization" else ""
             variable = credential_variable(name)
             argument = f'{shlex.quote(f"{name}: {scheme}")}"${{{variable}:?Set {variable}}}"'
         parts.extend(("--header", argument))

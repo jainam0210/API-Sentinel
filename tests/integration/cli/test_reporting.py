@@ -81,7 +81,7 @@ def test_passed_count_survives_gc(healthy, workspace):
     run(workspace, healthy, "new", "positive", "--save")
     repo = Repository.open()
     try:
-        assert retention.collect(repo, keep=1) > 0
+        assert retention.collect(repo, keep=1).cases_removed > 0
         events, _ = repo.events(old.run.id, 0)
         assert not [e for e in events if e.type in ("case_done", "progress")]
         kept = repo.run(old.run.id)
