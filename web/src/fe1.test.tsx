@@ -385,7 +385,7 @@ describe('I-16 failures from the same request', () => {
 })
 
 describe('I-18 failure category filter', () => {
-  const groupLinks = () => within(panel('Unique failure groups')).queryAllByRole('link').map(link => link.textContent)
+  const groupLinks = () => within(panel('Unique failure groups')).queryAllByRole('link').map(link => link.getAttribute('href'))
   // The first link of each row opens that failure; later ones point to failures of the same request.
   const failureLinks = () => within(panel('Failure observations in this run')).queryAllByRole('row').slice(1)
     .map(row => within(row).getAllByRole('link')[0].getAttribute('href'))
@@ -394,7 +394,7 @@ describe('I-18 failure category filter', () => {
   test('clicking a category filters groups and failures, and both resets work', async () => {
     const { user } = open('/runs/r')
     expect(await screen.findByRole('heading', { name: 'Failure categories' })).toBeVisible()
-    expect(groupLinks()).toEqual(['Group g', 'Group g2'])
+    await waitFor(() => expect(groupLinks()).toEqual(['/failures/groups/g', '/failures/groups/g2']))
     expect(failureLinks()).toEqual(['/failures/f', '/failures/f2', '/failures/f3'])
     const all = within(categories()).getByRole('button', { name: /All categories/ })
     expect(all).toHaveAttribute('aria-pressed', 'true')
@@ -403,19 +403,19 @@ describe('I-18 failure category filter', () => {
     await user.click(status)
     expect(status).toHaveAttribute('aria-pressed', 'true')
     expect(all).toHaveAttribute('aria-pressed', 'false')
-    expect(groupLinks()).toEqual(['Group g2'])
+    expect(groupLinks()).toEqual(['/failures/groups/g2'])
     expect(failureLinks()).toEqual(['/failures/f3'])
     expect(screen.getByRole('status')).toHaveTextContent('Showing 1 failure group and 1 failure observation in undocumented status.')
 
     await user.click(screen.getByRole('button', { name: 'Show all categories' }))
-    expect(groupLinks()).toEqual(['Group g', 'Group g2'])
+    expect(groupLinks()).toEqual(['/failures/groups/g', '/failures/groups/g2'])
     expect(failureLinks()).toHaveLength(3)
     expect(all).toHaveFocus()
     expect(screen.queryByRole('button', { name: 'Show all categories' })).toBeNull()
 
     const schema = within(categories()).getByRole('button', { name: /response schema violation/i })
     await user.click(schema)
-    expect(groupLinks()).toEqual(['Group g'])
+    expect(groupLinks()).toEqual(['/failures/groups/g'])
     expect(failureLinks()).toEqual(['/failures/f', '/failures/f2'])
     await user.click(schema)
     expect(schema).toHaveAttribute('aria-pressed', 'false')
@@ -428,11 +428,11 @@ describe('I-18 failure category filter', () => {
   test('the filter is read from the address, and an unknown category shows everything', async () => {
     const filtered = open('/runs/r?category=undocumented_status')
     expect(await screen.findByRole('heading', { name: 'Failure categories' })).toBeVisible()
-    expect(groupLinks()).toEqual(['Group g2'])
+    await waitFor(() => expect(groupLinks()).toEqual(['/failures/groups/g2']))
     filtered.unmount()
     open('/runs/r?category=timeout')
     expect(await screen.findByRole('heading', { name: 'Failure categories' })).toBeVisible()
-    expect(groupLinks()).toEqual(['Group g', 'Group g2'])
+    await waitFor(() => expect(groupLinks()).toEqual(['/failures/groups/g', '/failures/groups/g2']))
     expect(screen.queryByRole('button', { name: 'Show all categories' })).toBeNull()
   })
 

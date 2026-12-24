@@ -54,6 +54,8 @@ export const config: Data['RunConfig'] = {
 export const run: Data['RunSummary'] = {
   id: 'r', config, spec_sha256: version.sha256, environment: {}, status: 'completed',
   started_at: date, finished_at: '2026-12-18T08:31:14Z', cases: 48, failures: 3, unique_groups: 2,
+  target_name: 'Catalog staging', base_url: 'https://catalog.example.test:443', strategies: ['examples', 'positive'], spec_label: 'v1.4',
+  label: null, warnings: [],
 }
 export const baseline: Data['RunSummary'] = {
   ...run, id: 'base', started_at: '2026-12-17T08:30:00Z', finished_at: '2026-12-17T08:31:14Z', cases: 42, failures: 1, unique_groups: 1,
@@ -66,13 +68,21 @@ export const failure: Data['Failure'] = {
   explanation: 'The response omitted the documented total field. The implementation or the specification may need updating.',
   check_name: 'response_schema_conformance', operation_id: 'listBooks', original_case_id: 'original',
   minimized_case_id: 'small', minimization: 'succeeded', reproducibility: 'deterministic', seed: 42, fingerprint: 'a'.repeat(40),
-  timestamp: '2026-12-18T08:30:05Z',
+  timestamp: '2026-12-18T08:30:05Z', minimization_reason: 'a smaller request fails the same way',
 }
 const pastFailure: Data['Failure'] = { ...failure, id: 'previous', run_id: 'base' }
 export const group: Data['FailureGroup'] = {
   id: 'g', project_id: 'p', fingerprint: failure.fingerprint, first_seen_run: 'base', last_seen_run: 'r',
   occurrences: 3, representative_failure_id: 'f', status: 'open',
+  operation_id: 'listBooks', method: 'GET', path: '/books', category: 'response_schema_violation',
+  classification: 'confirmed_contract_violation', summary: "required field 'total' missing (status 200)",
+  first_seen: '2026-12-17T08:30:00Z', occurrences_in_run: null,
 }
+/** The groups of run r, as GET /groups?run_id=r returns them. */
+export const runGroups: Data['FailureGroup'][] = [{ ...group, occurrences_in_run: 2 }, {
+  ...group, id: 'g2', occurrences: 1, occurrences_in_run: 1, operation_id: 'createBook', method: 'POST',
+  category: 'undocumented_status', classification: 'spec_ambiguity', summary: 'Status 422 is not documented (status 422)',
+}]
 const part = (json_bytes: number, nodes: number, string_length: number) => ({ json_bytes, nodes, string_length })
 const size = (query: number, body: ReturnType<typeof part>): Data['RequestSize'] => ({
   path: part(0, 0, 0), query: part(query, 2, 0), headers: part(0, 0, 0), body,
@@ -94,7 +104,7 @@ export const report: Data['Report'] & { coverage: Data['CoverageReport'] & {
 } } = {
   run, failures: [failure, { ...failure, id: 'f2' }, {
     ...failure, id: 'f3', group_id: 'g2', operation_id: 'createBook', category: 'undocumented_status',
-  }], groups: [group, { ...group, id: 'g2', occurrences: 1 }],
+  }], groups: runGroups,
   coverage: { run_id: run.id, label: 'API specification coverage — not source code coverage', operations_tested: 2, operations_total: 2,
     operations: [
       { operation_id: 'listBooks', positive: 20, negative: 6, parameters_exercised: ['query.limit'],
@@ -145,6 +155,6 @@ export const fixtureResponses: Record<string, object> = {
   '/targets': [target, production], '/configs': [{ id: 'cfg', name: 'Catalog smoke check', config }],
   '/runs': [run, baseline], '/runs/r': run, '/runs/base': baseline, '/runs/live': live,
   '/runs/r/cases': [original, minimized], '/failures': [failure, pastFailure], '/failures/f': failure,
-  '/groups/g': group, '/compare': [comparison], '/compare/cmp': comparison,
+  '/groups': runGroups, '/groups/g': group, '/compare': [comparison], '/compare/cmp': comparison,
   '/diffs': [diff], '/diffs/d': diff, '/reports/r': report, '/settings': settings,
 }

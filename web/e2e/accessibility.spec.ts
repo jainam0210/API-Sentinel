@@ -75,9 +75,9 @@ test('views with real run data pass the accessibility and width checks', async (
   await open(page, `/runs/${run.id}`)
   await expect(page.getByRole('heading', { name: 'Failure categories' })).toBeVisible()
   // Identifiers are random, so check the widest one could be: all wide letters, no break points.
-  const groups = page.getByRole('link', { name: /^Group / })
+  const groups = page.getByRole('list', { name: 'Failure groups' }).getByText(/· Group /)
   await expect(groups.first()).toBeVisible()
-  await groups.evaluateAll(links => links.forEach(link => { link.textContent = 'Group ' + 'm'.repeat(73) }))
+  await groups.evaluateAll(labels => labels.forEach(label => { label.textContent = 'Group ' + 'm'.repeat(73) }))
   found.push(...await audit(page, 'results'))
 
   const failures = await json<Data['Failure'][]>(await request.get(`/api/v1/runs/${run.id}/failures`))

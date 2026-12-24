@@ -248,6 +248,23 @@ dialog::backdrop { background: var(--backdrop); }
 .filter-status + .panel { margin-top: 18px; }
 .same-request > td { background: var(--surface-alt); }
 .same-request > td:first-child { box-shadow: inset 3px 0 0 var(--control-hover-line); }
+small.block, a.block { display: block; margin-top: 3px; }
+.run-id { overflow-wrap: anywhere; }
+.metric-note { display: block; margin-top: 4px; font-size: .82rem; font-weight: 500; letter-spacing: 0; }
+.warning-list { display: grid; gap: 8px; margin-bottom: 15px; }
+.warning-list strong, .minimization strong { display: inline-block; }
+.warning-list .notice { margin: 0; }
+.warning-list small { color: inherit; }
+.failure-group { display: grid; gap: 6px; }
+.failure-group p, .failure-group small { overflow-wrap: anywhere; }
+.occurrences { font-size: .87rem; text-align: right; }
+.finding { display: grid; gap: 6px; }
+.finding code { overflow-wrap: anywhere; }
+.compared-runs > div { min-width: 0; }
+.evidence { table-layout: fixed; border: 1px solid var(--line); }
+.evidence :is(th, td) { padding: 7px 10px; white-space: normal; overflow-wrap: anywhere; }
+.evidence .changed td { background: var(--warn-bg); color: var(--warn-ink); font-weight: 640; }
+.cleanup-result { display: grid; gap: 8px; margin-top: 12px; }
 /* Recharts writes series colours inline. Text follows the theme instead. */
 .recharts-cartesian-axis-tick-value { fill: var(--muted); }
 .recharts-legend-item-text, .recharts-tooltip-item { color: var(--ink) !important; }

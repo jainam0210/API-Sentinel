@@ -4,7 +4,9 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowRight, GitCompareArrows } from 'lucide-react'
 import { api, projectQuery, useRuns, useVersions, value } from '../api/client'
 import type { Data } from '../api/client'
-import { Badge, Code, Empty, ErrorText, Field, list, Page, Panel, QueryState, stamp } from '../components/dashboard'
+import { Badge, Code, Empty, ErrorText, Field, list, Page, Panel, QueryState } from '../components/dashboard'
+import { endpointOf } from '../components/groups'
+import { newestFirst, runName, runOption, runUrl } from '../components/runs'
 import { ProjectSelect, SpecSelect } from '../components/selectors'
 import { Button } from '../components/ui/button'
 import { activeRun } from './Runs'
@@ -14,16 +16,72 @@ const changeSections = [
   ['behaviour_changed', 'Behaviour changes'], ['status_changed', 'Status changes'], ['latency_changed', 'Latency changes'],
 ] as const
 
+/** Always opened. Other sections start closed when they are long, so they do not bury these. */
+const failing = new Set<string>(['newly_failing', 'resolved', 'persistent'])
+
+type Evidence = Data['Evidence']
+
+const evidenceRows: [string, (side: Evidence) => string][] = [
+  ['Status', side => side.status == null ? 'No response' : String(side.status)],
+  ['Content type', side => side.content_type ?? '—'],
+  ['Failing schema path', side => side.schema_path || '—'],
+  ['Latency', side => side.elapsed_ms == null ? '—' : `${side.elapsed_ms.toFixed(1)} ms`],
+]
+
+/** What changed for a finding that no longer fails, such as 500 → 201. */
+function changeOf(before: Evidence, after: Evidence) {
+  const parts = evidenceRows.slice(0, 3).filter(([, show]) => show(before) !== show(after))
+    .map(([title, show]) => title === 'Status' ? `${show(before)} → ${show(after)}` : `${title.toLowerCase()} ${show(before)} → ${show(after)}`)
+  return parts.join('; ') || 'the same status and content type, and the failed check now passes'
+}
+
+function EvidenceTable({ change }: { change: Data['Change'] }) {
+  const sides = [change.baseline, change.current]
+  if (!sides.some(Boolean)) return null
+  return <table className="evidence">
+    <caption className="sr-only">Evidence for {endpointOf(change)}</caption>
+    <thead><tr><td /><th scope="col">Baseline</th><th scope="col">Current</th></tr></thead>
+    <tbody>
+      {evidenceRows.map(([title, show]) => {
+        const [before, after] = sides.map(side => side ? show(side) : 'Not recorded')
+        return <tr key={title} className={title !== 'Latency' && before !== after ? 'changed' : undefined}>
+          <th scope="row">{title}</th><td>{before}</td><td>{after}</td></tr>
+      })}
+      <tr><th scope="row">Captured case</th>{sides.map((side, index) => <td key={index}>
+        {!side ? 'Not recorded' : side.case_id ? <code>{side.case_id}</code> : 'replayed'}
+        {side?.failure_id && <Link className="block" to={`/failures/${encodeURIComponent(side.failure_id)}`}>
+          Open {index ? 'current' : 'baseline'} failure</Link>}</td>)}</tr>
+    </tbody>
+  </table>
+}
+
+function Finding({ change, resolved }: { change: Data['Change']; resolved: boolean }) {
+  return <li className="row finding">
+    <div className="line"><strong><code>{endpointOf(change)}</code></strong>
+      {change.category && <Badge value={change.category} />}</div>
+    <small><code>{change.operation_id}</code></small>
+    {change.explanation && <p>{change.explanation}</p>}
+    {resolved && change.baseline && change.current && <p><strong>What changed:</strong> {changeOf(change.baseline, change.current)}</p>}
+    <EvidenceTable change={change} />
+    {change.fields && Object.keys(change.fields).length > 0 && <Code value={change.fields} />}
+  </li>
+}
+
 function ComparisonResult({ report }: { report: Data['RegressionReport'] }) {
+  const runs = useRuns(report.project_id)
+  const side = (title: string, id: string) => {
+    const run = runs.data?.find(item => item.id === id)
+    return <div><Link to={`/runs/${encodeURIComponent(id)}`}>{title} · {run ? runName(run) : id}</Link>
+      {run && <small className="block wrap">{runUrl(run)} · Run {id}</small>}</div>
+  }
   return <Panel title="Comparison results" action={<Badge value={report.kind} />}>
-    <p className="actions"><Link to={`/runs/${encodeURIComponent(report.run_a)}`}>Baseline {report.run_a}</Link>
-      <ArrowRight size={15} aria-hidden="true" /><Link to={`/runs/${encodeURIComponent(report.run_b)}`}>Current {report.run_b}</Link></p>
-    {changeSections.map(([key, label]) => <details className="comparison-row" key={key} open={report[key].length > 0}>
+    <div className="actions compared-runs">{side('Baseline', report.run_a)}
+      <ArrowRight size={15} aria-hidden="true" />{side('Current', report.run_b)}</div>
+    {report.kind === 'replay' && <p className="muted">The current side was replayed for this comparison, so its responses are not stored as cases.</p>}
+    {changeSections.map(([key, label]) => <details className="comparison-row" key={key} open={report[key].length > 0 && (failing.has(key) || report[key].length <= 10)}>
       <summary>{label} <span className="badge neutral">{report[key].length}</span></summary>
-      {report[key].length ? <ul className="plain-list">{report[key].map((change, index) => <li className="row" key={`${change.operation_id}/${change.case_id}/${index}`}>
-        <div className="line"><code>{change.operation_id}</code><small>Case {change.case_id}</small></div>
-        {change.fields && Object.keys(change.fields).length > 0 && <Code value={change.fields} />}
-      </li>)}</ul> : <Empty>No changes in this category.</Empty>}
+      {report[key].length ? <ul className="plain-list">{report[key].map((change, index) =>
+        <Finding key={`${change.operation_id}/${change.case_id}/${index}`} change={change} resolved={key === 'resolved'} />)}</ul> : <Empty>No changes in this category.</Empty>}
     </details>)}
     {!!report.replay_omitted && <p className="notice warn">{report.replay_omitted} cases omitted by replay limits.</p>}
     {!!report.insufficient_samples.length && <p className="notice warn">Insufficient latency samples · {list(report.insufficient_samples)}</p>}
@@ -34,7 +92,7 @@ function RegressionForm({ project, current, onPick }: { project: string; current
   const runs = useRuns(project)
   const [base, setBase] = useState('')
   const [next, setNext] = useState(current)
-  const history = (runs.data ?? []).filter(run => !activeRun(run.status))
+  const history = newestFirst((runs.data ?? []).filter(run => !activeRun(run.status)))
   const selectedRun = history.find(run => run.id === next)
   const prior = selectedRun?.started_at ? history.filter(run => run.id !== selectedRun.id && run.started_at
     && Date.parse(run.started_at) < Date.parse(selectedRun.started_at!))
@@ -57,14 +115,14 @@ function RegressionForm({ project, current, onPick }: { project: string; current
         <div className="fields">
           <Field label="Baseline run"><select required value={baseline} onChange={event => setBase(event.target.value)}>
             <option value="">Choose a baseline</option>
-            {history.filter(run => run.id !== next).map(run => <option key={run.id} value={run.id}>Run {run.id} · {stamp(run.started_at)}</option>)}
+            {history.filter(run => run.id !== next).map(run => <option key={run.id} value={run.id}>{runOption(run)}</option>)}
           </select></Field>
           <Field label="Current run"><select required value={next} onChange={event => {
             setNext(event.target.value)
             if (event.target.value === base) setBase('')
           }}>
             <option value="">Choose a run</option>
-            {history.map(run => <option key={run.id} value={run.id}>Run {run.id} · {stamp(run.started_at)}</option>)}
+            {history.map(run => <option key={run.id} value={run.id}>{runOption(run)}</option>)}
           </select></Field>
         </div>
         <ErrorText error={compare.error} />
@@ -80,6 +138,11 @@ export function Regressions() {
   const project = params.get('project') ?? ''
   const current = params.get('current') ?? ''
   const id = params.get('comparison') ?? ''
+  const runs = useRuns(project, !!project)
+  const named = (id: string) => {
+    const run = runs.data?.find(item => item.id === id)
+    return run ? runName(run) : `Run ${id}`
+  }
   const history = useQuery({
     queryKey: ['comparisons', project], enabled: !!project,
     queryFn: async ({ signal }) => value(await api.GET('/api/v1/compare', { params: projectQuery(project), signal })),
@@ -103,7 +166,7 @@ export function Regressions() {
     </QueryState>}
     {project && <Panel title="Comparison history"><QueryState query={history} loading="comparison history">
       {history.data?.length ? <ul className="plain-list">{history.data.map(item => <li className="line row" key={item.id}>
-        <Button onClick={() => pick(item.id)}>Run {item.run_a} → {item.run_b}</Button><Badge value={item.kind} />
+        <Button onClick={() => pick(item.id)}>{named(item.run_a)} → {named(item.run_b)}</Button><Badge value={item.kind} />
       </li>)}</ul> : <Empty>No comparisons saved.</Empty>}
     </QueryState></Panel>}
   </>

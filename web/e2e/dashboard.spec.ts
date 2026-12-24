@@ -93,7 +93,7 @@ test('scripts in imported Markdown and captured bookstore responses stay inert',
   const failures = await json<Data['Failure'][]>(await request.get(`/api/v1/runs/${run.id}/failures`))
   expect(failures).toHaveLength(1)
   await page.getByRole('link', { name: 'View results' }).click()
-  await page.getByRole('link', { name: `Group ${failures[0].group_id}` }).click()
+  await page.locator(`a[href="/failures/groups/${failures[0].group_id}"]`).click()
   await page.locator(`table a[href="/failures/${failures[0].id}"]`).click()
   const capture = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Original case', exact: true }) })
   await expect(capture.getByText('HTTP 200', { exact: true })).toBeVisible()

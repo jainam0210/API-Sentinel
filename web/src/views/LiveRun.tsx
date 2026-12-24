@@ -6,6 +6,7 @@ import { api, runPath, useRun, value } from '../api/client'
 import type { Data } from '../api/client'
 import { isTerminal, readEvents, terminalStatus } from '../api/events'
 import { Badge, Confirm, Empty, ErrorText, Metrics, Page, Panel, QueryState, stamp, words } from '../components/dashboard'
+import { RunFacts, runName, runUrl, RunWarnings } from '../components/runs'
 import { Button } from '../components/ui/button'
 import { activeRun } from './Runs'
 
@@ -113,17 +114,18 @@ function LiveActivity({ run }: { run: Data['RunSummary'] }) {
   const failures = Math.max(run.failures, activity.failures)
   const path = `/runs/${encodeURIComponent(runId)}`
   return <>
-    <Page title="Live run" description={`Run ${runId} · ${run.config.target.name}`} back={{ to: '/runs', text: 'Test Runs' }}
+    <Page title="Live run" description={`${runName(run)} · ${runUrl(run)}`} back={{ to: '/runs', text: 'Test Runs' }}
       actions={<><Button asChild><Link to={path}>View results</Link></Button>
         {active && <Button onClick={() => { cancel.reset(); setConfirm(true) }} disabled={cancelRequested}><Square size={15} /> Cancel run</Button>}</>} />
     {run.config.allow_unsafe_production && <p className="notice danger">Unsafe production override enabled for this run.</p>}
+    {!!run.warnings?.length && <RunWarnings warnings={run.warnings} />}
     <Metrics items={[[ 'Cases', cases ], [ 'Passed', activity.passed ?? run.passed ?? '—' ], [ 'Failures', failures ],
       [ 'Unique groups', Math.max(run.unique_groups, activity.uniqueGroups ?? 0) ], [ 'Elapsed', elapsed === undefined ? '—' : `${elapsed} s` ]]} />
     <Panel title="Run progress" action={<Badge value={status} />}>
       <div className="line"><span className="actions"><Radio size={18} />{activity.phase ? words(activity.phase) : active ? 'Waiting for phase updates' : 'Run ended'}</span>
         {activity.total && <span>{cases} / {activity.total} cases</span>}</div>
       {activity.total ? <progress aria-label="Cases completed" max={activity.total} value={Math.min(cases, activity.total)} /> : null}
-      <dl className="details"><dt>Current operation</dt><dd><code>{activity.operation ?? '—'}</code></dd>
+      <dl className="details"><RunFacts run={run} /><dt>Run ID</dt><dd><code>{runId}</code></dd><dt>Current operation</dt><dd><code>{activity.operation ?? '—'}</code></dd>
         <dt>Started</dt><dd>{stamp(start)}</dd><dt>Most recent event</dt><dd>{last ? words(last.type) : '—'}</dd></dl>
       {connection && <p className="notice warn" role="status">{connection}</p>}
       {active && cancelRequested && <p role="status">Cancellation requested.</p>}

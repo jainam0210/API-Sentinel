@@ -2,9 +2,11 @@ import { useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { api, runPath, value } from '../api/client'
+import { api, runPath, useGroups, value } from '../api/client'
 import type { Data } from '../api/client'
 import { Badge, coverageLabel, Empty, list, Metrics, Page, Panel, QueryState, stamp, Table, words } from '../components/dashboard'
+import { FailureGroups } from '../components/groups'
+import { RunFacts, runName, runUrl, RunWarnings } from '../components/runs'
 import { explorerLink } from '../components/selectors'
 import { Button } from '../components/ui/button'
 import { activeRun } from './Runs'
@@ -93,7 +95,9 @@ function Phases({ phases }: { phases: Data['PhaseSummary'][] }) {
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 
 function ResultDetails({ report }: { report: Data['Report'] }) {
-  const { run, failures, groups, coverage, performance } = report
+  const { run, failures, coverage, performance } = report
+  const groupQuery = useGroups({ run: run.id })
+  const groups = groupQuery.data ?? report.groups
   const [params, setParams] = useSearchParams()
   const allCategories = useRef<HTMLButtonElement>(null)
   const endpoints = new Set([
@@ -122,10 +126,11 @@ function ResultDetails({ report }: { report: Data['Report'] }) {
   return <>
     {activeRun(run.status) && <p className="notice info">This run is active. Results may be partial.</p>}
     {run.config.allow_unsafe_production && <p className="notice danger">Unsafe production override enabled for this run.</p>}
+    {!!run.warnings?.length && <RunWarnings warnings={run.warnings} />}
     <Metrics items={[[ 'Status', <Badge value={run.status} /> ], [ 'Cases', run.cases ], [ 'Passed', run.passed ?? '—' ],
       [ 'Failure observations', run.failures ], [ 'Unique failure groups', run.unique_groups ]]} />
     <Panel title="Run summary">
-      <dl className="details"><dt>Target</dt><dd>{run.config.target.name} <Badge value={run.config.target.env_kind} /></dd>
+      <dl className="details"><RunFacts run={run} />
         <dt>Seed</dt><dd>{run.config.seed ?? '—'}</dd><dt>Started</dt><dd>{stamp(run.started_at)}</dd>
         <dt>Finished</dt><dd>{stamp(run.finished_at)}</dd><dt>Spec SHA-256</dt><dd><code>{run.spec_sha256}</code></dd></dl>
       {!!report.limitations.length && <details><summary>Limitations</summary><ul>{report.limitations.map(item => <li key={item}>{item}</li>)}</ul></details>}
@@ -148,11 +153,8 @@ function ResultDetails({ report }: { report: Data['Report'] }) {
             <button type="button" className="filter-button" aria-pressed={category === name} onClick={() => filter(category === name ? '' : name)}>
               <span className="sentence-case">{words(name)}</span><strong>{count}</strong></button>
           </li>)}</ul></> : <Empty>No failure observations.</Empty>}</Panel>
-      <Panel title="Unique failure groups">{shownGroups.length ? <ul className="plain-list">
-        {shownGroups.map(group => <li key={group.id} className="line row">
-          <Link to={`/failures/groups/${encodeURIComponent(group.id)}`}>Group {group.id}</Link>
-          <span>{group.occurrences} {group.occurrences === 1 ? 'occurrence' : 'occurrences'} <Badge value={group.status} /></span>
-        </li>)}</ul> : <Empty>No failure groups.</Empty>}</Panel>
+      <Panel title="Unique failure groups"><QueryState query={groupQuery} loading="failure groups">
+        <FailureGroups groups={shownGroups} /></QueryState></Panel>
     </div>
     {category && <div className="filter-status notice info" role="status">
       <span>Showing {plural(shownGroups.length, 'failure group')} and {plural(shownFailures.length, 'failure observation')} in <strong className="sentence-case">{words(category)}</strong>.</span>
@@ -176,7 +178,7 @@ export function Results() {
   })
   const run = query.isError ? undefined : query.data?.run
   return <>
-    <Page title="Run results" description={`Run ${runId}`} back={{ to: '/runs', text: 'Test Runs' }} actions={run && <>
+    <Page title="Run results" description={run ? `${runName(run)} · ${runUrl(run)} · Run ${runId}` : `Run ${runId}`} back={{ to: '/runs', text: 'Test Runs' }} actions={run && <>
       <Button asChild><Link to={`/runs/${encodeURIComponent(runId)}/live`}>Live view</Link></Button>
       <Button asChild><Link to={'/regressions?' + new URLSearchParams({ project: run.config.project_id, current: runId })}>Compare run</Link></Button>
       <Button asChild skin="primary"><Link to={'/reports?' + new URLSearchParams({ run: runId })}>Export report</Link></Button>

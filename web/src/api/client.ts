@@ -17,8 +17,11 @@ export function apiFetch(request: Request) {
 
 export const api = createClient<paths>({ baseUrl: window.location.origin, fetch: apiFetch })
 
+/** One explained validation error: where it is and what to do. */
+export type ErrorDetail = { loc: string[]; msg: string }
+
 export class HttpError extends Error {
-  constructor(public readonly status: number, message: string) {
+  constructor(public readonly status: number, message: string, public readonly details: ErrorDetail[] = []) {
     super(message)
     this.name = 'HttpError'
   }
@@ -26,16 +29,17 @@ export class HttpError extends Error {
 
 export const isNotFound = (error: unknown) => error instanceof HttpError && error.status === 404
 
+export const describeDetail = ({ loc, msg }: ErrorDetail) => `${loc.length ? loc.join('.') + ' · ' : ''}${msg}`
+
 export function value<T>(result: { data?: T; error?: unknown; response: Response }): T {
   if (result.data !== undefined && result.response.ok) return result.data
   const detail = (result.error as { detail?: unknown } | undefined)?.detail
-  const messages = Array.isArray(detail)
+  const details: ErrorDetail[] = Array.isArray(detail)
     ? detail.flatMap(item => typeof item?.msg === 'string'
-      ? [`${Array.isArray(item.loc) ? item.loc.join('.') + ' · ' : ''}${item.msg}`]
-      : [])
+      ? [{ loc: Array.isArray(item.loc) ? item.loc.map(String) : [], msg: item.msg }] : [])
     : []
   const { status } = result.response
-  throw new HttpError(status, messages.join('\n') || `API request failed (HTTP ${status}).`)
+  throw new HttpError(status, details.map(describeDetail).join('\n') || `API request failed (HTTP ${status}).`, details)
 }
 
 export const runPath = (run: string) => ({ path: { run_id: run } })
@@ -74,10 +78,19 @@ export function useTargets(project: string) {
   })
 }
 
-export function useRuns(project = '') {
+export function useRuns(project = '', enabled = true) {
   return useQuery({
-    queryKey: ['runs', project],
+    queryKey: ['runs', project], enabled,
     queryFn: async ({ signal }) => value(await api.GET('/api/v1/runs', { params: projectQuery(project), signal })),
+  })
+}
+
+export function useGroups({ project, run }: { project?: string; run?: string }) {
+  return useQuery({
+    queryKey: ['groups', project ?? '', run ?? ''],
+    queryFn: async ({ signal }) => value(await api.GET('/api/v1/groups', {
+      params: { query: { project_id: project || undefined, run_id: run || undefined } }, signal,
+    })),
   })
 }
 

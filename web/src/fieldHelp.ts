@@ -49,7 +49,7 @@ export const fieldHelp = {
   // Run configuration: target and selection
   runTarget: {
     meaning: 'The saved target this run sends requests to. Its environment and allowed methods apply.',
-    format: 'Choose a target saved in Projects.', example: 'Local bookstore (local)', default: 'None. Required.',
+    format: 'Choose a target saved in Projects.', example: 'Local bookstore · http://127.0.0.1:8081 (local)', default: 'None. Required.',
   },
   includeOperations: {
     meaning: 'Test only these operations.',
@@ -83,7 +83,8 @@ export const fieldHelp = {
   },
   rate_limit_rps: {
     meaning: 'The most requests sent per second across every phase.',
-    format: 'Requests per second above 0, up to 200 (2 for Production). Decimals allowed.', example: '20', default: '2.',
+    format: 'Requests per second above 0, up to 200 (2 for Production). Decimals allowed.', example: '20',
+    default: 'Local and Test: 20. Staging and Production: 2.',
   },
   concurrency: {
     meaning: 'Parallel requests in performance measurement and regression replay. Other phases run one request at a time.',
@@ -106,6 +107,11 @@ export const fieldHelp = {
     format: 'Whole number from 0 to 9,007,199,254,740,991.', example: '42', default: 'Blank: the server picks one and records it.',
   },
 
+  runLabel: {
+    meaning: 'A name for this run, shown wherever runs are listed or compared.',
+    format: 'Text of up to 200 characters.', example: 'Before the pagination fix', default: 'Empty: the target name and start time are shown.',
+  },
+
   // Run configuration: authentication
   authKind: {
     meaning: 'How requests prove who is calling.',
@@ -119,11 +125,11 @@ export const fieldHelp = {
   client_secret: reference('The OAuth2 client secret.', 'env:OAUTH_CLIENT_SECRET'),
   keyLocation: {
     meaning: 'Where the API key is placed in each request.',
-    format: 'Header, Query or Cookie.', example: 'Header', default: 'Header.',
+    format: 'Header, Query or Cookie.', example: 'Header', default: 'The location the specification declares, otherwise Header.',
   },
   keyName: {
     meaning: 'The header, query parameter or cookie name that carries the key. Without it no key is sent.',
-    format: 'A name as the API documents it.', example: 'X-API-Key', default: 'None. Required.',
+    format: 'A name as the API documents it.', example: 'X-API-Key', default: 'The key the specification declares, if any. Required.',
   },
   tokenUrl: {
     meaning: 'The OAuth2 token endpoint. Its host must be the target or listed in the target’s allowed OAuth hosts.',

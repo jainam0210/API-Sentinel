@@ -216,3 +216,31 @@ Identifiers are those of `ISSUES.md`. `cli` is
 | I-29 uncovered security | `cli::test_uncovered_security_is_warned_before_the_run_and_listed`, `::test_security_declared_for_the_whole_document_is_counted` |
 | I-30 summary and `--json` | `cli::test_the_default_output_is_a_short_summary`, `::test_the_summary_lists_skipped_operations`, `::test_json_prints_the_whole_report_and_nothing_else`, `::test_one_other_format_is_still_printed_and_json_refuses_secrets`, `::test_the_summary_tells_groups_from_observations` |
 | I-31 target names | `cli::test_cli_targets_are_named_after_the_full_base_url`, `::test_saved_runs_show_the_target_with_its_port` |
+
+## Step 5 hands-on issues (dashboard)
+
+`fe1` and `fe2` are `web/src/fe1.test.tsx` and `web/src/fe2.test.tsx`. The browser
+workflows are `web/e2e/fe1.spec.ts` and `web/e2e/fe2.spec.ts`, which also run the
+automated accessibility and width checks on the changed views in both themes.
+
+| Issue | Unit test | Browser workflow |
+|---|---|---|
+| I-06, I-07 run names, URLs with port, strategies, spec version, run label | `fe2`, "I-06 and I-07" | `fe2.spec.ts`, labelled runs |
+| I-08 dark and light mode | `fe1`, "I-08" | `fe1.spec.ts`, theme |
+| I-09 authorized by hint | `fe1`, "I-09" | `fe1.spec.ts`, field help |
+| I-10 method defaults | `fe1`, "I-10" | `fe1.spec.ts`; `fe2.spec.ts` compares the form with the server defaults |
+| I-10, I-14 starting rate, check before the run, stored warnings | `fe2`, "I-10 and I-14" | `fe2.spec.ts`, labelled runs |
+| I-11 field help | `fe1`, "I-11" | `fe1.spec.ts`, field help |
+| I-12 reference format while typing | `fe1`, "I-12 and I-13" | `fe1.spec.ts`, field help |
+| I-12 server messages beside their field | `fe2`, "I-12" | `fe2.spec.ts`, target form |
+| I-13 required key name; name and location from the specification | `fe1`, "I-12 and I-13"; `fe2`, "I-13" | `fe1.spec.ts`; `fe2.spec.ts` |
+| I-15 minimization reason | `fe2`, "I-15" | `fe2.spec.ts`, labelled runs |
+| I-16 failures from the same request | `fe1`, "I-16" | `fe1.spec.ts`, field help |
+| I-17, I-19 described groups, order and both counts | `fe2`, "I-17 and I-19" | `fe2.spec.ts`, labelled runs |
+| I-18 category filter | `fe1`, "I-18" | `fe1.spec.ts`, field help |
+| I-20 cURL placeholder note | `fe2`, "I-20" | `fe2.spec.ts`, labelled runs |
+| I-21 run pickers | `fe2`, "I-21" | `fe2.spec.ts`, labelled runs |
+| I-22 evidence on both sides, replayed responses | `fe2`, "I-22" | `fe2.spec.ts`, labelled runs |
+| I-23 database file and size | `fe2`, "I-23, I-25 and I-32" | `fe2.spec.ts`, labelled runs |
+| I-24 Execution section | `fe1`, "I-24" | `fe1.spec.ts`, field help |
+| I-25, I-32 cleanup per project | `fe2`, "I-23, I-25 and I-32" | `fe2.spec.ts`, labelled runs |

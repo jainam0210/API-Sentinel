@@ -306,7 +306,8 @@ test('Run config sends reference-only auth and the selected scope, and gates pro
 
 test('Run history links to results and saved configurations under the project', async () => {
   const { user } = open('/runs')
-  expect(await screen.findByRole('link', { name: 'Run r' })).toHaveAttribute('href', '/runs/r')
+  const row = (await screen.findByText('Run r')).closest('tr')!
+  expect(within(row).getByRole('link')).toHaveAttribute('href', '/runs/r')
   await user.selectOptions(await screen.findByLabelText('Project'), 'p')
   expect(await screen.findByRole('link', { name: 'Catalog smoke check' })).toHaveAttribute('href', '/runs/new?project=p&config=cfg')
 })
@@ -454,7 +455,7 @@ test('Results shows endpoint, failure, latency, coverage, and comparison data', 
   open('/runs/r')
   expect(await screen.findByRole('heading', { name: 'Per-endpoint results' })).toBeVisible()
   expect(screen.getByRole('heading', { name: 'Failure categories' })).toBeVisible()
-  expect(screen.getByRole('link', { name: 'Group g' })).toHaveAttribute('href', '/failures/groups/g')
+  expect(await screen.findByRole('link', { name: 'GET /books' })).toHaveAttribute('href', '/failures/groups/g')
   expect(screen.getByRole('region', { name: 'Latency measurements' })).toBeVisible()
   expect(screen.getAllByText('n/a (n<100)')).toHaveLength(2)
   expect(screen.getByText('API specification coverage — not source code coverage')).toBeVisible()
@@ -568,7 +569,7 @@ test('Failure group history follows the inspector link and includes only that gr
   expect(history.getAllByRole('link', { name: 'listBooks' }).map(link => link.getAttribute('href')))
     .toEqual(['/failures/f', '/failures/previous'])
   expect(history.getAllByRole('row')).toHaveLength(3)
-  expect(history.getByRole('link', { name: 'Run base' })).toBeVisible()
+  expect((await history.findByText('Run base')).closest('td')!.querySelector('a')).toHaveAttribute('href', '/runs/base')
   expect(history.queryByRole('link', { name: 'createBook' })).not.toBeInTheDocument()
 })
 

@@ -6,8 +6,10 @@ import { ArrowUpRight, Folder, Plus } from 'lucide-react'
 import { api, specPath, useProjects, useRuns, useSpecs, useTargets, useVersions, value } from '../api/client'
 import type { Data } from '../api/client'
 import { Badge, Confirm, Dialog, Empty, ErrorText, Field, formData, InfoTip, list, methods, Page, Panel, QueryState, readOnlyMethods, stamp, Table } from '../components/dashboard'
+import { fullUrl, runName, runStrategies, runUrl } from '../components/runs'
 import { useFailures } from './Failures'
 import { Button } from '../components/ui/button'
+import { placeIn, splitErrors, useFocusRefused } from '../serverErrors'
 
 function ProjectEditor({ project, close, saved }: { project?: Data['Project']; close: () => void; saved: (id: string) => void }) {
   const cache = useQueryClient()
@@ -17,10 +19,11 @@ function ProjectEditor({ project, close, saved }: { project?: Data['Project']; c
       : value(await api.POST('/api/v1/projects', { body: { name } })),
     onSuccess: item => { void cache.invalidateQueries({ queryKey: ['projects'] }); saved(item.id); close() },
   })
+  const refused = splitErrors(mutation.error, placeIn(['name']))
   return <Dialog title={project ? 'Rename project' : 'New project'} close={close}>
     <form onSubmit={event => mutation.mutate(String(formData(event).get('name')).trim())}>
-      <Field label="Project name"><input name="name" required defaultValue={project?.name} /></Field>
-      <ErrorText error={mutation.error} />
+      <Field label="Project name" error={refused.fields.name}><input name="name" required defaultValue={project?.name} /></Field>
+      <ErrorText error={refused.form} />
       <div className="dialog-actions"><Button skin="primary" type="submit" disabled={mutation.isPending}>
         {mutation.isPending ? 'Saving…' : project ? 'Save name' : 'Create project'}
       </Button></div>
@@ -50,19 +53,20 @@ function SpecImport({ project, spec, close }: { project: string; spec?: Data['Sp
       close()
     },
   })
+  const refused = splitErrors(mutation.error, placeIn(['name', 'label', 'source']))
   return <Dialog title={spec ? `Add version to ${spec.name}` : 'Import specification'} close={close}>
     <form onSubmit={event => mutation.mutate({ form: formData(event), file: upload.current?.files?.[0] })}>
       <div className="fields">
-        {!spec && <Field label="Specification name"><input name="name" required /></Field>}
-        <Field label="Version label"><input name="label" required placeholder={spec ? 'v2' : 'v1'} /></Field>
+        {!spec && <Field label="Specification name" error={refused.fields.name}><input name="name" required /></Field>}
+        <Field label="Version label" error={refused.fields.label}><input name="label" required placeholder={spec ? 'v2' : 'v1'} /></Field>
         <Field label="Import source"><select value={source} onChange={event => setSource(event.target.value as typeof source)}>
           <option value="file">File</option><option value="url">URL</option><option value="paste">Paste</option>
         </select></Field>
       </div>
-      {source === 'file' && <Field label="OpenAPI file" hint="YAML or JSON, up to 5 MiB."><input ref={upload} type="file" accept=".yaml,.yml,.json" aria-required="true" /></Field>}
-      {source === 'url' && <Field label="Spec URL"><input type="url" name="source" placeholder="https://example.com/openapi.yaml" required /></Field>}
-      {source === 'paste' && <Field label="OpenAPI document"><textarea name="source" rows={8} required spellCheck={false} /></Field>}
-      <ErrorText error={mutation.error} />
+      {source === 'file' && <Field label="OpenAPI file" hint="YAML or JSON, up to 5 MiB." error={refused.fields.source}><input ref={upload} type="file" accept=".yaml,.yml,.json" aria-required="true" /></Field>}
+      {source === 'url' && <Field label="Spec URL" error={refused.fields.source}><input type="url" name="source" placeholder="https://example.com/openapi.yaml" required /></Field>}
+      {source === 'paste' && <Field label="OpenAPI document" error={refused.fields.source}><textarea name="source" rows={8} required spellCheck={false} /></Field>}
+      <ErrorText error={refused.form} />
       <div className="dialog-actions"><Button skin="primary" type="submit" disabled={mutation.isPending}>
         {mutation.isPending ? 'Importing…' : 'Import version'}
       </Button></div>
@@ -139,6 +143,11 @@ function TargetEditor({ project, target, close }: { project: string; target?: Da
       : value(await api.POST('/api/v1/targets', { body })),
     onSuccess: () => { void client.invalidateQueries({ queryKey: ['targets', project] }); close() },
   })
+  const editor = useRef<HTMLFormElement>(null)
+  const { fields: refused, form: formError } = splitErrors(mutation.error, placeIn([
+    'name', 'base_url', 'env_kind', 'authorized_by', 'allowed_methods', 'extra_allowed_hosts',
+  ]))
+  useFocusRefused(editor, mutation.error)
   function submit(event: FormEvent<HTMLFormElement>) {
     const form = formData(event)
     if (!confirmed) return
@@ -151,11 +160,11 @@ function TargetEditor({ project, target, close }: { project: string; target?: Da
     })
   }
   return <Dialog title={target ? 'Edit target' : 'Add target'} close={close}>
-    <form onSubmit={submit}>
+    <form ref={editor} onSubmit={submit} onChange={() => { if (mutation.isError) mutation.reset() }}>
       <div className="fields">
-        <Field label="Target name" info="targetName"><input name="name" required defaultValue={target?.name} /></Field>
-        <Field label="Base URL" info="baseUrl"><input name="origin" type="url" required placeholder="http://127.0.0.1:8000" defaultValue={target?.base_url} /></Field>
-        <Field label="Environment" info="environment"><select name="environment" value={environment} onChange={event => {
+        <Field label="Target name" info="targetName" error={refused.name}><input name="name" required defaultValue={target?.name} /></Field>
+        <Field label="Base URL" info="baseUrl" error={refused.base_url}><input name="origin" type="url" required placeholder="http://127.0.0.1:8000" defaultValue={target?.base_url} /></Field>
+        <Field label="Environment" info="environment" error={refused.env_kind}><select name="environment" value={environment} onChange={event => {
           const next = event.target.value as Environment
           setEnvironment(next)
           setAllowed(defaultMethods(next))
@@ -163,7 +172,7 @@ function TargetEditor({ project, target, close }: { project: string; target?: Da
           <option value="local">Local</option><option value="test">Test</option>
           <option value="staging">Staging</option><option value="production">Production</option>
         </select></Field>
-        <Field label="Authorized by" info="authorizedBy" hint="Your name — the person who confirms you may test this API">
+        <Field label="Authorized by" info="authorizedBy" hint="Your name — the person who confirms you may test this API" error={refused.authorized_by}>
           <input name="authorized" required placeholder="Your name" autoComplete="name" defaultValue={target?.authorized_by} />
         </Field>
       </div>
@@ -175,14 +184,15 @@ function TargetEditor({ project, target, close }: { project: string; target?: Da
             event.target.checked ? [...allowed, method] : allowed.filter(item => item !== method))} /> {method}
         </label>)}
         <small id={`${ids}-defaults`} className="method-defaults">Changing the environment selects its defaults: Local and Test allow all methods except TRACE; Staging and Production allow GET, HEAD and OPTIONS.</small>
+        {refused.allowed_methods && <small className="field-error">{refused.allowed_methods}</small>}
       </fieldset>
-      <Field label="Allowed OAuth hosts" info="oauthHosts" hint="Separate hostnames with commas."><input name="oauth" defaultValue={target?.extra_allowed_hosts.join(', ')} /></Field>
+      <Field label="Allowed OAuth hosts" info="oauthHosts" hint="Separate hostnames with commas." error={refused.extra_allowed_hosts}><input name="oauth" defaultValue={target?.extra_allowed_hosts.join(', ')} /></Field>
       <div className="check has-tip"><label><input type="checkbox" name="private" defaultChecked={target?.allow_private_network} /> Allow private network addresses</label>
         <InfoTip topic="privateNetwork" label="Allow private network addresses" /></div>
       <div className="check has-tip"><label><input type="checkbox" required checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
         I confirm I am authorized to test this target.</label>
         <InfoTip topic="authorizationConfirmed" label="the authorization confirmation" /></div>
-      <ErrorText error={mutation.error} />
+      <ErrorText error={formError} />
       <div className="dialog-actions"><Button skin="primary" type="submit" disabled={!confirmed || mutation.isPending}>
         {mutation.isPending ? 'Saving…' : 'Save target'}
       </Button></div>
@@ -227,7 +237,7 @@ function ProjectDetails({ project, cleared }: { project: Data['Project']; cleare
       <QueryState query={targets} loading="targets">
         {targets.data?.length ? targets.data.map(target => <div className="target-row" key={target.id}>
           <div><div className="actions"><strong>{target.name}</strong><Badge value={target.env_kind} /></div>
-            <code className="wrap">{target.base_url}</code><small>Authorized by {target.authorized_by} · {stamp(target.authorized_at)}</small>
+            <code className="wrap">{fullUrl(target.base_url)}</code><small>Authorized by {target.authorized_by} · {stamp(target.authorized_at)}</small>
             <small>Allowed methods · {list(target.allowed_methods)}</small></div>
           <div className="actions"><Button onClick={() => setTargetEdit(target)}>Edit</Button>
             <Button skin="subtle" aria-label={`Delete target ${target.name}`} onClick={() => {
@@ -239,7 +249,8 @@ function ProjectDetails({ project, cleared }: { project: Data['Project']; cleare
     <div className="two-column">
       <Panel title="Recent runs"><QueryState query={runs} loading="project runs">
         {runs.data?.length ? runs.data.slice(0, 4).map(run => <div className="line row" key={run.id}>
-          <Link to={`/runs/${run.id}`}>{stamp(run.started_at)}</Link><Badge value={run.status} />
+          <div className="wrap"><Link to={`/runs/${run.id}`}>{runName(run)}</Link>
+            <small className="block">{runUrl(run)} · {list(runStrategies(run))} · Spec {run.spec_label ?? '—'}</small></div><Badge value={run.status} />
         </div>) : <Empty>No runs in this project.</Empty>}
       </QueryState></Panel>
       <Panel title="Recent failures"><QueryState query={failures} loading="project failures">

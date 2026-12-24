@@ -4,7 +4,8 @@ import { Link } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import { api, projectQuery, runPath, useRuns, value } from '../api/client'
 import type { Data } from '../api/client'
-import { Badge, Confirm, Empty, Page, Panel, QueryState, stamp, Table } from '../components/dashboard'
+import { Badge, Confirm, Empty, list, Page, Panel, QueryState, stamp, Table } from '../components/dashboard'
+import { runName, runStrategies, runTarget, runUrl } from '../components/runs'
 import { ProjectSelect } from '../components/selectors'
 import { Button } from '../components/ui/button'
 
@@ -46,19 +47,20 @@ export function Runs() {
     <Panel title="Run history">
       <div className="fields"><ProjectSelect id={project} change={setProject} /></div>
       <QueryState query={query} loading="runs">
-        {query.data?.length ? <Table headings={['Run', 'Target', 'Status', 'Cases', 'Failures', 'Started', 'Actions']}>
+        {query.data?.length ? <Table headings={['Run', 'Target', 'Spec version', 'Strategies', 'Status', 'Cases', 'Failures', 'Started', 'Actions']}>
           {query.data.map(run => <tr key={run.id}>
-            <td><Link to={`/runs/${encodeURIComponent(run.id)}${activeRun(run.status) ? '/live' : ''}`}>Run {run.id}</Link></td>
-            <td>{run.config.target.name}<small>{run.config.target.env_kind}</small>{run.config.allow_unsafe_production && <strong className="notice danger">Unsafe production override</strong>}</td>
+            <td><Link to={`/runs/${encodeURIComponent(run.id)}${activeRun(run.status) ? '/live' : ''}`}>{runName(run)}</Link><small className="run-id">Run {run.id}</small></td>
+            <td>{runTarget(run)}<small><code>{runUrl(run)}</code></small><small>{run.config.target.env_kind}</small>{run.config.allow_unsafe_production && <strong className="notice danger">Unsafe production override</strong>}</td>
+            <td>{run.spec_label ?? '—'}</td><td>{list(runStrategies(run))}</td>
             <td><Badge value={run.status} /></td><td>{run.cases}</td><td>{run.failures}</td><td>{stamp(run.started_at)}</td>
-            <td>{!activeRun(run.status) && <Button skin="subtle" aria-label={`Delete run ${run.id}`}
+            <td>{!activeRun(run.status) && <Button skin="subtle" aria-label={`Delete run ${runName(run)}`}
               onClick={() => { remove.reset(); setDeleting(run) }}>Delete</Button>}</td>
           </tr>)}
         </Table> : <Empty>No test runs yet.</Empty>}
       </QueryState>
     </Panel>
     {project && <SavedConfigs project={project} />}
-    {deleting && <Confirm title={`Delete run ${deleting.id}?`} close={() => setDeleting(undefined)}
-      submit={() => remove.mutate(deleting.id)} pending={remove.isPending} error={remove.error}>This removes the saved run and its associated results.</Confirm>}
+    {deleting && <Confirm title={`Delete run ${runName(deleting)}?`} close={() => setDeleting(undefined)}
+      submit={() => remove.mutate(deleting.id)} pending={remove.isPending} error={remove.error}>This removes saved run {deleting.id} and its associated results.</Confirm>}
   </>
 }

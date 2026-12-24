@@ -1077,3 +1077,17 @@ for both sides. A live replay's responses are not stored, so its current side ha
 no case ID, and a failure ID appears only where a stored case has a failure. The
 alternative was to store every replayed response as a case. The trade-off is that
 a replayed response cannot be opened in the failure inspector.
+
+## D-log-63 — The Step 5 dashboard explains fields and starts from the environment
+
+The theme toggle sits in a top bar above every view. It follows the system setting
+until someone chooses, then remembers the choice in the browser. All field help is
+in `web/src/fieldHelp.ts` and shown by one `InfoTip` control on hover and on
+keyboard focus. A run page has a "Failure observations in this run" table beside
+its groups; the category filter applies to both. Execution has its own section
+and save button in Settings. The target form picks allowed methods from the
+environment, and always sends them, with the same defaults as the server
+(D-log-58); a browser test compares the two. The alternatives were a theme setting
+in Settings, help text next to each field, and leaving method defaults to the
+server. The trade-off is that the method defaults and the starting rate exist in
+both the client and the server and must change together.

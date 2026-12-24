@@ -9,6 +9,7 @@ import { fixtureResponses } from './fixtures'
 export const endpoint = (path: string) => window.location.origin + '/api/v1' + path
 export const server = setupServer(
   ...Object.entries(fixtureResponses).map(([path, fixture]) => http.get(endpoint(path), () => HttpResponse.json(fixture))),
+  http.post(endpoint('/runs/validate'), () => HttpResponse.json({ warnings: [] })),
   http.get(endpoint('/runs/r/events'), () => new HttpResponse('', { headers: { 'Content-Type': 'text/event-stream' } })),
 )
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
