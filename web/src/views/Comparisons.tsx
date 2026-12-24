@@ -77,12 +77,14 @@ function ComparisonResult({ report }: { report: Data['RegressionReport'] }) {
   return <Panel title="Comparison results" action={<Badge value={report.kind} />}>
     <div className="actions compared-runs">{side('Baseline', report.run_a)}
       <ArrowRight size={15} aria-hidden="true" />{side('Current', report.run_b)}</div>
-    {report.kind === 'replay' && <p className="muted">The current side was replayed for this comparison, so its responses are not stored as cases.</p>}
+    {report.kind === 'replay' && <p className="muted">Both sides were replayed for this comparison, so their responses are not stored as cases.</p>}
     {changeSections.map(([key, label]) => <details className="comparison-row" key={key} open={report[key].length > 0 && (failing.has(key) || report[key].length <= 10)}>
       <summary>{label} <span className="badge neutral">{report[key].length}</span></summary>
       {report[key].length ? <ul className="plain-list">{report[key].map((change, index) =>
         <Finding key={`${change.operation_id}/${change.case_id}/${index}`} change={change} resolved={key === 'resolved'} />)}</ul> : <Empty>No changes in this category.</Empty>}
     </details>)}
+    {report.warnings?.map(warning => <p className="notice warn" key={warning}>{warning}</p>)}
+    {!!(report.unmatched || report.no_response) && <p className="notice warn">Not compared: {report.unmatched} baseline requests the current run did not send, {report.no_response} without a usable response.</p>}
     {!!report.replay_omitted && <p className="notice warn">{report.replay_omitted} cases omitted by replay limits.</p>}
     {!!report.insufficient_samples.length && <p className="notice warn">Insufficient latency samples · {list(report.insufficient_samples)}</p>}
   </Panel>

@@ -56,7 +56,7 @@ export const test = base.extend<{ bookstore: string }>({
         const web = await createServer({
           root: webRoot,
           cacheDir: join(directory, 'vite'),
-          server: { middlewareMode: true, proxy: { '/api': api.origin }, hmr: false, ws: false },
+          server: { middlewareMode: true, proxy: { '/api': { target: api.origin, changeOrigin: false } }, hmr: false, ws: false },
         })
         const http = createHttpServer(web.middlewares)
         try {

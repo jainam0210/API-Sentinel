@@ -1,6 +1,8 @@
-from typing import Any, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import AwareDatetime, Field, JsonValue, field_validator, model_validator
+
+from api_sentinel.security.redact import SPECIFICATION
 
 from .config import Contract, RunConfig, full_url
 
@@ -46,10 +48,24 @@ class ResponseRecord(Contract):
     content_type: str | None = None
 
 
+class DynamicKeys(Contract):
+    """An object in the response body that the schema describes as a map."""
+
+    path: str = Field(description="JSON pointer to the object. * stands for an index or a key.")
+    declared: list[str] = Field(
+        default_factory=list, description="The keys that are property names. Others are data."
+    )
+
+
 class CheckResult(Contract):
+    """One check outcome. A schema check that found several violations has one result for each."""
+
     name: str
     result: Literal["pass", "fail", "skip"]
     message: str = ""
+    dynamic_keys: list[DynamicKeys] = Field(
+        default_factory=list, description="Set by the response schema check only."
+    )
 
 
 class CaseRecord(Contract):
@@ -241,6 +257,9 @@ class RunSummary(Contract):
     base_url: str | None = Field(default=None, description="The target URL with its port.")
     strategies: list[str] = Field(default_factory=list)
     spec_label: str | None = Field(default=None, description="Label of the stored spec version.")
+    reason: str | None = Field(
+        default=None, description="Why the run ended early, such as an interruption or an error."
+    )
     label: str | None = None
 
     @model_validator(mode="after")
@@ -341,6 +360,15 @@ class RegressionReport(Comparison):
     latency_changed: list[Change]
     insufficient_samples: list[str]
     replay_omitted: int = Field(default=0, ge=0)
+    unmatched: int = Field(
+        default=0, ge=0, description="Baseline cases whose request the current run did not send."
+    )
+    no_response: int = Field(
+        default=0, ge=0, description="Matched cases with no usable answer to compare."
+    )
+    warnings: list[str] = Field(
+        default_factory=list, description="What limits the conclusions of this comparison."
+    )
 
 
 class DiffRequest(Contract):
@@ -354,8 +382,8 @@ class SpecChange(Contract):
     severity: Literal["breaking", "potentially_breaking", "non_breaking"]
     direction: Literal["request", "response", "both"]
     explanation: str
-    old: JsonValue
-    new: JsonValue
+    old: Annotated[JsonValue, SPECIFICATION]
+    new: Annotated[JsonValue, SPECIFICATION]
 
 
 class SpecDiffReport(DiffRequest):

@@ -365,11 +365,15 @@ def test_comparison_findings_carry_both_sides_of_the_evidence(
     baseline, current = finding["baseline"], finding["current"]
     assert (baseline["status"], current["status"]) == (500, 200)
     assert baseline["elapsed_ms"] >= 0 and current["elapsed_ms"] >= 0
-    assert baseline["failure_id"] in {item.id for item in repo.failures(run_id=first)}
+    assert finding["case_id"] in {item.id for item in repo.cases(first)}
     assert current["failure_id"] is None
+    if replayed:
+        # Both sides were sent again, so neither answer is the stored one (R-14).
+        assert baseline["case_id"] is baseline["failure_id"] is current["case_id"] is None
+        return
+    assert baseline["failure_id"] in {item.id for item in repo.failures(run_id=first)}
     assert baseline["case_id"] == finding["case_id"]
-    stored = {item.id for item in repo.cases(second)}
-    assert current["case_id"] is None if replayed else current["case_id"] in stored
+    assert current["case_id"] in {item.id for item in repo.cases(second)}
 
 
 def test_archived_reports_compare_with_the_same_evidence(fixed_and_broken):

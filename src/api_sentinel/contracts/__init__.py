@@ -30,6 +30,7 @@ from .results import CheckResult as CheckResult
 from .results import Comparison as Comparison
 from .results import CoverageReport as CoverageReport
 from .results import DiffRequest as DiffRequest
+from .results import DynamicKeys as DynamicKeys
 from .results import Event as Event
 from .results import Failure as Failure
 from .results import FailureGroup as FailureGroup
@@ -45,4 +46,4 @@ from .results import RunWarning as RunWarning
 from .results import SpecChange as SpecChange
 from .results import SpecDiffReport as SpecDiffReport
 
-CONTRACT_VERSION = "8.0.0"
+CONTRACT_VERSION = "9.0.0"

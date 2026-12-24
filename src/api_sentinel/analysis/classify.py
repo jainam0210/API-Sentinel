@@ -1,5 +1,6 @@
 """Deterministic classification of check and transport observations."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from api_sentinel.contracts.results import CaseRecord, Category, Classification
@@ -85,12 +86,30 @@ def temporary_response(case: CaseRecord) -> bool:
     )
 
 
+def unverifiable(case: CaseRecord, check_name: str, flags: Iterable[str]) -> str | None:
+    """The unsupported construct that this check depends on, if there is one.
+
+    An operation can use a construct that has nothing to do with the check that failed.
+    """
+    response = case.response
+    media = {k.casefold(): v for k, v in case.request.headers.items()}.get("content-type", "")
+    for flag in flags:
+        if check_name == "response_schema_conformance":
+            if flag == "XML" and response and "xml" in (response.content_type or "").lower():
+                return flag
+        elif check_name in ("positive_data_acceptance", "negative_data_rejection") and (
+            flag.startswith("format: ") or (flag == "XML" and "xml" in str(media).lower())
+        ):
+            return flag
+    return None
+
+
 def classify(
     case: CaseRecord,
     check_name: str,
     *,
     documented_statuses: tuple[str, ...] = (),
-    unsupported: bool = False,
+    unsupported: Iterable[str] = (),
     request_valid: bool | None = None,
 ) -> Finding | None:
     if check_name == "negative_data_rejection" and (
@@ -115,10 +134,6 @@ def classify(
             "environment",
             "The server returned a temporary Retry-After response.",
         )
-    if unsupported:
-        return Finding(
-            "spec_error", "unsupported_validation", "An unsupported construct prevented validation."
-        )
     if check_name == "not_a_server_error":
         if status_class != "5":
             return None
@@ -132,6 +147,12 @@ def classify(
             "unexpected_server_error",
             POTENTIAL,
             f"The server returned a 5xx response to {evidence}.",
+        )
+    if construct := unverifiable(case, check_name, unsupported):
+        return Finding(
+            "spec_error",
+            "unsupported_validation",
+            f"The check could not be trusted because of an unsupported construct ({construct}).",
         )
     if check_name == "status_code_conformance" and not (
         "default" in documented or any(value.startswith(status_class) for value in documented)

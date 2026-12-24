@@ -1,9 +1,12 @@
 """Step 3M decision 5: credentials reach the container by name, never as values."""
 
 import re
+from datetime import timedelta
 from pathlib import Path
 
 import yaml
+
+from api_sentinel.store.owner import STALE_AFTER
 
 ROOT = Path(__file__).parents[2]
 
@@ -37,4 +40,6 @@ def test_readme_shows_how_docker_can_use_the_database_on_the_host():
     assert re.fullmatch(r"\d+:\d+", service["user"])
     base = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
     assert base["services"]["api-sentinel"]["volumes"][0].startswith("sentinel:")
-    assert "Do not run Docker and\n`make dev` on the shared database at the same time" in section
+    # Both may use it at once since R-24. The stated wait is the one the code applies.
+    assert "ends\nonly the runs whose process is gone" in section
+    assert STALE_AFTER == timedelta(minutes=5) and "five minutes" in section

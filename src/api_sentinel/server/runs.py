@@ -9,14 +9,19 @@ from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass, field
 from threading import Event, RLock, Thread
-from time import monotonic
+from time import monotonic, sleep
 from typing import Protocol
+
+from sqlalchemy.exc import OperationalError
 
 from api_sentinel.cli.execution import runtime_config
 from api_sentinel.contracts.config import RunConfig
 from api_sentinel.contracts.results import RunSummary
 from api_sentinel.security.credentials import check_credentials
+from api_sentinel.store.owner import BEAT_SECONDS
 from api_sentinel.store.repo import ACTIVE, Missing, Repository
+
+FINISH_ATTEMPTS = 3
 
 
 class Process(Protocol):
@@ -58,12 +63,15 @@ class Supervisor:
         cancel_grace: float = 5,
         terminate_grace: float = 1,
         poll_interval: float = 0.1,
+        finish_wait: float = 1,
     ) -> None:
         self.repository = repository
         self.spawn = spawn
         self.cancel_grace = cancel_grace
         self.terminate_grace = terminate_grace
         self.poll_interval = poll_interval
+        self.finish_wait = finish_wait
+        self.next_beat = 0.0
         self.lock = RLock()
         self.pending: deque[str] = deque()
         self.workers: dict[str, Worker] = {}
@@ -120,6 +128,7 @@ class Supervisor:
         stage = 0
         sleeper = Event()
         while worker.process.poll() is None:
+            self.beat()
             if worker.cancelled.is_set():
                 if deadline is None:
                     deadline = monotonic() + self.cancel_grace
@@ -136,16 +145,39 @@ class Supervisor:
                 sleeper.wait(self.poll_interval)
             else:
                 worker.cancelled.wait(self.poll_interval)
-        with self.lock:
-            status = "cancelled" if worker.cancelled.is_set() else "interrupted"
-            # A worker can commit its terminal state before the process reaps.
-            with suppress(Missing):
+        try:
+            self.settle(run_id, "cancelled" if worker.cancelled.is_set() else "interrupted")
+        finally:
+            # Whatever happened to the record, the process has ended and its slot is free.
+            with self.lock:
+                self.workers.pop(run_id, None)
+                if not self.closing:
+                    self.drain()
+
+    def settle(self, run_id: str, status: str) -> None:
+        """Record how a worker ended. It may have committed its own final state already."""
+        for attempt in range(FINISH_ATTEMPTS):
+            try:
                 self.repository.finish_run(
                     run_id, status, reason="Worker exited before finalizing the run"
                 )
-            self.workers.pop(run_id, None)
-            if not self.closing:
-                self.drain()
+                return
+            except Missing:
+                return
+            except OperationalError:
+                # The next check for abandoned runs ends this one if the database stays locked.
+                if attempt < FINISH_ATTEMPTS - 1:
+                    sleep(self.finish_wait)
+
+    def beat(self) -> None:
+        """Keep queued runs owned while they wait. A worker does this for its own run."""
+        with self.lock:
+            waiting = list(self.pending)
+            if not waiting or monotonic() < self.next_beat:
+                return
+            self.next_beat = monotonic() + BEAT_SECONDS
+        with suppress(OperationalError):
+            self.repository.beat(waiting)
 
     def close(self) -> None:
         with self.lock:

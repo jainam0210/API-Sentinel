@@ -244,3 +244,23 @@ automated accessibility and width checks on the changed views in both themes.
 | I-23 database file and size | `fe2`, "I-23, I-25 and I-32" | `fe2.spec.ts`, labelled runs |
 | I-24 Execution section | `fe1`, "I-24" | `fe1.spec.ts`, field help |
 | I-25, I-32 cleanup per project | `fe2`, "I-23, I-25 and I-32" | `fe2.spec.ts`, labelled runs |
+
+## Step 8 review findings (lane DATA)
+
+| Finding | Test |
+|---|---|
+| R-06 structural masking; CLI and worker agree; diff of unmasked documents | `integration/test_secret_names.py`; `unit/security/test_spec_data.py`; `unit/diff/test_oasdiff.py`, from `test_narrowed_enum_is_breaking_whatever_the_property_is_called` |
+| R-08 whole sequences in step order, ownership reads left out | `unit/analysis/test_regression.py`, "R-08"; `integration/engine/test_stateful.py::test_a_mixed_corpus_replays_each_sequence_with_its_own_resources` |
+| R-11 one group per cause, through the real checks | `unit/engine/test_violations.py` |
+| R-12 escaped echoes of a credential | `unit/security/test_redact.py` |
+| R-14 replay evidence on both sides | `integration/server/test_step5_api.py::test_comparison_findings_carry_both_sides_of_the_evidence`; `fe2`, "I-22" |
+| R-15 what was not compared | `unit/analysis/test_regression.py`, "R-15"; `fe2`, "R-15" |
+| R-16 configured, detected and dynamic paths | `unit/analysis/test_regression.py`, "R-16" |
+| R-17 latency over matched requests | `unit/analysis/test_regression.py`, "R-17" |
+| R-24 run ownership and the stated reason | `unit/store/test_ownership.py` |
+| R-25 other writers during a summary or cleanup; worker slot | `unit/store/test_ownership.py`, "R-25"; `unit/server/test_supervisor.py::test_a_locked_database_does_not_keep_the_worker_slot` |
+| R-26 unsupported constructs | `unit/analysis/test_classification_grouping.py::test_an_unsupported_construct_only_excuses_the_checks_it_affects` |
+| R-27 compatibility matrix | `unit/spec/test_compatibility.py` |
+| R-29 foreign origins | `integration/server/test_origin.py` |
+| R-30 expanded reference depth; minimized case kept | `security/test_refs.py::test_depth_counts_a_chain_that_was_already_measured`; `unit/store/test_ownership.py::test_a_minimized_case_outside_the_corpus_survives_retention` |
+| R-32 run URL fallback | `web/src/fe2.test.tsx`, "R-32" |

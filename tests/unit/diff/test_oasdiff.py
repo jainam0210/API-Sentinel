@@ -155,3 +155,81 @@ def test_diff_cli_policy_exit_codes(tmp_path, change, expected):
         )
         assert result.exit_code == code, (result.output, result.exception)
         assert bool(json.loads(result.stdout)["changes"]) == (change != "unchanged")
+
+
+def body_spec(name, schema):
+    document = spec()
+    document["paths"]["/items"]["post"] = {
+        "operationId": "add",
+        "requestBody": {
+            "content": {
+                "application/json": {"schema": {"type": "object", "properties": {name: schema}}}
+            }
+        },
+        "responses": {"200": {"description": "OK"}},
+    }
+    return document
+
+
+REQUEST = DiffRequest(project_id="p", old_version_id="1", new_version_id="2")
+
+
+@pytest.mark.parametrize("name", ["kind", "token_type"])
+def test_narrowed_enum_is_breaking_whatever_the_property_is_called(tmp_path, name):
+    """R-06: masking both sides used to hide the change on a secret-like name."""
+    documents = [body_spec(name, {"type": "string", "enum": e}) for e in (["a", "b"], ["a"])]
+    report = oasdiff_runner.run(REQUEST, *documents)
+    (change,) = report.changes
+    assert change.severity == "breaking" and name in change.explanation
+    paths = [tmp_path / "old.json", tmp_path / "new.json"]
+    for path, document in zip(paths, documents, strict=True):
+        path.write_text(json.dumps(document))
+    result = CliRunner().invoke(
+        app, ["diff", *map(str, paths), "--fail-on", "breaking", "--format", "json"]
+    )
+    assert result.exit_code == 1, (result.output, result.exception)
+
+
+def test_secret_named_property_keeps_its_schema_in_the_report_and_the_store():
+    from api_sentinel.security.redact import redact_record
+
+    old = body_spec("token", {"type": "string"})
+    new = body_spec("token", {"type": "string"})
+    schema = new["paths"]["/items"]["post"]["requestBody"]["content"]["application/json"]["schema"]
+    schema["required"] = ["token"]
+    (change,) = oasdiff_runner.run(REQUEST, old, new).changes
+    assert change.new == schema
+    assert redact_record(change)["new"] == schema
+
+
+@pytest.mark.parametrize(
+    "old,new",
+    [
+        ({"type": "string", "default": "old-needle"}, {"type": "string", "default": "new`needle"}),
+        ({"type": "string", "default": "old-needle"}, {"type": "string"}),
+        ({"type": "string"}, {"type": "string", "default": "new-needle"}),
+        ({"type": "integer", "default": 731}, {"type": "integer", "default": 947}),
+    ],
+)
+@pytest.mark.parametrize("where", ["property", "parameter"])
+def test_a_secret_default_is_compared_but_never_reported(old, new, where):
+    documents = []
+    for schema in (old, new):
+        document = body_spec("password" if where == "property" else "name", {"type": "string"})
+        operation = document["paths"]["/items"]["post"]
+        if where == "property":
+            content = operation["requestBody"]["content"]["application/json"]
+            content["schema"]["properties"]["password"] = schema
+        else:
+            operation["parameters"] = [{"in": "query", "name": "api_key", "schema": schema}]
+        documents.append(document)
+    report = oasdiff_runner.run(REQUEST, *documents)
+    assert report.changes
+    text = report.model_dump_json()
+    assert "needle" not in text and "731" not in text and "947" not in text
+
+
+def test_an_ordinary_default_is_still_shown():
+    documents = [body_spec("size", {"type": "string", "default": v}) for v in ("small", "large")]
+    (change,) = oasdiff_runner.run(REQUEST, *documents).changes
+    assert "small" in change.explanation and "large" in change.explanation

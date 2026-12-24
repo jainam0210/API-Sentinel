@@ -16,6 +16,7 @@ from .types import (
     RunJSON,
     SafeJSON,
     SafeText,
+    SecurityJSON,
     SpecJSON,
     UTCDateTime,
     validated,
@@ -67,7 +68,7 @@ class Operation(Base):
     path: Mapped[str]
     tags: Mapped[Any] = mapped_column(SafeJSON(), nullable=False)
     summary: Mapped[str | None] = mapped_column(SafeText())
-    security_json: Mapped[Any] = mapped_column(SafeJSON(), nullable=False)
+    security_json: Mapped[Any] = mapped_column(SecurityJSON(), nullable=False)
     schema_refs_json: Mapped[Any] = mapped_column(SpecJSON(), nullable=False)
 
 
@@ -128,6 +129,8 @@ class Run(Base):
     env_json: Mapped[Any] = mapped_column(FieldJSON(), nullable=False)
     stats_json: Mapped[Any] = mapped_column(FieldJSON(), nullable=False)
     cancel_requested: Mapped[bool] = mapped_column(default=False)
+    owner: Mapped[str | None]
+    heartbeat: Mapped[datetime | None]
 
 
 class Event(Base):

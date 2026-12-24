@@ -4,12 +4,16 @@ import hashlib
 import json
 import platform
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from itertools import batched
+from time import monotonic
 from typing import TYPE_CHECKING, Any, overload
 from uuid import uuid4
 
-from sqlalchemy import Engine, Select, func, select, text
+from sqlalchemy import Engine, Select, func, select, text, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from api_sentinel.analysis import coverage, grouping, perf_stats, preflight, regression
@@ -20,6 +24,7 @@ from api_sentinel.security.redact import redact, redact_fields, redact_record
 from api_sentinel.spec.registry import declared_schemes, security_schemes
 
 from . import models as m
+from . import owner
 from .capture import run_scope, safe_case
 from .database import database, migrate
 
@@ -27,6 +32,7 @@ if TYPE_CHECKING:
     from api_sentinel.engine.events import Sink as WorkerSink
 
 ACTIVE = ("queued", "running")
+SUMMARY_ATTEMPTS = 5
 TERMINAL = {
     "completed": "run_done",
     "cancelled": "run_cancelled",
@@ -41,6 +47,12 @@ class Missing(LookupError):
 
 class Conflict(ValueError):
     pass
+
+
+def finished(row: m.Run) -> Conflict:
+    """Refuse a write to a run that has ended, and say how it ended."""
+    reason = row.stats_json.get("reason")
+    return Conflict(f"Run is already finished: {row.status}{f' ({reason})' if reason else ''}")
 
 
 def now() -> datetime:
@@ -80,6 +92,7 @@ class Repository:
     def __init__(self, engine: Engine) -> None:
         self.engine = engine
         self.sessions: dict[str, str] = {}
+        self.beats: dict[str, float] = {}
 
     @classmethod
     def open(cls) -> "Repository":
@@ -403,6 +416,8 @@ class Repository:
                     "limitations": checked.limitations,
                 },
                 cancel_requested=False,
+                owner=owner.current(),
+                heartbeat=now(),
             )
             db.add(row)
             db.flush()
@@ -456,7 +471,7 @@ class Repository:
         with self.session(write=True) as db:
             row = require(db, m.Run, run_id)
             if row.status not in ACTIVE:
-                raise Conflict("Run is already finished")
+                raise finished(row)
             config = c.RunConfig.model_validate(row.config_json)
             with run_scope(config.auth):
                 return add_event(db, run_id, event_type, payload)
@@ -467,6 +482,7 @@ class Repository:
             if row.status == "queued" and not row.cancel_requested:
                 row.status = "running"
                 row.started_at = now()
+                row.owner, row.heartbeat = owner.current(), now()
                 add_event(
                     db,
                     run_id,
@@ -488,23 +504,72 @@ class Repository:
             return run_summary(db, row)
 
     def cancelled(self, run_id: str) -> bool:
+        # The engine asks before every request, which makes this the sign that it is alive.
+        if monotonic() - self.beats.get(run_id, float("-inf")) >= owner.BEAT_SECONDS:
+            self.beats[run_id] = monotonic()
+            with suppress(OperationalError):  # A busy database only delays the next beat.
+                self.beat([run_id])
         with self.session() as db:
             row = require(db, m.Run, run_id)
             return row.cancel_requested or row.status not in ACTIVE
 
-    def finish_run(self, run_id: str, status: str, *, reason: str | None = None) -> r.RunSummary:
+    def beat(self, run_ids: list[str]) -> None:
+        """Say that this process still runs these runs. It cannot speak for another owner."""
+        with self.session(write=True) as db:
+            db.execute(
+                update(m.Run)
+                .where(
+                    m.Run.id.in_(run_ids),
+                    m.Run.status.in_(ACTIVE),
+                    m.Run.owner == owner.current(),
+                )
+                .values(heartbeat=now())
+            )
+
+    def claim(self, run_id: str) -> None:
+        """Make this process the owner of a run that another one started for it."""
         with self.session(write=True) as db:
             row = require(db, m.Run, run_id)
-            if row.status in ACTIVE:
+            if row.status != "running":
+                raise Conflict("Run is not active")
+            row.owner, row.heartbeat = owner.current(), now()
+
+    def finish_run(self, run_id: str, status: str, *, reason: str | None = None) -> r.RunSummary:
+        """End a run. Its summary is computed before the write lock is taken (D-log-68)."""
+        for attempt in range(SUMMARY_ATTEMPTS):
+            with self.session() as db:
+                db.execute(text("BEGIN"))
+                row = require(db, m.Run, run_id)
+                if row.status not in ACTIVE:
+                    return run_summary(db, row)
+                prepared = prepare(db, row, completed=status == "completed")
+            with self.session(write=True) as db:
+                row = require(db, m.Run, run_id)
+                if row.status not in ACTIVE:
+                    return run_summary(db, row)
+                if prepared.basis != basis(db, row):
+                    if attempt < SUMMARY_ATTEMPTS - 1:
+                        continue
+                    # Something keeps writing to the run. Hold the lock rather than loop.
+                    prepared = prepare(db, row, completed=status == "completed")
                 if row.cancel_requested and status in {"completed", "interrupted"}:
                     status = "cancelled"
-                finish(db, row, status, reason)
-            return run_summary(db, row)
+                finish(db, row, status, reason, prepared)
+                return run_summary(db, row)
+        raise AssertionError("unreachable")
 
     def interrupt_active(self) -> None:
-        with self.session(write=True) as db:
-            for row in db.scalars(select(m.Run).where(m.Run.status.in_(ACTIVE))).all():
-                finish(db, row, "interrupted", "Run was active when the server started")
+        """End the runs whose process is gone. Another live process may share this database."""
+        with self.session() as db:
+            query = select(m.Run.id, m.Run.owner, m.Run.heartbeat)
+            rows = db.execute(query.where(m.Run.status.in_(ACTIVE))).all()
+        for run_id, holder, heartbeat in rows:
+            if owner.gone(holder, aware(heartbeat), now()):
+                self.finish_run(
+                    run_id,
+                    "interrupted",
+                    reason="The process that ran it stopped before the run finished",
+                )
 
     def record_link(self, run_id: str, operation_id: str, label: str) -> None:
         with self.session(write=True) as db:
@@ -524,7 +589,7 @@ class Repository:
         with self.session(write=True) as db:
             row = require(db, m.Run, case.run_id)
             if row.status not in ACTIVE:
-                raise Conflict("Run is already finished")
+                raise finished(row)
             config = c.RunConfig.model_validate(row.config_json)
             with run_scope(config.auth):
                 safe = safe_case(case)
@@ -600,7 +665,7 @@ class Repository:
         with self.session(write=True) as db:
             row = require(db, m.Run, failure.run_id)
             if row.status not in ACTIVE:
-                raise Conflict("Run is already finished")
+                raise finished(row)
             with run_scope(c.RunConfig.model_validate(row.config_json).auth):
                 for case_id in filter(None, (failure.original_case_id, failure.minimized_case_id)):
                     case = require(db, m.CaseRecord, case_id)
@@ -937,6 +1002,7 @@ def run_summary(db: Session, row: m.Run) -> r.RunSummary:
             "unique_groups": groups,
             "passed": stats.get("passed"),
             "warnings": stats.get("warnings", []),
+            "reason": stats.get("reason"),
         }
     )
 
@@ -1035,7 +1101,7 @@ def run_performance(
         query = select(m.CaseRecord.operation_id, func.count()).where(
             m.CaseRecord.run_id == row.id, m.CaseRecord.phase == "performance"
         )
-        measured = dict(db.execute(query.group_by(m.CaseRecord.operation_id)).tuples().all())
+        measured = dict(db.execute(query.group_by(m.CaseRecord.operation_id)).all())
     else:
         measured = perf_stats.measured_counts(cases)
     seconds = perf_stats.performance_seconds(run_phases(db, row.id))
@@ -1049,19 +1115,101 @@ def run_phases(db: Session, run_id: str) -> list[r.PhaseSummary]:
     return [perf_stats.phase_summary(item) for item in db.scalars(query.order_by(m.Event.seq))]
 
 
-def finish(db: Session, row: m.Run, status: str, reason: str | None) -> None:
+@dataclass(frozen=True)
+class Prepared:
+    """What finishing a run writes, computed without blocking other writers."""
+
+    basis: tuple[Any, ...]
+    stats: dict[str, Any]
+    threshold_failures: list[r.Failure]
+    marks: dict[bool, list[str]]
+
+
+def basis(db: Session, row: m.Run) -> tuple[Any, ...]:
+    """What a summary was computed from. A difference means that it is out of date."""
+    counts = [
+        db.scalar(select(func.count()).select_from(table).where(table.run_id == row.id))
+        for table in (m.CaseRecord, m.Failure, m.Event)
+    ]
+    return (*counts, serializable(row.stats_json))
+
+
+def prepare(db: Session, row: m.Run, *, completed: bool = False) -> Prepared:
     config = c.RunConfig.model_validate(row.config_json)
     with run_scope(config.auth):
+        cases = run_cases(db, row.id)
+        extra = perf_stats.threshold_failures(row.id, config, cases) if completed else []
+        report = run_coverage(db, row, cases)
+        perf = run_performance(db, row, cases)
+    query = select(m.Failure.original_case_id, m.Failure.minimized_case_id)
+    stored = db.execute(query.where(m.Failure.run_id == row.id)).all()
+    added = [(item.original_case_id, item.minimized_case_id) for item in extra]
+    selected = {
+        case.id
+        for case in regression.corpus(
+            cases,
+            row.seed,
+            failing_ids={key for pair in (*stored, *added) for key in pair if key},
+            corpus_per_op=regression.options(config).corpus_per_op,
+        )
+    }
+    sequences = {case.sequence_id for case in cases if case.id in selected and case.sequence_id}
+    chosen = {
+        case.id
+        for case in cases
+        if case.id in selected or (case.sequence_id in sequences and not regression.auxiliary(case))
+    }
+    marked = set(
+        db.scalars(
+            select(m.CaseRecord.id).where(m.CaseRecord.run_id == row.id, m.CaseRecord.in_corpus)
+        )
+    )
+    return Prepared(
+        basis=basis(db, row),
+        stats={
+            "passed": sum(not any(c.result == "fail" for c in case.checks) for case in cases),
+            "coverage": report.model_dump(mode="json"),
+            "performance": perf.model_dump(mode="json"),
+            "tested_operations": sorted({case.operation_id for case in cases}),
+        },
+        threshold_failures=extra,
+        marks={True: sorted(chosen - marked), False: sorted(marked - chosen)},
+    )
+
+
+def apply(db: Session, row: m.Run, prepared: Prepared) -> None:
+    summary = run_summary(db, row)
+    row.stats_json = {
+        **row.stats_json,
+        "cases": summary.cases,
+        "failures": summary.failures,
+        "unique_groups": summary.unique_groups,
+        "spec_sha256": summary.spec_sha256,
+        **prepared.stats,
+    }
+    for value, ids in prepared.marks.items():
+        for chunk in batched(ids, 500):
+            db.execute(
+                update(m.CaseRecord)
+                .where(m.CaseRecord.id.in_(chunk))
+                .values(in_corpus=value)
+                .execution_options(synchronize_session=False)
+            )
+
+
+def finish(db: Session, row: m.Run, status: str, reason: str | None, prepared: Prepared) -> None:
+    with run_scope(c.RunConfig.model_validate(row.config_json).auth):
         row.status = status
         row.finished_at = now()
-        cases = run_cases(db, row.id)
         if status == "completed":
             from .groups import save_grouped
 
-            for failure in perf_stats.threshold_failures(row.id, config, cases):
+            for failure in prepared.threshold_failures:
                 result = save_grouped(db, row, failure)
                 add_event(db, row.id, "failure", result.model_dump(mode="json"))
-        snapshot(db, row, cases)
+        apply(db, row, prepared)
+        if reason:
+            row.stats_json = {**row.stats_json, "reason": redact(reason)}
         add_event(
             db,
             row.id,
@@ -1069,49 +1217,6 @@ def finish(db: Session, row: m.Run, status: str, reason: str | None) -> None:
             {"status": status, **({"reason": reason} if reason else {})},
         )
         db.flush()
-
-
-def snapshot(db: Session, row: m.Run, cases: list[r.CaseRecord] | None = None) -> None:
-    config = c.RunConfig.model_validate(row.config_json)
-    if cases is None:
-        cases = run_cases(db, row.id)
-    summary = run_summary(db, row)
-    report = run_coverage(db, row, cases)
-    perf = run_performance(db, row, cases)
-    row.stats_json = {
-        **row.stats_json,
-        "cases": summary.cases,
-        "passed": sum(not any(c.result == "fail" for c in case.checks) for case in cases),
-        "failures": summary.failures,
-        "unique_groups": summary.unique_groups,
-        "spec_sha256": summary.spec_sha256,
-        "coverage": report.model_dump(mode="json"),
-        "performance": perf.model_dump(mode="json"),
-        "tested_operations": sorted({case.operation_id for case in cases}),
-    }
-    references: set[str] = set()
-    for original, minimal in db.execute(
-        select(m.Failure.original_case_id, m.Failure.minimized_case_id).where(
-            m.Failure.run_id == row.id
-        )
-    ):
-        references.add(original)
-        if minimal is not None:
-            references.add(minimal)
-    selected = {
-        case.id
-        for case in regression.corpus(
-            cases,
-            row.seed,
-            failing_ids=references,
-            corpus_per_op=regression.options(config).corpus_per_op,
-        )
-    }
-    sequences = {
-        case.sequence_id for case in cases if case.id in selected and case.sequence_id is not None
-    }
-    for item in db.scalars(select(m.CaseRecord).where(m.CaseRecord.run_id == row.id)):
-        item.in_corpus = item.id in selected or item.sequence_id in sequences
 
 
 def recompute_group(db: Session, identifier: str) -> None:
@@ -1151,10 +1256,8 @@ def worker_repository(run_id: str) -> Iterator[tuple[c.RunConfig, "WorkerSink"]]
 
     repo = Repository(database())
     try:
-        row = repo.run(run_id)
-        if row.status != "running":
-            raise Conflict("Run is not active")
-        config = row.config
+        repo.claim(run_id)
+        config = repo.run(run_id).config
         sink = Sink(config, repo.document(config.spec_version_id), run_id, repo)
         yield config, Capture(sink)
     except Exception:

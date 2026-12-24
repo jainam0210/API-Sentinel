@@ -16,6 +16,7 @@ from api_sentinel.contracts.results import (
     CaseRecord,
     Change,
     Comparison,
+    DynamicKeys,
     Evidence,
     Failure,
     RegressionReport,
@@ -23,6 +24,7 @@ from api_sentinel.contracts.results import (
 
 from .classify import RULES, TRANSPORT, Finding, temporary_response
 from .fingerprint import violation
+from .response_keys import child, declared_names, locate
 
 
 class RegressionOptions(BaseModel):
@@ -41,6 +43,11 @@ def failed(case: CaseRecord) -> bool:
     return any(check.result == "fail" for check in case.checks)
 
 
+def auxiliary(case: CaseRecord) -> bool:
+    """A read that proves ownership, or a reset. It belongs to no step, so it is not replayed."""
+    return case.step_index is None and (case.sequence_id is not None or case.phase == "stateful")
+
+
 def corpus(
     cases: Iterable[CaseRecord],
     seed: int,
@@ -51,7 +58,7 @@ def corpus(
 ) -> list[CaseRecord]:
     protected = set(failing_ids)
     random_source = random.Random(seed)
-    cases = list(cases)
+    cases = [case for case in cases if not auxiliary(case)]
     selected = []
     passing: dict[str, list[CaseRecord]] = defaultdict(list)
 
@@ -70,8 +77,20 @@ def corpus(
         selected.extend(random_source.sample(group, min(len(group), corpus_per_op)))
     if include_sequences:
         picked = {item.id for item in selected}
-        sequences = {item.sequence_id for item in selected if item.sequence_id is not None}
-        selected = [item for item in cases if item.id in picked or item.sequence_id in sequences]
+        needed = {item.sequence_id for item in selected if item.sequence_id is not None}
+        steps: dict[str, list[CaseRecord]] = {}
+        for item in cases:
+            if item.sequence_id in needed:
+                steps.setdefault(item.sequence_id, []).append(item)
+        # Replay gives each run of equal sequence IDs its own resources, so every sequence
+        # must appear once, whole and in step order.
+        selected = []
+        for item in cases:
+            if item.sequence_id is None:
+                if item.id in picked:
+                    selected.append(item)
+            elif sequence := steps.pop(item.sequence_id, None):
+                selected.extend(sorted(sequence, key=lambda step: step.step_index or 0))
     return selected
 
 
@@ -147,6 +166,11 @@ def body(case: CaseRecord) -> JsonValue:
     return value
 
 
+def map_keys(*cases: CaseRecord) -> list[DynamicKeys]:
+    """The objects either response schema described as a map when its response was checked."""
+    return [key for case in cases for check in case.checks for key in check.dynamic_keys]
+
+
 def volatile_paths(
     first: CaseRecord,
     second: CaseRecord,
@@ -163,7 +187,9 @@ def volatile_paths(
         for case in (first, second)
     ):
         return result
-    left, right = leaves(body(first)), leaves(body(second))
+    bodies = body(first), body(second)
+    left, right = map(leaves, bodies)
+    keys = map_keys(first, second)
     for path in sorted(left.keys() | right.keys()):
         location = pointer(path)
         if location in result:
@@ -175,7 +201,11 @@ def volatile_paths(
             or _DATE_TIME.fullmatch(sample)
         ):
             result[location] = "heuristic"
-        elif left.get(path) != right.get(path):
+        elif path not in left or path not in right:
+            # A map entry that only one reply has makes every entry like it volatile.
+            source = bodies[0] if path in left else bodies[1]
+            result[pointer(shown_path(source, path, keys))] = "detected"
+        elif left[path] != right[path]:
             result[location] = "detected"
     return result
 
@@ -190,36 +220,106 @@ def skeleton(value: JsonValue) -> JsonValue:
     ]
 
 
-def signature(case: CaseRecord) -> dict[str, JsonValue]:
+def combine(shapes: list[JsonValue]) -> JsonValue:
+    """One shape for all the entries of a map, however many each side happens to hold."""
+    if shapes and all(isinstance(shape, dict) for shape in shapes):
+        members: dict[str, list[JsonValue]] = defaultdict(list)
+        for shape in shapes:
+            for key, value in shape.items() if isinstance(shape, dict) else ():
+                members[key].append(value)
+        return {key: combine(values) for key, values in sorted(members.items())}
+    if shapes and all(isinstance(shape, list) for shape in shapes):
+        items = [item for shape in shapes if isinstance(shape, list) for item in shape]
+        return {"*": combine(items)} if items else {}
+    kinds = sorted({json.dumps(shape) if not isinstance(shape, str) else shape for shape in shapes})
+    return "|".join(kinds)
+
+
+def generalize(shape: JsonValue, names: dict[str, set[str]], path: str = "") -> JsonValue:
+    """Collapse the entries of each map in a body shape into one, named *."""
+    if isinstance(shape, list):
+        return [generalize(item, names, f"{path}/*") for item in shape]
+    if not isinstance(shape, dict):
+        return shape
+    result: dict[str, JsonValue] = {}
+    entries = []
+    for key, value in shape.items():
+        if path in names and key not in names[path]:
+            entries.append(generalize(value, names, f"{path}/*"))
+        else:
+            result[key] = generalize(value, names, child(path, key))
+    if entries:
+        result["*"] = combine(entries)
+    return result
+
+
+def prune(value: JsonValue, patterns: Iterable[Path]) -> JsonValue:
+    """Drop the object members a user declared volatile."""
+    patterns = tuple(patterns)
+    if isinstance(value, dict):
+        kept = {}
+        for key, item in value.items():
+            inner = [p[1:] for p in patterns if p and p[0] in ("*", key)]
+            if () not in inner:
+                kept[key] = prune(item, inner)
+        return kept
+    if isinstance(value, list):
+        return [
+            prune(item, [p[1:] for p in patterns if len(p) > 1 and p[0] in ("*", str(i))])
+            for i, item in enumerate(value)
+        ]
+    return value
+
+
+def covered(path: Path, patterns: Iterable[Path]) -> bool:
+    """Whether a pattern names this path or an object that contains it."""
+    return any(
+        len(pattern) <= len(path)
+        and all(part == "*" or part == actual for part, actual in zip(pattern, path))
+        for pattern in patterns
+    )
+
+
+def signature(
+    case: CaseRecord,
+    names: dict[str, set[str]] | None = None,
+    configured: Iterable[Path] = (),
+) -> dict[str, JsonValue]:
     response = case.response
     return {
         "status": response.status if response else None,
         "content_type": (response.content_type or "").partition(";")[0].strip().lower()
         if response
         else None,
-        "body": skeleton(body(case)),
+        "body": generalize(skeleton(prune(body(case), configured)), names or {}),
         "body_truncated": response.body_truncated if response else None,
         "checks": {check.name: check.result for check in case.checks},
     }
 
 
-def field_diff(old: JsonValue, new: JsonValue, path: Path = ()) -> dict[str, JsonValue]:
+def field_diff(
+    old: JsonValue, new: JsonValue, path: Path = (), configured: Sequence[Path] = ()
+) -> dict[str, JsonValue]:
+    if path[:1] == ("body",) and covered(path[1:], configured):
+        return {}
     if isinstance(old, dict) and isinstance(new, dict):
         result: dict[str, JsonValue] = {}
         for key in sorted(old.keys() | new.keys()):
-            child = (*path, key)
-            if key not in old:
-                result[pointer(child)] = {"added": new[key]}
-            elif key not in new:
-                result[pointer(child)] = {"removed": old[key]}
-            else:
-                result.update(field_diff(old[key], new[key], child))
+            inner = (*path, key)
+            if key in old and key in new:
+                result.update(field_diff(old[key], new[key], inner, configured))
+            # An empty map or list of entries does not describe its entries.
+            elif key != "*" and not (path[:1] == ("body",) and covered(inner[1:], configured)):
+                result[pointer(inner)] = (
+                    {"added": new[key]} if key in new else {"removed": old[key]}
+                )
         return result
     if isinstance(old, list) and isinstance(new, list):
         return field_diff(
             {str(i): value for i, value in enumerate(old)},
             {str(i): value for i, value in enumerate(new)},
             path,
+            configured,
         )
     return {pointer(path): {"old": old, "new": new}} if old != new else {}
 
@@ -230,19 +330,31 @@ def environment_case(case: CaseRecord) -> bool:
     )
 
 
-def scalar_changes(old: JsonValue, new: JsonValue, ignored: set[Path]) -> dict[str, JsonValue]:
+def shown_path(value: JsonValue, path: Path, keys: Sequence[DynamicKeys]) -> Path:
+    """The path of a value in a body, with every key that is data written as *."""
+    typed: list[str | int] = []
+    for token in path:
+        if isinstance(value, list):
+            typed.append(int(token))
+            value = value[int(token)]
+        elif isinstance(value, dict):
+            typed.append(token)
+            value = value[token]
+    return path_parts(locate(typed, keys)) if typed else ()
+
+
+def scalar_changes(
+    old: JsonValue, new: JsonValue, ignored: set[Path], keys: Sequence[DynamicKeys] = ()
+) -> dict[str, JsonValue]:
     left, right = leaves(old), leaves(new)
     changes: dict[str, JsonValue] = {}
     for path in sorted(left.keys() & right.keys()):
-        if left[path] == right[path] or any(
-            len(pattern) <= len(path)
-            and all(part == "*" or part == actual for part, actual in zip(pattern, path))
-            for pattern in ignored
-        ):
+        if left[path] == right[path] or covered(path, ignored):
             continue
         before, after = json.loads(left[path]), json.loads(right[path])
         if type(before) is type(after) and not isinstance(before, (dict, list)):
-            changes[pointer(("body", *path))] = {"old": before, "new": after}
+            where = pointer(("body", *shown_path(old, path, keys)))
+            changes.setdefault(where, {"old": before, "new": after})
     return changes
 
 
@@ -356,13 +468,19 @@ def compare(
         insufficient_samples=[],
     )
     configured = tuple(ignore_volatile)
+    configured_paths = [path_parts(path) for path in configured]
     baseline_replays = baseline_replays or {}
     matched: dict[str, deque[CaseRecord]] = defaultdict(deque)
     for case in current:
         matched[request_key(case)].append(case)
+    # Latency pairs come from the same request on both sides, so a different mix of requests
+    # cannot look like a slower operation.
+    elapsed: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    compared = 0
     for old in baseline:
         candidates = matched.get(request_key(old))
         if not candidates:
+            report.unmatched += 1
             continue
         new = candidates.popleft()
         finding = finding_for(old, new)
@@ -376,13 +494,20 @@ def compare(
             baseline=evidence(old),
             current=evidence(new),
         )
-        if (
-            old.response is None
-            or new.response is None
-            or environment_case(old)
-            or environment_case(new)
-        ):
+        if old.response is None or environment_case(old):
+            report.no_response += 1
             continue
+        if new.response is None:
+            report.status_changed.append(
+                change.model_copy(update={"fields": {"old": old.response.status, "new": None}})
+            )
+            compared += 1
+            continue
+        if environment_case(new):
+            report.no_response += 1
+            continue
+        compared += 1
+        elapsed[old.operation_id].append((old.elapsed_ms, new.elapsed_ms))
         if failed(new):
             (report.persistent if failed(old) else report.newly_failing).append(change)
         elif failed(old):
@@ -390,7 +515,9 @@ def compare(
         first, second = baseline_replays.get(old.id, (old, old))
         volatile = volatile_paths(first, second, configured)
         ignored = {path_parts(path) if path else () for path in volatile}
-        old_sig, new_sig = signature(old), signature(new)
+        keys = map_keys(old, new)
+        names = declared_names(keys)
+        old_sig, new_sig = [signature(case, names, configured_paths) for case in (old, new)]
         if old_sig["status"] != new_sig["status"]:
             report.status_changed.append(
                 change.model_copy(
@@ -399,22 +526,21 @@ def compare(
                     }
                 )
             )
-        fields = field_diff(old_sig, new_sig)
+        fields = field_diff(old_sig, new_sig, configured=configured_paths)
         if not old.response.body_truncated and not new.response.body_truncated:
-            fields.update(scalar_changes(body(old), body(new), ignored))
+            fields.update(scalar_changes(body(old), body(new), ignored, keys))
         if fields:
             report.behaviour_changed.append(change.model_copy(update={"fields": fields}))
 
-    elapsed: list[dict[str, list[float]]] = [defaultdict(list), defaultdict(list)]
-    for cases, side in zip((baseline, current), elapsed, strict=True):
-        for case in cases:
-            if case.response is not None and not environment_case(case):
-                side[case.operation_id].append(case.elapsed_ms)
-            else:
-                side.setdefault(case.operation_id, [])
-    for operation_id in sorted(elapsed[0].keys() | elapsed[1].keys()):
-        left, right = [side.get(operation_id, []) for side in elapsed]
-        if min(len(left), len(right)) < 20:
+    if baseline and compared < len(baseline) / 2:
+        report.warnings.append(
+            f"Only {compared} of {len(baseline)} baseline requests were compared, so this "
+            "result says little. Run both with the same seed, strategies and limits."
+        )
+    for operation_id in sorted({case.operation_id for case in (*baseline, *current)}):
+        pairs = elapsed.get(operation_id, [])
+        left, right = [old for old, _ in pairs], [new for _, new in pairs]
+        if len(pairs) < 20:
             report.insufficient_samples.append(operation_id)
             continue
         old_ms, new_ms = median(left), median(right)
@@ -436,3 +562,26 @@ def compare(
                     )
                 )
     return report
+
+
+def comparison_lines(report: RegressionReport) -> list[str]:
+    """The summary a terminal prints, with every kind of change and what was not compared."""
+
+    def count(number: int, one: str, many: str) -> str:
+        return f"{number} {one if number == 1 else many}"
+
+    counts = [
+        f"{len(report.newly_failing)} newly failing",
+        f"{len(report.resolved)} resolved",
+        f"{len(report.persistent)} persistent",
+        count(len(report.behaviour_changed), "behaviour change", "behaviour changes"),
+        count(len(report.status_changed), "status change", "status changes"),
+        count(len(report.latency_changed), "latency change", "latency changes"),
+    ]
+    lines = [f"Against the baseline: {', '.join(counts)}"]
+    if report.unmatched or report.no_response:
+        lines.append(
+            f"Not compared: {count(report.unmatched, 'baseline request', 'baseline requests')} "
+            f"not sent again, {report.no_response} without a usable response"
+        )
+    return [*lines, *report.warnings]

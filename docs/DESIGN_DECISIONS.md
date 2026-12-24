@@ -301,13 +301,17 @@ and replay sampling. The current run's latency setting applies to the comparison
 This placement reuses the frozen extensible run options. Dedicated fields would
 improve schema discovery and require a shared contract and client change.
 
-A comparison reports changes to type and presence at every path. A scalar
-value can also change behaviour at a stable path. Configured, detected and
-heuristic volatile paths suppress scalar value changes. Two usable baseline
+A path the user configured as volatile is ignored completely: value, type and
+presence, for the path and everything under it. At every other path a comparison
+reports changes to type and presence, and a scalar value can also change
+behaviour. Detected and heuristic volatile paths suppress scalar value changes
+only, because nobody confirmed them. Object keys that the response schema
+describes as data are compared as `*` (D-log-66). Two usable baseline
 observations are required for detection. Missing and truncated responses,
 failed checks, negative inputs and environment errors provide no evidence for
 volatility. Identifier values may vary while their type remains part of the
-response contract. Latency requires at least 20 usable observations per side,
+response contract. Latency compares only requests that both sides sent and
+answered. It requires at least 20 such pairs,
 the configured effect size and a two-sided p-value below 0.01.
 
 The offline workflow uses `api-sentinel compare baseline/run.json current/run.json`
@@ -1084,8 +1088,9 @@ JSON from standard output, including ones passing only `--format json`, must add
 ## D-log-62 — Replayed responses give evidence but no stored case
 
 A comparison finding carries status, content type, failing schema path and latency
-for both sides. A live replay's responses are not stored, so its current side has
-no case ID, and a failure ID appears only where a stored case has a failure. The
+for both sides. A live replay sends both sides again and stores neither response,
+so neither side has a case ID or a failure ID, and the category comes from the
+replayed answers. The finding itself still names the stored case it came from. The
 alternative was to store every replayed response as a case. The trade-off is that
 a replayed response cannot be opened in the failure inspector.
 
@@ -1102,3 +1107,121 @@ environment, and always sends them, with the same defaults as the server
 in Settings, help text next to each field, and leaving method defaults to the
 server. The trade-off is that the method defaults and the starting rate exist in
 both the client and the server and must change together.
+
+## D-log-64 — Specifications are masked by their structure
+
+Only `example`, `examples` and `default` hold sample values, so only they are
+masked, when the name of their property, parameter, header or component looks like
+a secret. Paths, component names, `$ref`, `type`, `enum`, `const`, scopes and
+security requirements are kept. Extensions (`x-`) are still masked by name, and a
+configured credential value is masked wherever it appears. A sample that its own
+`enum` or `const` already lists is kept. A masked sample that its schema would
+refuse, such as a number, is left out of the stored copy, so a worker never sends
+the mask as valid input. A diff compares the unmasked documents in a private
+temporary directory. Its fragments come from the masked copy, and its text hides a
+default value unless the value is known to be public.
+
+The alternative was to mask every value under a secret-like name. That changed the
+contract: a worker tested a different specification from the CLI, and two different
+enums compared as equal. The trade-offs are that a secret written into an `enum` or
+a path is stored, that a specification stored before this change stays damaged until
+it is imported again, and that comparing two stored versions cannot show a changed
+secret default, because the store never had it.
+
+## D-log-65 — A failure names each violation and the keyword that failed
+
+A schema check gives one result for each distinct violation, such as
+`/items/0/isbn (required)` or `/users/*/n (type)`, up to 20 for a response. A
+missing property is named, not only its parent. List positions, and object keys
+that the schema describes as data, do not separate groups. The errors are read from
+the library's own validator, because its check reports one failure for each schema
+path and so merges two missing properties. The JSON Schema path is not stored: the
+library renumbers bundled components, so it is not a stable key.
+
+The alternative was to keep one result per check. Then one group held several
+causes, and fixing one looked like fixing none. The trade-offs are that fingerprints
+change, so groups from earlier runs do not match new ones, and that one response can
+open several failures, each with its own reproduction requests.
+
+## D-log-66 — Object keys that are data compare as one
+
+The response schema check records which objects in a body are maps
+(`additionalProperties` or `patternProperties`) and which of their keys are declared
+properties. The entries of a map are compared together as `*`, for type and for
+nested fields. An empty map says nothing about its entries. A value is still
+compared where both sides have the same key. The record is stored with the case, so
+an archived report compares the same way without the specification.
+
+The alternative was to read the specification again during comparison, which an
+archive does not contain. The trade-offs are that the record needs
+`response_schema_conformance` to be enabled, and that one entry of a different shape
+is hidden when another entry had that shape before.
+
+A comparison also counts the baseline requests that were not sent again and those
+without a usable answer, and warns when it compared fewer than half. An answer that
+became no answer is a status change. The warning does not fail a build, because a
+smaller run can be intended.
+
+## D-log-67 — Ownership reads are evidence, not replay steps
+
+A read that proves ownership has a sequence but no step, or belongs to the stateful
+phase without either. It stays stored with the run and is never part of the replay
+corpus, even if it failed. The corpus holds each sequence once, whole and in step
+order, because a replay gives every block of equal sequence IDs its own resources.
+The alternative was to give these reads step numbers. The trade-off is that a failed
+ownership read can be inspected but is not replayed by a comparison.
+
+## D-log-68 — A run belongs to a process, and ending one does not block writers
+
+A run stores the PID, the process start time, a hash of the host, boot and PID
+namespace, and a heartbeat (migration 0006). Starting a server interrupts a run only
+if that process has ended. On the same host the process is checked directly, so a
+reused PID or an unreaped process does not count as alive. In another container only
+the heartbeat is visible, and a run is abandoned after five minutes without one. A
+running server repeats the check every minute. The reason is stored on the run and
+appears in the error a late writer receives. A run without an owner, stored before
+this change, counts as abandoned.
+
+Summaries are computed in a read transaction. The write transaction then checks that
+nothing changed and stores the result, or computes it again. Retention commits once
+per run. A worker slot is freed even if its final state could not be written.
+
+The alternatives were a lock file per run and a separate table of servers. The
+trade-offs are a write every ten seconds for each active run, up to five minutes
+before a run from a removed container is ended, and a cleanup that can stop between
+two runs.
+
+## D-log-69 — Writes from other origins are refused
+
+A request that can change state is refused with 403 when its `Origin` is neither the
+address the request was sent to nor the Vite development origin. `null` is refused.
+A request without `Origin`, as sent by the CLI, `curl` and CI, is accepted. CORS did
+not prevent this, because it only stops a page from reading the answer. The
+alternative was a CSRF token, which every API client would have to fetch first. The
+trade-off is that a reverse proxy must pass on the original `Host`, as the Vite
+proxy now does, so the dashboard also works on `localhost` or another free port.
+
+## D-log-70 — An unsupported construct excuses only the checks it affects
+
+An XML body makes the response schema check, and an XML request the input acceptance
+checks, `unsupported_validation`. An unknown string format does so for the input
+acceptance checks. Callbacks and webhooks excuse nothing. The rule comes after the
+5xx rule, because a crash is a crash whatever the specification uses. The alternative
+was to excuse every check of an operation with any flag, which would hide a confirmed
+violation behind an unrelated `callbacks` entry. The trade-off is a list of affected
+checks to maintain with each new flag.
+
+## D-log-71 — Contracts 9.0.0
+
+One bump covers `CheckResult.dynamic_keys`, `RegressionReport.unmatched`,
+`no_response` and `warnings`, and `RunSummary.reason`. All have defaults, so stored
+runs and archives still load. A check name can now appear more than once in a case,
+which is why the major version changes. The alternative was one bump per finding.
+
+## D-log-72 — The compatibility matrix is generated from its tests
+
+`docs/COMPATIBILITY.md` is written by `make gen-compat` from the cases that
+`tests/unit/spec/test_compatibility.py` asserts, and a test fails when it is out of
+date. Each cell imports one small document, indexes it and draws one request, so
+"Yes" does not mean that every use of a construct was tried. The alternative was a
+table written by hand, which is the unmeasured claim that the review found.

@@ -1040,7 +1040,7 @@ def test_shrinking_never_moves_to_a_different_violation(fixture):
     assert fixture.execute().failures == 1
     ((first, final, replays),) = found
     violated = {c.message for c in first.checks if c.result == "fail"}
-    assert violated == {"response_schema_conformance /a"}  # The first failing draw is long.
+    assert violated == {"response_schema_conformance /a (type)"}  # The first failing draw is long.
     assert final, "the smaller request with the same violation was discarded"
     assert {c.message for c in final.checks if c.result == "fail"} == violated
     assert len(final.request.query["q"]) == 5 < len(first.request.query["q"])

@@ -1,13 +1,14 @@
 """Normalize oasdiff output and resolve source locations to spec fragments."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import yaml
 from pydantic import JsonValue
 
 from api_sentinel.contracts.results import SpecChange
-from api_sentinel.security.redact import redact
+from api_sentinel.security.redact import MASK, redact
+from api_sentinel.security.spec_data import spec_data
 
 from .explain import Severity, direction, explain
 
@@ -25,8 +26,14 @@ type Pointer = tuple[str | int, ...]
 
 @dataclass
 class Source:
+    """A compared document. Fragments come from its masked copy, never from the original."""
+
     document: dict[str, Any]
     locations: dict[tuple[int, int], Pointer]
+    masked: dict[str, Any] = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.masked = spec_data(self.document, omit=False)
 
     @classmethod
     def parse(cls, document: dict[str, Any], serialized: str) -> "Source":
@@ -57,14 +64,37 @@ class Source:
         return None
 
     def fragment(self, pointer: Pointer) -> JsonValue:
-        value: Any = self.document
-        try:
-            for token in pointer:
-                value = value[token]
-        except (KeyError, IndexError, TypeError):
-            return None
-        fragment: JsonValue = redact(value)
+        fragment: JsonValue = follow(self.masked, pointer)
         return fragment
+
+    def hides(self, pointer: Pointer) -> bool:
+        """Whether masking changed what this pointer addresses."""
+        return bool(follow(self.document, pointer) != follow(self.masked, pointer))
+
+
+def follow(value: Any, pointer: Pointer) -> Any:
+    try:
+        for token in pointer:
+            value = value[token]
+    except (KeyError, IndexError, TypeError):
+        return None
+    return value
+
+
+def message(raw: dict[str, Any], old: Source, new: Source) -> str:
+    """The text oasdiff wrote, without a default value that may be a secret."""
+    text = str(raw["text"])
+    if "default-value" not in str(raw["id"]):
+        return text
+    sides = [
+        (old, old.pointer(raw.get("baseSource"))),
+        (new, new.pointer(raw.get("revisionSource"))),
+    ]
+    found = [(source, pointer) for source, pointer in sides if pointer]
+    if found and not any(source.hides(pointer) for source, pointer in found):
+        return text
+    # The value can contain any character, so drop everything after the words before it.
+    return text.partition("default value")[0] + f"default value changed (values {MASK})"
 
 
 def normalize(raw: dict[str, Any], old: Source, new: Source) -> SpecChange:
@@ -92,7 +122,7 @@ def normalize(raw: dict[str, Any], old: Source, new: Source) -> SpecChange:
         operation_id=operation_id,
         severity=severity,
         direction=flow,
-        explanation=redact(explain(change_id, raw["text"], flow, severity)),
+        explanation=redact(explain(change_id, message(raw, old, new), flow, severity)),
         old=old.fragment(old_pointer if old_pointer is not None else new_pointer or fallback),
         new=new.fragment(new_pointer if new_pointer is not None else old_pointer or fallback),
     )

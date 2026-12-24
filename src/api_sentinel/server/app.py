@@ -1,6 +1,7 @@
+import asyncio
 import os
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from secrets import compare_digest
 from urllib.parse import urlsplit
@@ -10,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import OperationalError
 from starlette.concurrency import run_in_threadpool
 from starlette.routing import Match
 from starlette.types import Receive, Scope, Send
@@ -28,6 +30,23 @@ from .runs import Supervisor
 from .services import Services
 
 LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
+DEV_ORIGIN = "http://127.0.0.1:5173"
+READS = frozenset({"GET", "HEAD", "OPTIONS"})
+PORTS = {"http": 80, "https": 443}
+# How often a running server looks for runs whose process has ended without saying so.
+RECOVERY_SECONDS = 60
+
+
+def trusted_origin(origin: str, host: str) -> bool:
+    """Whether a page served by this server, or by the development server, sent a request."""
+    if origin == DEV_ORIGIN:
+        return True
+    try:
+        page, server = urlsplit(origin), urlsplit("//" + host)
+        default = PORTS[page.scheme]
+        return (page.hostname, page.port or default) == (server.hostname, server.port or default)
+    except (KeyError, ValueError):
+        return False
 
 
 def api_path(path: str) -> bool:
@@ -69,16 +88,26 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         repo = repository or await run_in_threadpool(Repository.open)
         runs = supervisor or Supervisor(repo)
+        recovery = None
         try:
             await run_in_threadpool(repo.interrupt_active)
             app.state.repository = repo
             app.state.supervisor = runs
             app.state.services = services or Services(repo)
+            recovery = asyncio.create_task(recover(repo))
             yield
         finally:
+            if recovery:
+                recovery.cancel()
             await run_in_threadpool(runs.close)
             if repository is None:
                 repo.engine.dispose()
+
+    async def recover(repo: Repository) -> None:
+        while True:
+            await asyncio.sleep(RECOVERY_SECONDS)
+            with suppress(OperationalError, Missing):
+                await run_in_threadpool(repo.interrupt_active)
 
     app = FastAPI(title="API Sentinel", version=CONTRACT_VERSION, lifespan=lifespan)
     web = Path(os.getenv("API_SENTINEL_WEB_DIR") or "")
@@ -89,6 +118,17 @@ def create_app(
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
+        # A browser adds Origin to every cross-site write. Without this check any page could
+        # start a run or delete data on a local server that needs no token.
+        origin = request.headers.get("origin")
+        if (
+            request.method not in READS
+            and origin is not None
+            and not trusted_origin(origin, request.headers.get("host", ""))
+        ):
+            return JSONResponse(
+                status_code=403, content={"detail": "Requests from other sites are refused"}
+            )
         address = request.scope.get("server")
         token = os.getenv("API_SENTINEL_TOKEN")
         try:
@@ -112,7 +152,7 @@ def create_app(
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://127.0.0.1:5173"],
+        allow_origins=[DEV_ORIGIN],
         allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
         allow_headers=["Authorization", "Last-Event-ID"],
     )

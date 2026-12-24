@@ -50,6 +50,16 @@ class SpecJSON(TypeDecorator[Any]):
         return spec_data(value)
 
 
+class SecurityJSON(TypeDecorator[Any]):
+    """Security requirements: scheme names and scopes, never credentials."""
+
+    impl = JSON
+    cache_ok = True
+
+    def process_bind_param(self, value: Any, dialect: Dialect) -> Any:
+        return spec_data({"security": value})["security"]
+
+
 class AuthJSON(TypeDecorator[Any]):
     impl = JSON
     cache_ok = True

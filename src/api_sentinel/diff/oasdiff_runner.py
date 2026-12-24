@@ -12,7 +12,6 @@ from uuid import uuid4
 import yaml
 
 from api_sentinel.contracts.results import DiffRequest, SpecDiffReport
-from api_sentinel.store.spec_data import spec_data
 
 from .model import Source, normalize
 
@@ -65,11 +64,9 @@ def run(
         version = invoke(exe, directory, "--version").strip()
         if version != f"oasdiff version {VERSION}":
             raise DiffError(f"oasdiff {VERSION} is required")
-        base_doc, revision_doc = spec_data(old), spec_data(new)
-        serialized = [
-            yaml.safe_dump(doc, sort_keys=True, allow_unicode=True)
-            for doc in (base_doc, revision_doc)
-        ]
+        # Compare what the documents say. Masking both sides first would hide a change, so
+        # only the report is masked. The directory is private to this user and removed.
+        serialized = [yaml.safe_dump(doc, sort_keys=True, allow_unicode=True) for doc in (old, new)]
         for filename, spec in zip(("old.yaml", "new.yaml"), serialized, strict=True):
             (directory / filename).write_text(spec, encoding="utf-8")
         args = (
@@ -94,8 +91,8 @@ def run(
                         for field in ("id", "path", "operation", "text", "fingerprint")
                     )
                     results[key] = item
-            base = Source.parse(base_doc, serialized[0])
-            revision = Source.parse(revision_doc, serialized[1])
+            base = Source.parse(old, serialized[0])
+            revision = Source.parse(new, serialized[1])
             changes = [normalize(item, base, revision) for item in results.values()]
         except (KeyError, TypeError, ValueError) as exc:
             raise DiffError(f"Invalid oasdiff output ({type(exc).__name__})") from None
