@@ -105,10 +105,14 @@ class Registry:
 
 
 def security_schemes(doc: Doc) -> Doc:
+    """Every declared scheme by name, with references followed."""
     schemes: Doc = doc.get("components", {}).get(
         "securitySchemes", doc.get("securityDefinitions", {})
     )
-    return schemes
+    return {
+        name: resolve(doc, entry) if isinstance(entry, dict) else {}
+        for name, entry in schemes.items()
+    }
 
 
 def declared_schemes(doc: Doc) -> list[SecurityScheme]:
@@ -116,8 +120,7 @@ def declared_schemes(doc: Doc) -> list[SecurityScheme]:
         return value if isinstance(value, str) else None
 
     found = []
-    for name, entry in security_schemes(doc).items():
-        item = resolve(doc, entry)
+    for name, item in security_schemes(doc).items():
         found.append(
             SecurityScheme(
                 id=name,

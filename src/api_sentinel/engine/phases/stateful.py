@@ -16,11 +16,12 @@ from schemathesis import GenerationMode
 
 from api_sentinel.contracts import CaseRecord, Operation, RunConfig
 from api_sentinel.contracts.results import CheckResult
+from api_sentinel.security.redact import sensitive
 from api_sentinel.security.targets import origin, selected
 from api_sentinel.spec.registry import Registry, resolve
 from api_sentinel.spec.safe_refs import pointer
 
-from ..budget import StopRun
+from ..budget import InvalidRun, StopRun
 from .generate import Case, property_cases
 
 if TYPE_CHECKING:
@@ -154,6 +155,24 @@ class Deletion:
     identifier: str
 
 
+def linked_path(link: Link, record: CaseRecord, target: Operation) -> dict[str, Any] | None:
+    """Every path parameter of the resource a link names, or None if any part is unknown.
+
+    Nested collections share their parent identifiers with the source request. A parameter
+    that the link maps must resolve: the source value may name a different parent.
+    """
+    names = re.findall(r"{([^}]+)}", target.path)
+    mapped = {
+        name: value(expression, record)
+        for location, name, expression in link.values
+        if location == "path_parameters"
+    }
+    params = {k: v for k, v in record.request.path.items() if k in names} | mapped
+    if not mapped or set(params) != set(names) or any(v is None for v in params.values()):
+        return None
+    return params
+
+
 def deletions(links: tuple[Link, ...], record: CaseRecord, registry: Registry) -> list[Deletion]:
     """Find delete calls that may address the resource in this create response."""
     result = []
@@ -162,16 +181,20 @@ def deletions(links: tuple[Link, ...], record: CaseRecord, registry: Registry) -
         target = registry.operations[link.target]
         if not removes(link, source, target):
             continue
-        names = re.findall(r"{([^}]+)}", target.path)
-        # Nested collections share their parent identifiers with the create request.
-        params: dict[str, Any] = {k: v for k, v in record.request.path.items() if k in names}
-        field = identifier = ""
-        for location, name, expression in link.values:
-            if location == "path_parameters" and (item := value(expression, record)) is not None:
-                params[name] = item
-                field, identifier = expression.rpartition("/")[2], str(item)
-        if identifier and set(params) == set(names):
-            result.append(Deletion(target, params, link.inferred, field, identifier))
+        params = linked_path(link, record, target)
+        if params is None:
+            continue
+        # The last parameter identifies the resource itself. Earlier ones name its parents.
+        own = re.findall(r"{([^}]+)}", target.path)[-1]
+        field = next(
+            (
+                expression.rpartition("/")[2]
+                for location, name, expression in link.values
+                if location == "path_parameters" and name == own
+            ),
+            "",
+        )
+        result.append(Deletion(target, params, link.inferred, field, str(params[own])))
     # Declared links are statements by the spec or the user, so they outrank a guess.
     return sorted(result, key=lambda item: item.inferred)
 
@@ -182,6 +205,107 @@ def lists(body: Any, field: str, identifier: str) -> bool:
             lists(item, field, identifier) for item in body.values()
         )
     return isinstance(body, list) and any(lists(item, field, identifier) for item in body)
+
+
+def collections(body: Any, path: tuple[str, ...] = ()) -> dict[tuple[str, ...], list[Any]]:
+    """The arrays of a listing by location. Arrays inside a row belong to that row."""
+    if isinstance(body, list):
+        return {path: body}
+    found: dict[tuple[str, ...], list[Any]] = {}
+    if isinstance(body, dict):
+        for key, item in body.items():
+            found.update(collections(item, (*path, key)))
+    return found
+
+
+def appeared(
+    before: Any, after: Any, field: str, identifier: str, marks: Mapping[str, str]
+) -> bool:
+    """Whether one new row has this identifier and the value only this create sent.
+
+    A listing may be one page of a collection, so a row that was missing from it may still
+    have existed. Every earlier row must remain listed, or the page has moved.
+    """
+    if not marks or lists(before, field, identifier):
+        return False
+    old = collections(before)
+    hits = [
+        (path, row)
+        for path, rows in collections(after).items()
+        for row in rows
+        if isinstance(row, dict) and str(row.get(field)) == identifier
+    ]
+    if len(hits) != 1 or hits[0][0] not in old:
+        return False
+    path, row = hits[0]
+    listed = {str(item.get(field)) for item in collections(after)[path] if isinstance(item, dict)}
+    if any(
+        not isinstance(item, dict) or field not in item or str(item[field]) not in listed
+        for item in old[path]
+    ):
+        return False
+    # The API may change the case of a value or leave some fields out of a listing.
+    echoed = [str(row[name]).casefold() == text for name, text in marks.items() if name in row]
+    return bool(echoed) and all(echoed)
+
+
+# Keywords that can make a changed or added property invalid.
+CONDITIONS = {"not", "if", "oneOf", "anyOf", "maxProperties", "propertyNames"} | {
+    "dependencies",
+    "dependentRequired",
+    "dependentSchemas",
+}
+
+
+FIXED = {"enum", "const", "pattern", "format", "readOnly", "allOf"}
+MARK = 32
+SHORTEST_MARK = 12
+
+
+def free_text(
+    doc: dict[str, Any], op: Operation, media_type: str | None, body: Mapping[str, Any]
+) -> dict[str, int]:
+    """Properties of this body that can take any string, with the length of a value for each.
+
+    Only valid parts are offered: a string within its limits, or an optional property that is
+    absent. Replacing them cannot repair what a negative case broke.
+    """
+    request: Any = op.request
+    schema = request.get("content", {}).get(media_type, {}).get("schema")
+    for item in request.get("parameters", []):  # Swagger 2
+        schema = item.get("schema") if item.get("in") == "body" else schema
+    if not isinstance(schema, dict):
+        return {}
+    parts = [resolve(doc, schema)]
+    parts.extend(resolve(doc, item) for item in parts[0].get("allOf", []))
+    if any(CONDITIONS & part.keys() for part in parts):
+        return {}
+    found: dict[str, int] = {}
+    repeated = set()
+    required = {name for part in parts for name in part.get("required", [])}
+    for part in parts:
+        for name, entry in part.get("properties", {}).items():
+            if name in found:
+                repeated.add(name)
+            found[name] = 0
+            item = resolve(doc, entry) if isinstance(entry, dict) else {}
+            length = min(MARK, item.get("maxLength", MARK))
+            sent = body.get(name)
+            valid = (
+                isinstance(sent, str)
+                and item.get("minLength", 0) <= len(sent) <= item.get("maxLength", len(sent))
+                if name in body
+                else name not in required
+            )
+            if (
+                valid
+                and item.get("type") in ("string", ["string", "null"])
+                and not (CONDITIONS | FIXED) & item.keys()
+                and item.get("minLength", 0) <= length >= SHORTEST_MARK
+                and not sensitive(name)  # A masked capture cannot be compared.
+            ):
+                found[name] = length
+    return {name: size for name, size in found.items() if size and name not in repeated}
 
 
 def removes(link: Link, source: Operation, target: Operation) -> bool:
@@ -298,6 +422,8 @@ class Sequence:
         self.records: list[CaseRecord] = []
         self.pending: dict[tuple[str, str], tuple[Operation, dict[str, Any]]] = {}
         self.owned: set[tuple[str, str]] = set()
+        # How many steps had run when a resource was deleted. Earlier links no longer name it.
+        self.retired: dict[tuple[str, str], int] = {}
         # The read that checked the delete made by the last call, if it made one.
         self.verification: CaseRecord | None = None
 
@@ -373,20 +499,14 @@ class Sequence:
         return selected(self.config, op.operation_id, op.method, op.path, op.tags)
 
     def declared(self, op: Operation, params: Mapping[str, Any]) -> bool:
-        """Whether an explicit or user link from an earlier step names this resource."""
-        expected = {k: str(v) for k, v in params.items()}
-        for record in self.records:
+        """Whether an explicit or user link since the last delete names this exact resource."""
+        key = resource(op.operation_id, params)
+        for record in self.records[self.retired.get(key, 0) :]:
             for link in applicable(self.links, record):
                 if link.inferred or link.target != op.operation_id:
                     continue
-                values = {
-                    name: value(expression, record)
-                    for location, name, expression in link.values
-                    if location == "path_parameters"
-                }
-                if values and all(
-                    v is not None and expected.get(k) == str(v) for k, v in values.items()
-                ):
+                named = linked_path(link, record, op)
+                if named is not None and resource(op.operation_id, named) == key:
                     return True
         return False
 
@@ -408,16 +528,10 @@ class Sequence:
             ):
                 continue
             for link in applicable(self.links, record):
-                values = {
-                    name: value(expression, record)
-                    for location, name, expression in link.values
-                    if location == "path_parameters"
-                }
-                if (
-                    link.target == op.operation_id
-                    and values
-                    and all(v is not None and expected.get(k) == str(v) for k, v in values.items())
-                ):
+                if link.target != op.operation_id:
+                    continue
+                named = linked_path(link, record, op)
+                if named and {k: str(v) for k, v in named.items()} == expected:
                     created = True
         return created
 
@@ -439,19 +553,44 @@ class Sequence:
         except ValueError:
             return None
         self.transport.stateful_response = None
-        self.record(record.model_copy(update={"phase": self.phase, "kind": self.phase}))
+        # It belongs to this sequence but is not one of its steps, so it has no step number.
+        self.record(
+            record.model_copy(
+                update={"phase": self.phase, "kind": self.phase, "sequence_id": self.id}
+            )
+        )
         reply = record.response
         if not reply or reply.status != 200 or reply.body_truncated:
             return None
         return reply.body if isinstance(reply.body, (dict, list)) else None
 
+    def mark(self, op: Operation, case: Case) -> dict[str, str]:
+        """Put a value nobody else sends into a create body, to recognise its row.
+
+        Every eligible property present gets one, so that an upsert matching on text cannot
+        find an existing row. Without any, one optional property is added.
+        """
+        if not isinstance(case.body, Mapping):
+            return {}
+        sizes = free_text(self.schema.raw_schema, op, case.media_type, case.body)
+        names = [name for name in sizes if name in case.body] or list(sizes)[:1]
+        marks = {name: uuid4().hex[: sizes[name]] for name in names}
+        if marks:
+            case.body = {**case.body, **marks}
+        return marks
+
     def confirm(
-        self, item: Deletion, source: Operation, path: Mapping[str, Any], before: Any
+        self,
+        item: Deletion,
+        source: Operation,
+        path: Mapping[str, Any],
+        before: Any,
+        marks: Mapping[str, str],
     ) -> bool:
-        """An inferred delete needs the identifier to appear between two listings."""
+        """An inferred delete needs one new row that carries the value this create sent."""
         if not item.inferred:
             return True
-        if before is None or lists(before, item.field, item.identifier):
+        if before is None or not marks or lists(before, item.field, item.identifier):
             return False
         # Finish the evidence for a resource that already exists even after cancellation.
         self.budget.cleaning = True
@@ -459,7 +598,7 @@ class Sequence:
             after = self.listing(source, path)
         finally:
             self.budget.cleaning = False
-        return after is not None and lists(after, item.field, item.identifier)
+        return after is not None and appeared(before, after, item.field, item.identifier, marks)
 
     def call(
         self, case: Case, *, negative: bool = False, judged: bool = True
@@ -497,6 +636,7 @@ class Sequence:
         )
         try:
             before = self.listing(op, path) if guess else None
+            marks = self.mark(op, case) if before is not None else {}
             record = self.transport.send(
                 case, op, "stateful", negative_input=negative, judged=judged
             )
@@ -521,6 +661,9 @@ class Sequence:
         self.previous = op.operation_id
         self.records.append(record)
         gone = deleting and (200 <= status < 300 or status in (404, 410))
+        if op.method == "DELETE" and (200 <= status < 300 or status in (404, 410)):
+            self.owned.discard(key)
+            self.retired[key] = len(self.records)
         if gone:
             del self.pending[key]
             self.stats["deleted"] += 1
@@ -530,11 +673,18 @@ class Sequence:
             self.budget.reserved = self.held()
             self.confirm_removed(op, path)
         if cleaners and (not status or 200 <= status < 300):
-            self.track(op, path, record, before)
+            self.track(op, path, record, before, marks)
         self.budget.reserved = self.held()
         return record, wire
 
-    def track(self, op: Operation, path: dict[str, Any], record: CaseRecord, before: Any) -> None:
+    def track(
+        self,
+        op: Operation,
+        path: dict[str, Any],
+        record: CaseRecord,
+        before: Any,
+        marks: Mapping[str, str],
+    ) -> None:
         found = [
             item
             for item in deletions(self.links, record, self.registry)
@@ -542,7 +692,7 @@ class Sequence:
         ]
         if not found:
             self.stats["unidentified"] += 1
-        elif not self.confirm(found[0], op, path, before):
+        elif not self.confirm(found[0], op, path, before, marks):
             self.stats["unconfirmed"] += 1
         else:
             item = found[0]
@@ -598,16 +748,20 @@ def verify(config: RunConfig, record: CaseRecord, previous: str) -> None:
 def repeat(
     steps: Sequence,
     records: Iterable[CaseRecord],
-    done: Callable[[CaseRecord], object] | None = None,
+    done: Callable[[int, CaseRecord], object] | None = None,
 ) -> list[CaseRecord]:
-    """Replay recorded steps with fresh identifiers. Always clean up, even when stopped."""
+    """Replay recorded steps with fresh identifiers. Always clean up, even when stopped.
+
+    `done` receives the position of the recorded step and its replay. A replayed delete can add
+    a verification read that the recorded run did not make, so the two are not counted alike.
+    """
     from ..orchestrator import judged, negative_input, restore
 
     binder = Rebinder(steps.links, steps.registry)
     results = []
     previous: CaseRecord | None = None
     try:
-        for item in records:
+        for position, item in enumerate(records):
             op = steps.registry.operations.get(item.operation_id)
             if not op:
                 raise ValueError("Missing replay operation")
@@ -628,7 +782,7 @@ def repeat(
             binder.observe(item, actual)
             results.append(actual)
             if done:
-                done(actual)
+                done(position, actual)
     finally:
         steps.cleanup()
     return results
@@ -665,13 +819,13 @@ def stateful(execution: "Execution", registry: Registry) -> None:
             or config.target.env_kind == "production"
             or origin(reset) != origin(str(config.target.base_url))
         ):
-            raise ValueError("Reset requires a selected same-origin test operation")
+            raise InvalidRun("Reset requires a selected same-origin test operation")
         path = urlsplit(reset).path
         if urlsplit(reset).query or ("POST", path) not in operations:
-            raise ValueError("Reset is outside selection")
+            raise InvalidRun("Reset is outside selection")
         result = execution.send(schema[path]["POST"].Case(), operations["POST", path], "stateful")
         if not result or not result.response or result.response.status >= 300:
-            raise ValueError("Reset failed")
+            raise InvalidRun("Reset failed")
         schema = schema.exclude(path=path, method="POST")
 
     crud: Any = config.strategies.stateful.options.get("crud")
@@ -779,9 +933,14 @@ def stateful(execution: "Execution", registry: Registry) -> None:
         return execution.conclusive(results)
 
     if crud:
-        create, read, update, delete = [
-            registry.operations[crud[k]] for k in ("create", "read", "update", "delete")
-        ]
+        try:
+            create, read, update, delete = [
+                registry.operations[crud[k]] for k in ("create", "read", "update", "delete")
+            ]
+        except (KeyError, TypeError):
+            raise InvalidRun(
+                "The CRUD scenario names an operation that is not in the specification"
+            ) from None
         if (
             config.limits.max_stateful_steps < 6
             or create.method != "POST"
@@ -794,14 +953,14 @@ def stateful(execution: "Execution", registry: Registry) -> None:
             or not {"404", "410"}.intersection(read.responses)
             or any((op.method, op.path) not in operations for op in (create, read, update, delete))
         ):
-            raise ValueError("Invalid confirmed CRUD scenario")
+            raise InvalidRun("Invalid confirmed CRUD scenario")
         names = {
             link.target: link.name
             for link in links
             if link.source == create.operation_id and link.status == "201" and not link.inferred
         }
         if delete.operation_id not in names:
-            raise ValueError("A delete link is required")
+            raise InvalidRun("A delete link is required")
 
         def scenario(records: list[CaseRecord], short: bool) -> None:
             machine = Machine()

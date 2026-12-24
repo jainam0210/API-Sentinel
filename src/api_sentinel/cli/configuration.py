@@ -13,8 +13,10 @@ from api_sentinel.analysis.perf_stats import thresholds
 from api_sentinel.analysis.regression import options as regression_options
 from api_sentinel.contracts.config import SAFE, RunConfig, explain_invalid, full_url
 from api_sentinel.security.credentials import check_credentials
+from api_sentinel.security.targets import is_loopback_host
 from api_sentinel.store.repo import now
 
+# Hosts the server may bind to without a token.
 LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
 STRATEGIES = frozenset({"examples", "positive", "negative", "boundary", "stateful", "performance"})
 
@@ -105,8 +107,7 @@ def config_for(
     url = choose(base_url, "base_url", target.get("base_url", settings.get("base_url")))
     if not isinstance(url, str):
         raise TypeError("A target base URL is required")
-    hostname = urlsplit(url).hostname
-    local = hostname in LOOPBACK
+    local = is_loopback_host(urlsplit(url).hostname or "")
     approved = boolean(choose(authorized, "authorized", settings.get("authorized"), False))
     if not local and not approved:
         raise ValueError("Provide --i-am-authorized or authorized = true for non-loopback targets")

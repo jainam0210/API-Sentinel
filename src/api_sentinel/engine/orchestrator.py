@@ -2,13 +2,14 @@
 
 import http.client
 import json
+import os
 import platform
 import traceback
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from functools import partial
 from importlib.metadata import version
-from itertools import groupby
+from itertools import takewhile
 from pathlib import Path
 from threading import Lock
 from time import monotonic
@@ -17,14 +18,16 @@ from typing import Any
 import schemathesis as st
 
 from api_sentinel.contracts import CaseRecord, Operation, RunConfig, RunSummary
+from api_sentinel.contracts.config import SAFE
+from api_sentinel.security.credentials import WeakCredential
 from api_sentinel.security.redact import clean_text, credential_scope, redact
 from api_sentinel.security.targets import Pins, authorize, selected
 from api_sentinel.spec.registry import Registry, digest, index
 from api_sentinel.spec.validate import load
 
 from .auth import Credentials
-from .budget import Budget, StopRun
-from .capture import request_size, shrunk
+from .budget import Budget, InvalidRun, StopRun
+from .capture import is_step, request_size, sent_body, shrunk
 from .checks import ACCEPTANCE
 from .events import Events, Sink
 from .invariants import parse
@@ -196,6 +199,11 @@ class Execution:
         self.registry = registry
         hooks = {"performance": performance, "stateful": stateful, **hooks}
         users = user_cases(user_yaml) if user_yaml else {}
+        fuzzing = ("examples", "positive", "negative", "boundary")
+        # A run that only measures performance sends nothing but safe methods.
+        measuring = config.strategies.performance.enabled and not any(
+            getattr(config.strategies, name).enabled for name in (*fuzzing, "stateful")
+        )
         probes = [
             op
             for op in registry.operations.values()
@@ -203,6 +211,7 @@ class Execution:
             and {"ignored_auth", "auth_enforcement"}.intersection(config.checks.enabled)
             and op.security
             and all(op.security)
+            and (not measuring or op.method in SAFE)
             and selected(config, op.operation_id, op.method, op.path, op.tags)
         ]
         operations = [
@@ -210,7 +219,7 @@ class Execution:
             for op in registry.operations.values()
             if selected(config, op.operation_id, op.method, op.path, op.tags)
         ]
-        fuzzing = ("examples", "positive", "negative", "boundary")
+        plan: list[tuple[str, list[tuple[str, Operation]], bool]] = []
         for phase in (*fuzzing, "user", "deletes", "stateful", "performance"):
             if phase == "deletes":
                 # Generated deletes wait until every fuzzing and user case has been sent, so
@@ -230,9 +239,9 @@ class Execution:
                 enabled = (
                     bool(users) if phase == "user" else getattr(config.strategies, phase).enabled
                 )
-            if not enabled and not (phase == "examples" and probes):
-                continue
-            self.budget.poll()
+            if enabled or (phase == "examples" and probes):
+                plan.append((phase, batches, enabled))
+        for position, (phase, batches, enabled) in enumerate(plan):
             self.attempts = {"complete": 0, "incomplete": 0}
             self.details = {"reproduction": self.attempts}
             if phase == "stateful":
@@ -243,51 +252,83 @@ class Execution:
                 self.events.emit("phase_started", phase=phase, label=PERFORMANCE_LABEL)
             else:
                 self.events.emit("phase_started", phase=phase)
-            if phase == "examples":
-                for op in probes:
-                    self.budget.poll()
-                    strategy = schema[op.path][op.method].as_strategy(
-                        generation_mode=st.GenerationMode.POSITIVE
-                    )
-                    property_cases(
-                        strategy,
-                        config.seed,
-                        1,
-                        partial(self.send, op=op, phase="examples", probe=True),
-                        self.capture,
-                        shrink=False,
-                    )
-            if phase in ("stateful", "performance"):
-                if phase not in hooks:
-                    raise ValueError("Missing phase hook")
-                try:
-                    if phase == "stateful" and "reset" in hooks:
-                        hooks["reset"](self, registry)
-                    hooks[phase](self, registry)
-                except StopRun as stop:
-                    # Cleanup and minimization outcomes stay visible after an early stop.
-                    if self.details:
-                        self.events.emit(
-                            "phase_done",
-                            phase=phase,
-                            skipped=self.skipped,
-                            stopped=str(stop),
-                            **self.details,
+            ordinary = enabled and phase not in ("stateful", "performance")
+            waiting = [op for _, op in batches] if ordinary else []
+            try:
+                self.budget.poll()
+                if phase == "examples":
+                    for op in probes:
+                        self.budget.poll()
+                        strategy = schema[op.path][op.method].as_strategy(
+                            generation_mode=st.GenerationMode.POSITIVE
                         )
-                    raise
-                finally:
-                    if phase == "stateful" and "cleanup" in hooks:
-                        hooks["cleanup"](self, registry)
-            elif enabled:
-                for name, op in batches:
-                    self.budget.poll()
-                    self.operation(
-                        op,
-                        schema,
-                        name,
-                        users.get(op.operation_id, users.get(f"{op.method} {op.path}", [])),
-                    )
+                        property_cases(
+                            strategy,
+                            config.seed,
+                            1,
+                            partial(self.send, op=op, phase="examples", probe=True),
+                            self.capture,
+                            shrink=False,
+                        )
+                if phase in ("stateful", "performance"):
+                    if phase not in hooks:
+                        raise ValueError("Missing phase hook")
+                    try:
+                        if phase == "stateful" and "reset" in hooks:
+                            hooks["reset"](self, registry)
+                        hooks[phase](self, registry)
+                    finally:
+                        if phase == "stateful" and "cleanup" in hooks:
+                            hooks["cleanup"](self, registry)
+                elif enabled:
+                    for name, op in batches:
+                        self.budget.poll()
+                        sent = self.row.cases
+                        try:
+                            self.operation(
+                                op,
+                                schema,
+                                name,
+                                users.get(op.operation_id, users.get(f"{op.method} {op.path}", [])),
+                            )
+                        except StopRun:
+                            if self.row.cases > sent:
+                                waiting.pop(0)
+                            raise
+                        waiting.pop(0)
+            except StopRun as stop:
+                # Cleanup, minimization and unstarted work stay visible after an early stop.
+                later = [
+                    f"{name} ({listed(op for _, op in items)})" if name == "deletes" else name
+                    for name, items, _ in plan[position + 1 :]
+                ]
+                missed = [
+                    *([f"operations {listed(waiting)}"] if waiting else []),
+                    *([f"phases {', '.join(later)}"] if later else []),
+                ]
+                if missed:
+                    self.details["skipped_reason"] = "; ".join(missed)
+                self.events.emit(
+                    "phase_done",
+                    phase=phase,
+                    skipped=self.skipped,
+                    stopped=str(stop),
+                    **self.details,
+                )
+                raise
             self.events.emit("phase_done", phase=phase, skipped=self.skipped, **self.details)
+
+
+def listed(operations: Iterable[Operation], most: int = 10) -> str:
+    """Operation IDs in order, once each, with a count in place of a very long list."""
+    names = list(dict.fromkeys(op.operation_id for op in operations))
+    more = f" and {len(names) - most} more" if len(names) > most else ""
+    return ", ".join(names[:most]) + more
+
+
+def first_line(exc: BaseException) -> str:
+    lines = str(redact(str(exc))).strip().splitlines()
+    return lines[0][:300] if lines else "no message"
 
 
 def describe(exc: BaseException) -> str:
@@ -297,10 +338,9 @@ def describe(exc: BaseException) -> str:
     """
     while isinstance(exc, BaseExceptionGroup):
         exc = exc.exceptions[0]
-    lines = str(redact(str(exc))).strip().splitlines()
     frames = [f for f in traceback.extract_tb(exc.__traceback__) if "api_sentinel" in f.filename]
     where = f" at {Path(frames[-1].filename).name}:{frames[-1].lineno}" if frames else ""
-    return f"{type(exc).__name__}{where}: {lines[0][:300] if lines else 'no message'}"
+    return f"{type(exc).__name__}{where}: {first_line(exc)}"
 
 
 def run(
@@ -327,7 +367,17 @@ def run(
     budget = Budget(config.limits, sink.cancelled)
     target = config.target
     pins = Pins(target.env_kind == "local" or target.allow_private_network)
-    credentials = Credentials(config.auth, session or {}, pins, budget)
+    try:
+        credentials = Credentials(config.auth, session or {}, pins, budget)
+    except WeakCredential:
+        raise
+    except ValueError as exc:
+        missing = [
+            ref
+            for ref in config.auth.references().values()
+            if ref.startswith("env:") and not os.environ.get(ref[4:])
+        ]
+        raise InvalidRun(f"{exc}{': set ' + ', '.join(missing) if missing else ''}") from None
     with credential_scope(values=credentials.masks(), headers=config.auth.secret_names()):
         return _execute(config, sink, credentials, user_yaml, plugins, hooks or {})
 
@@ -392,16 +442,21 @@ def _execute(
     unreachable = False
     try:
         budget.poll()
-        for rule in config.checks.invariants:
-            if rule.name == "environment" or rule.name in config.checks.enabled:
-                raise ValueError("Reserved check name")
-            parse(rule.assertion)
-        # Recheck the stored bundle as untrusted data without enabling file or network refs.
-        validated = load(json.dumps(doc).encode(), stored=True)
-        add_links(validated, config)
-        registry = index(validated)
+        try:
+            for rule in config.checks.invariants:
+                if rule.name == "environment" or rule.name in config.checks.enabled:
+                    raise ValueError("Reserved check name")
+                parse(rule.assertion)
+            # Recheck the stored bundle as untrusted data without enabling file or network refs.
+            validated = load(json.dumps(doc).encode(), stored=True)
+            add_links(validated, config)
+            registry = index(validated)
+        except (KeyError, ValueError) as exc:
+            raise InvalidRun(str(exc)) from exc
         try:
             pin = authorize(config, credentials.pins)
+        except ValueError as exc:
+            raise InvalidRun(str(exc)) from exc
         except OSError:  # The host name did not resolve within the request timeout.
             unreachable = True
             raise
@@ -416,7 +471,7 @@ def _execute(
         execution.execute(st.openapi.from_dict(validated), registry, user_yaml, hooks)
         budget.poll()
         if execution.skipped and not row.cases:
-            raise ValueError("All requests rejected")
+            raise InvalidRun("All requests rejected")
         row.status = "completed"
     except StopRun as stop:
         reason = str(stop)
@@ -429,9 +484,9 @@ def _execute(
         reason = "environment"
     except Exception as exc:  # noqa: BLE001 - terminate worker without exposing raw input
         row.status = "error"
-        reason = "configuration" if isinstance(exc, (KeyError, ValueError)) else "internal"
+        reason = "configuration" if isinstance(exc, InvalidRun) else "internal"
         with credential_scope(values=credentials.masks(), headers=config.auth.secret_names()):
-            failure["message"] = describe(exc)
+            failure["message"] = first_line(exc) if isinstance(exc, InvalidRun) else describe(exc)
     row.finished_at = datetime.now(UTC)
     row.unique_groups = sink.group_count()
     row = _snapshot(row)
@@ -469,7 +524,7 @@ def restore(schema: Any, op: Operation, record: CaseRecord) -> Case:
         "query": {k: v for k, v in request.query.items() if v != MASK},
         "cookies": {k: v for k, v in request.cookies.items() if v != MASK},
     }
-    if request.body is not None:
+    if sent_body(request):
         fields.update(body=request.body, media_type=request.content_type)
     elif request.content_type is not None:
         # A boundary case can send a malformed type without a body. Repeat the header as sent.
@@ -533,7 +588,7 @@ def replay_cases(
         return []
     transport = Transport(config, pin, credentials, cases[0].run_id)
     transport.schemes = registry.security_schemes
-    sequenced = any(record.sequence_id for record in cases)
+    sequenced = any(is_step(record) for record in cases)
     links = discover(schema.as_state_machine(), registry) if sequenced else ()
 
     def replay(record: CaseRecord) -> CaseRecord:
@@ -551,58 +606,71 @@ def replay_cases(
             judged=judged(record),
         )
 
-    def replay_steps(records: list[CaseRecord]) -> None:
+    # Results answer the case at the same position, whatever order they were sent in.
+    results: dict[int, CaseRecord] = {}
+
+    def replay_steps(positions: list[int]) -> None:
         steps = Steps(
             config, transport, registry, links, schema, lambda _: None, cleanup_stats(), "replay"
         )
 
-        def done(actual: CaseRecord) -> None:
-            old = records[len(steps.records) - 1]
-            results.append(
-                actual.model_copy(
-                    update={"sequence_id": old.sequence_id, "step_index": old.step_index}
-                )
+        def done(step: int, actual: CaseRecord) -> None:
+            old = cases[positions[step]]
+            results[positions[step]] = actual.model_copy(
+                update={"sequence_id": old.sequence_id, "step_index": old.step_index}
             )
 
-        repeat(steps, records, done)
-
-    results: list[CaseRecord] = []
+        repeat(steps, [cases[position] for position in positions], done)
 
     async def ordered() -> list[CaseRecord]:
-        batch: list[CaseRecord] = []
+        batch: list[int] = []
 
         async def flush() -> None:
-            if batch:
-                rows = await asyncio.gather(
-                    *(asyncio.to_thread(replay, item) for item in batch), return_exceptions=True
-                )
-                for row in rows:
-                    if isinstance(row, BaseException):
-                        raise row
-                    results.append(row)
-                batch.clear()
+            rows = await asyncio.gather(
+                *(asyncio.to_thread(replay, cases[position]) for position in batch),
+                return_exceptions=True,
+            )
+            for position, row in zip(batch, rows, strict=True):
+                if isinstance(row, BaseException):
+                    raise row
+                results[position] = row
+            batch.clear()
 
-        for seq, group in groupby(cases, key=lambda item: item.sequence_id):
-            if seq:
-                await flush()
-                replay_steps(list(group))
+        # A corpus keeps the order requests were sent in, where other reads can come between the
+        # steps of a sequence. All its steps run together, or it would lose its identifiers.
+        sequences: dict[str, list[int]] = {}
+        for position, record in enumerate(cases):
+            if is_step(record):
+                sequences.setdefault(str(record.sequence_id), []).append(position)
+        for position, record in enumerate(cases):
+            if is_step(record):
+                if steps := sequences.pop(str(record.sequence_id), None):
+                    await flush()
+                    replay_steps(sorted(steps, key=lambda item: cases[item].step_index or 0))
                 continue
-            for record in group:
-                if record.request.method not in {"GET", "HEAD", "OPTIONS"}:
-                    await flush()
-                    results.append(replay(record))
-                    continue
-                batch.append(record)
-                if len(batch) >= config.limits.concurrency:
-                    await flush()
+            if record.request.method not in SAFE:
+                await flush()
+                results[position] = replay(record)
+                continue
+            batch.append(position)
+            if len(batch) >= config.limits.concurrency:
+                await flush()
         await flush()
-        return results
+        return [results[position] for position in range(len(cases))]
 
     with credential_scope(values=credentials.masks(), headers=config.auth.secret_names()):
         try:
             return asyncio.run(ordered())
-        except StopRun:
-            raise ReplayLimit(results) from None
+        except (StopRun, ValueError) as exc:
+            last = next(reversed(results.values()), None)
+            # Without an answer the next step has no identifier to use, which is not its fault.
+            unanswered = isinstance(exc, ValueError) and last is not None and not last.response
+            if transport.unreachable or unanswered:
+                raise ConnectionError("Target did not answer") from None
+            if isinstance(exc, ValueError):
+                raise
+            done = takewhile(lambda position: position in results, range(len(cases)))
+            raise ReplayLimit([results[position] for position in done]) from None
 
 
 def replay_sequence(
@@ -615,7 +683,7 @@ def replay_sequence(
 ) -> list[CaseRecord]:
     """Replay one stored sequence, whether or not it contains a failure."""
     steps = sorted(
-        (case for case in cases if case.sequence_id == sequence_id),
+        (case for case in cases if case.sequence_id == sequence_id and is_step(case)),
         key=lambda case: case.step_index or 0,
     )
     if not sequence_id or not steps or [c.step_index for c in steps] != list(range(len(steps))):
@@ -644,7 +712,7 @@ def performance(execution: Execution, registry: Registry) -> None:
                 strategy, config.seed, 1, partial(collect, op=op), execution.capture, shrink=False
             )
     if not samples:
-        raise ValueError("No safe operations for performance testing")
+        raise InvalidRun("No safe operations for performance testing")
 
     completed = 0
 
@@ -671,11 +739,14 @@ def performance(execution: Execution, registry: Registry) -> None:
             *(worker() for _ in range(limits.concurrency)), return_exceptions=True
         )
         failure = next((item for item in outcomes if isinstance(item, BaseException)), None)
+        if execution.budget.stopped == "unreachable":
+            # Workers can also stop for a limit. The failed connection came first.
+            failure = StopRun("unreachable")
         if isinstance(failure, StopRun) and str(failure) in ("requests", "time"):
             return
         if failure:
             raise failure
-        raise ValueError("No valid performance samples")
+        raise InvalidRun("No valid performance samples")
 
     start = monotonic()
     try:

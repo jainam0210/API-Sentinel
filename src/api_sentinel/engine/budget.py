@@ -9,6 +9,10 @@ class StopRun(BaseException):
     """Escape Hypothesis without shrinking a cancellation or a budget stop."""
 
 
+class InvalidRun(ValueError):
+    """Settings the user can correct. Any other ValueError is a defect in the tool."""
+
+
 class Budget:
     """Capacity-one token bucket shared by target traffic and token requests."""
 
@@ -32,10 +36,15 @@ class Budget:
         )
 
     def stop(self, reason: str) -> StopRun:
-        self.stopped = reason
-        return StopRun(reason)
+        # Nothing was ever sent to an unreachable target, so no other reason can replace it.
+        if self.stopped != "unreachable":
+            self.stopped = reason
+        return StopRun(self.stopped)
 
     def poll(self) -> None:
+        # Every worker stops, including one that is waiting for its turn to send.
+        if self.stopped == "unreachable":
+            raise StopRun("unreachable")
         if not self.cleaning and self.cancelled():
             raise self.stop("cancelled")
         if monotonic() >= self.deadline():

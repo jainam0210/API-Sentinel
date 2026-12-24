@@ -34,6 +34,25 @@ def origin(url: str) -> Origin:
     return p.scheme, host, p.port or (443 if p.scheme == "https" else 80)
 
 
+def loopback(address: str) -> bool:
+    ip = ipaddress.ip_address(address)
+    if isinstance(ip, ipaddress.IPv6Address):
+        ip = ip.ipv4_mapped or ip
+    return ip.is_loopback
+
+
+def is_loopback_host(host: str) -> bool:
+    """Whether a URL host is this machine: a loopback address or the name localhost.
+
+    authorize() still checks that localhost was pinned to a loopback address.
+    """
+    host = host.lower().rstrip(".")
+    try:
+        return host == "localhost" or loopback(host)
+    except ValueError:
+        return False
+
+
 @dataclass(frozen=True)
 class Pin:
     origin: Origin
@@ -90,7 +109,10 @@ def authorize(config: RunConfig, pins: Pins) -> Pin:
     pin = pins.pin(
         str(t.base_url), timeout=min(config.limits.max_run_seconds, config.limits.request_timeout_s)
     )
-    if not ipaddress.ip_address(pin.address).is_loopback and (
+    if pin.origin[1] == "localhost" and not loopback(pin.address):
+        # The name alone gives a target its local defaults, so it has to mean this machine.
+        raise ValueError("localhost resolved to an address outside this machine")
+    if not loopback(pin.address) and (
         not t.authorized_by.strip() or t.authorized_at > datetime.now(UTC)
     ):
         raise ValueError("Named, timed authorization required")

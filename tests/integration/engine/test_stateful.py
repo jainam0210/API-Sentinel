@@ -13,6 +13,7 @@ from api_sentinel.analysis.grouping import failure_record
 from api_sentinel.contracts import RunConfig
 from api_sentinel.contracts.config import Limits
 from api_sentinel.engine import orchestrator
+from api_sentinel.engine.capture import is_step
 from api_sentinel.engine.phases.stateful import Link, add_links, removes
 from api_sentinel.spec.registry import index
 from api_sentinel.spec.validate import load
@@ -33,7 +34,8 @@ NEW = {
     "type": "object",
     "required": ["name"],
     "additionalProperties": False,
-    "properties": {"name": {"type": "string", "enum": ["a", "b"]}},
+    # The run recognises rows it created by the text it put in the note.
+    "properties": {"name": {"type": "string", "enum": ["a", "b"]}, "note": {"type": "string"}},
 }
 # No links are declared. The library has to infer them from the schemas.
 DOC = {
@@ -144,12 +146,15 @@ def items():
                     status, reply = sink.existing, sink.items["7"]
                 elif self.command == "POST":
                     try:
-                        name = json.loads(body)["name"]
+                        sent = json.loads(body)
+                        name, note = sent["name"], sent.get("note", "")
+                        if not isinstance(note, str):
+                            raise TypeError
                     except (ValueError, KeyError, TypeError):
                         status = 400
                     else:
                         sink.next += 1
-                        reply = {"id": sink.next, "name": name}
+                        reply = {"id": sink.next, "name": name, "note": note}
                         sink.items[str(sink.next)] = reply
                         status = 201
                 elif key in sink.items:
@@ -236,7 +241,10 @@ def test_stopped_stored_replay_cleans_up(items, declared):
     sequence = next(
         rows
         for key in ids
-        if (rows := [c for c in items.cases if c.sequence_id == key])[0].response.status == 201
+        if (rows := [c for c in items.cases if c.sequence_id == key and is_step(c)])[
+            0
+        ].response.status
+        == 201
     )
     # Drop the recorded delete so that only teardown can remove the resource.
     sequence = [c for c in sequence if c.operation_id != "remove"]
@@ -362,7 +370,7 @@ def test_stored_inferred_sequence_uses_fresh_ids(items):
     items.answer = lambda method, key: 500 if method == "GET" else None
     row = items.execute()
     failed = next(first for first, _, _ in items.found if first.step_index)
-    sequence = [c for c in items.cases if c.sequence_id == failed.sequence_id]
+    sequence = [c for c in items.cases if c.sequence_id == failed.sequence_id and is_step(c)]
     before = items.next
     actual = orchestrator.replay_sequence(row.config, items.cases, items.doc, failed.sequence_id)
     assert [c.operation_id for c in actual] == [c.operation_id for c in sequence]
