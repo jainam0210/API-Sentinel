@@ -8,6 +8,7 @@ import type { Data } from '../api/client'
 import { Badge, Empty, ErrorText, Field, formData, list, methods, Page, Panel, QueryState, readOnlyMethods } from '../components/dashboard'
 import { ProjectSelect, SpecSelect, VersionSelect } from '../components/selectors'
 import { Button } from '../components/ui/button'
+import type { HelpTopic } from '../fieldHelp'
 
 const strategies = [
   ['examples', 'Spec examples'], ['positive', 'Positive'], ['negative', 'Negative'], ['boundary', 'Boundary'],
@@ -40,7 +41,9 @@ const authFields = {
   none: [], bearer: [['token', 'Token reference']], api_key: [['key', 'Key reference']],
   basic: [['username', 'Username reference'], ['password', 'Password reference']],
   headers: [], oauth2_cc: [['client_id', 'Client ID reference'], ['client_secret', 'Client secret reference']],
-}
+} as const satisfies Record<Data['AuthConfig']['kind'], readonly (readonly [HelpTopic, string])[]>
+export const referenceMessage = 'Use env:VARIABLE or session:ID'
+export const keyNameMessage = 'Enter the key name, for example X-API-Key.'
 
 type AuthValue = Data['AuthConfig']['values'][string]
 const referenceOf = (value?: AuthValue) => typeof value === 'object' ? value.ref : value
@@ -51,6 +54,15 @@ function headerEntry(line: string): [string, AuthValue] {
   const [ref = '', flag, ...extra] = rest.split(/\s+/)
   if (!flag) return [name, ref]
   return [name, flag === 'secret:false' && !extra.length ? { ref, secret: false } : '']
+}
+
+/** Line numbers of header references that are not Name=env:VARIABLE or Name=session:ID. */
+export function invalidHeaderLines(text: string) {
+  return text.split('\n').flatMap((line, index) => {
+    if (!line.trim()) return []
+    const [name, value] = headerEntry(line)
+    return name && isReference.test(referenceOf(value) ?? '') ? [] : [index + 1]
+  })
 }
 
 const headerLine = ([name, value]: [string, AuthValue]) =>
@@ -66,7 +78,9 @@ function authConfig(form: FormData, kind: Data['AuthConfig']['kind']): Data['Aut
   const auth: Data['AuthConfig'] = { kind, values: Object.fromEntries(entries), scopes: [] }
   if (kind === 'api_key') {
     auth.location = form.get('location') as Data['AuthConfig']['location']
-    auth.name = String(form.get('keyName')).trim()
+    auth.name = String(form.get('keyName') ?? '').trim()
+    // Without a name the key would silently not be sent.
+    if (!auth.name) throw new Error(keyNameMessage)
   }
   if (kind === 'oauth2_cc') {
     auth.token_url = String(form.get('tokenUrl'))
@@ -75,30 +89,56 @@ function authConfig(form: FormData, kind: Data['AuthConfig']['kind']): Data['Aut
   return auth
 }
 
+function ReferenceField({ id, label, initial }: { id: HelpTopic; label: string; initial?: AuthValue }) {
+  const [text, setText] = useState(referenceOf(initial) ?? '')
+  const [checked, setChecked] = useState(false)
+  return <Field label={label} hint="env:VARIABLE or session:ID" info={id}
+    error={checked && !isReference.test(text) ? referenceMessage : undefined}>
+    <input name={id} value={text} onChange={event => setText(event.target.value)} onBlur={() => setChecked(true)}
+      onInvalid={() => setChecked(true)} pattern={referencePattern} autoComplete="off" required />
+  </Field>
+}
+
+function KeyNameField({ initial }: { initial?: string }) {
+  const [text, setText] = useState(initial ?? '')
+  const [checked, setChecked] = useState(false)
+  return <Field label="Key name" info="keyName" error={checked && !text.trim() ? keyNameMessage : undefined}>
+    <input name="keyName" required placeholder="X-API-Key" value={text} onChange={event => setText(event.target.value)}
+      onBlur={() => setChecked(true)} onInvalid={() => setChecked(true)} autoComplete="off" />
+  </Field>
+}
+
+function HeaderReferences({ initial }: { initial?: Data['AuthConfig'] }) {
+  const [text, setText] = useState(() => Object.entries(initial?.values ?? {}).map(headerLine).join('\n'))
+  const [checked, setChecked] = useState(false)
+  const bad = invalidHeaderLines(text)
+  return <Field label="Header references" info="headerRefs"
+    hint="One header per line, for example X-Service-Key=env:SERVICE_KEY. End a line with secret:false for an identifier such as a tenant ID."
+    error={checked && bad.length ? `${referenceMessage} after Name= (check line ${bad.join(', ')}).` : undefined}>
+    <textarea name="headerRefs" required rows={3} spellCheck={false} autoComplete="off" value={text}
+      onChange={event => setText(event.target.value)} onBlur={() => setChecked(true)} onInvalid={() => setChecked(true)} />
+  </Field>
+}
+
 function Authentication({ kind, change, initial }: {
   kind: Data['AuthConfig']['kind']; change: (kind: Data['AuthConfig']['kind']) => void; initial?: Data['AuthConfig']
 }) {
   return <Panel title="Authentication"><div className="fields">
-    <Field label="Authentication type"><select value={kind} onChange={event => change(event.target.value as typeof kind)}>
+    <Field label="Authentication type" info="authKind"><select value={kind} onChange={event => change(event.target.value as typeof kind)}>
       {authKinds.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
     </select></Field>
-    {authFields[kind].map(([id, label]) => <Field key={id} label={label} hint="env:VARIABLE or session:ID">
-      <input name={id} defaultValue={referenceOf(initial?.values[id])} pattern={referencePattern} autoComplete="off" required />
-    </Field>)}
+    {authFields[kind].map(([id, label]) => <ReferenceField key={id} id={id} label={label} initial={initial?.values[id]} />)}
     {kind === 'api_key' && <>
-      <Field label="Key location"><select name="location" defaultValue={initial?.location ?? 'header'}><option value="header">Header</option>
+      <Field label="Key location" info="keyLocation"><select name="location" defaultValue={initial?.location ?? 'header'}><option value="header">Header</option>
         <option value="query">Query</option><option value="cookie">Cookie</option></select></Field>
-      <Field label="Key name"><input name="keyName" required defaultValue={initial?.name ?? ''} /></Field>
+      <KeyNameField initial={initial?.name ?? undefined} />
     </>}
     {kind === 'oauth2_cc' && <>
-      <Field label="Token URL"><input name="tokenUrl" type="url" required defaultValue={initial?.token_url ?? ''} /></Field>
-      <Field label="Scopes" hint="Separate scopes with commas."><input name="scopes" defaultValue={initial?.scopes.join(', ')} /></Field>
+      <Field label="Token URL" info="tokenUrl"><input name="tokenUrl" type="url" required defaultValue={initial?.token_url ?? ''} /></Field>
+      <Field label="Scopes" info="scopes" hint="Separate scopes with commas."><input name="scopes" defaultValue={initial?.scopes.join(', ')} /></Field>
     </>}
   </div>
-    {kind === 'headers' && <Field label="Header references" hint="One header per line, for example X-Service-Key=env:SERVICE_KEY. End a line with secret:false for an identifier such as a tenant ID.">
-      <textarea name="headerRefs" required rows={3} spellCheck={false} autoComplete="off"
-        defaultValue={Object.entries(initial?.values ?? {}).map(headerLine).join('\n')} />
-    </Field>}
+    {kind === 'headers' && <HeaderReferences initial={initial} />}
   </Panel>
 }
 
@@ -175,7 +215,7 @@ function RunEditor({ project, version, selected, saved }: {
   return <form onSubmit={submit} className="stack">
     <Panel title="Target and selection">
       <QueryState query={targets} loading="targets">
-        {targets.data?.length ? <Field label="Target"><select required value={targetId} onChange={event => {
+        {targets.data?.length ? <Field label="Target" info="runTarget"><select required value={targetId} onChange={event => {
           setTargetId(event.target.value); setOverride(false)
         }}>
           <option value="">Choose an authorized target</option>
@@ -197,9 +237,9 @@ function RunEditor({ project, version, selected, saved }: {
         : selected.methods.length ? `Selected methods · ${list(selected.methods)}`
           : selected.operation_ids.length ? 'Selected operations' : 'Whole specification by default'}</p>
       <div className="fields">
-        <Field label="Include operation IDs" hint="Separate IDs with commas."><input name="operationIds" defaultValue={selected.operation_ids.join(', ')} /></Field>
-        <Field label="Exclude operation IDs" hint="Separate IDs with commas."><input name="exclude" defaultValue={selected.exclude.join(', ')} /></Field>
-        <Field label="Include path pattern"><input name="pathGlob" defaultValue={selected.path_glob} /></Field>
+        <Field label="Include operation IDs" info="includeOperations" hint="Separate IDs with commas."><input name="operationIds" defaultValue={selected.operation_ids.join(', ')} /></Field>
+        <Field label="Exclude operation IDs" info="excludeOperations" hint="Separate IDs with commas."><input name="exclude" defaultValue={selected.exclude.join(', ')} /></Field>
+        <Field label="Include path pattern" info="pathGlob"><input name="pathGlob" defaultValue={selected.path_glob} /></Field>
       </div>
     </Panel>
     <Panel title="Strategies"><fieldset className="checkbox-group"><legend>Generation and execution</legend>
@@ -217,13 +257,13 @@ function RunEditor({ project, version, selected, saved }: {
       {enabled.has('performance') && !restricted && <p className="notice info">Controlled measurement, not a load test.</p>}
     </Panel>
     <Panel title="Budgets and limits"><div className="fields">
-      {limits.map(([id, label, fallback, max, step]) => <Field key={id} label={label}>
+      {limits.map(([id, label, fallback, max, step]) => <Field key={id} label={label} info={id}>
         {id === 'rate_limit_rps'
           ? <input type="number" name={id} required min={0} max={restricted ? 2 : max} step={step}
             value={restricted && Number(rate) > 2 ? '2' : rate} onChange={event => setRate(event.target.value)} />
           : <input type="number" name={id} required min={step === 'any' ? 0 : 1} max={max} step={step} defaultValue={saved?.limits[id] ?? fallback} />}
       </Field>)}
-      <Field label="Seed" hint="Leave blank to let the server generate it."><input name="seed" type="number" min={0}
+      <Field label="Seed" info="seed" hint="Leave blank to let the server generate it."><input name="seed" type="number" min={0}
         max={Number.MAX_SAFE_INTEGER} defaultValue={saved?.seed} /></Field>
     </div></Panel>
     <Authentication kind={kind} change={setKind} initial={saved?.auth} />

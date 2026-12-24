@@ -1,5 +1,6 @@
+import { useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, runPath, value } from '../api/client'
 import type { Data } from '../api/client'
@@ -7,6 +8,7 @@ import { Badge, coverageLabel, Empty, list, Metrics, Page, Panel, QueryState, st
 import { explorerLink } from '../components/selectors'
 import { Button } from '../components/ui/button'
 import { activeRun } from './Runs'
+import { FailureTable } from './Failures'
 
 type CoverageData = Data['CoverageReport']
 
@@ -88,8 +90,12 @@ function Phases({ phases }: { phases: Data['PhaseSummary'][] }) {
   </section>) : <Empty>No phase had anything to report.</Empty>}</Panel>
 }
 
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
+
 function ResultDetails({ report }: { report: Data['Report'] }) {
   const { run, failures, groups, coverage, performance } = report
+  const [params, setParams] = useSearchParams()
+  const allCategories = useRef<HTMLButtonElement>(null)
   const endpoints = new Set([
     ...coverage.operations.map(op => op.operation_id), ...performance.operations.map(op => op.operation_id),
     ...failures.map(failure => failure.operation_id),
@@ -101,6 +107,18 @@ function ResultDetails({ report }: { report: Data['Report'] }) {
     endpointFailures.set(failure.operation_id, (endpointFailures.get(failure.operation_id) ?? 0) + 1)
     categories.set(failure.category, (categories.get(failure.category) ?? 0) + 1)
   }
+  // The chosen category lives in the address, so a filtered view can be shared and reloaded.
+  const requested = params.get('category') ?? ''
+  const category = categories.has(requested) ? requested : ''
+  const shownFailures = category ? failures.filter(failure => failure.category === category) : failures
+  const shownGroupIds = new Set(shownFailures.map(failure => failure.group_id))
+  const shownGroups = category ? groups.filter(group => shownGroupIds.has(group.id)) : groups
+  const filter = (next: string) => setParams(previous => {
+    const updated = new URLSearchParams(previous)
+    if (next) updated.set('category', next)
+    else updated.delete('category')
+    return updated
+  }, { replace: true })
   return <>
     {activeRun(run.status) && <p className="notice info">This run is active. Results may be partial.</p>}
     {run.config.allow_unsafe_production && <p className="notice danger">Unsafe production override enabled for this run.</p>}
@@ -121,16 +139,29 @@ function ResultDetails({ report }: { report: Data['Report'] }) {
       })}
     </Table> : <Empty>No endpoint results recorded.</Empty>}</Panel>
     <div className="two-column">
-      <Panel title="Failure categories">{categories.size ? <ul className="plain-list">
-        {[...categories].sort((a, b) => b[1] - a[1]).map(([category, count]) => <li key={category} className="line row">
-          <span className="sentence-case">{words(category)}</span><strong>{count}</strong>
-        </li>)}</ul> : <Empty>No failure observations.</Empty>}</Panel>
-      <Panel title="Unique failure groups">{groups.length ? <ul className="plain-list">
-        {groups.map(group => <li key={group.id} className="line row">
+      <Panel title="Failure categories">{categories.size ? <>
+        <p className="muted">Choose a category to show only its failure groups and observations.</p>
+        <ul className="plain-list filter-list" aria-label="Filter by failure category">
+          <li><button ref={allCategories} type="button" className="filter-button" aria-pressed={!category} onClick={() => filter('')}>
+            <span>All categories</span><strong>{failures.length}</strong></button></li>
+          {[...categories].sort((a, b) => b[1] - a[1]).map(([name, count]) => <li key={name}>
+            <button type="button" className="filter-button" aria-pressed={category === name} onClick={() => filter(category === name ? '' : name)}>
+              <span className="sentence-case">{words(name)}</span><strong>{count}</strong></button>
+          </li>)}</ul></> : <Empty>No failure observations.</Empty>}</Panel>
+      <Panel title="Unique failure groups">{shownGroups.length ? <ul className="plain-list">
+        {shownGroups.map(group => <li key={group.id} className="line row">
           <Link to={`/failures/groups/${encodeURIComponent(group.id)}`}>Group {group.id}</Link>
           <span>{group.occurrences} {group.occurrences === 1 ? 'occurrence' : 'occurrences'} <Badge value={group.status} /></span>
         </li>)}</ul> : <Empty>No failure groups.</Empty>}</Panel>
     </div>
+    {category && <div className="filter-status notice info" role="status">
+      <span>Showing {plural(shownGroups.length, 'failure group')} and {plural(shownFailures.length, 'failure observation')} in <strong className="sentence-case">{words(category)}</strong>.</span>
+      {/* This button disappears with the filter, so focus moves to the list. */}
+      <Button onClick={() => { filter(''); allCategories.current?.focus() }}>Show all categories</Button>
+    </div>}
+    <Panel title="Failure observations in this run">
+      <FailureTable failures={shownFailures} related={failures} showRun={false} />
+    </Panel>
     <Phases phases={report.phases ?? []} />
     <Latency operations={performance.operations} />
     <Coverage report={coverage} />

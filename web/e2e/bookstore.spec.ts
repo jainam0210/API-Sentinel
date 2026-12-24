@@ -75,7 +75,8 @@ test('bookstore runs, progress, failure replay, regression, exports and retentio
   await expect(replayPanel.getByText(`HTTP ${replay.response?.status}`, { exact: true })).toBeVisible()
   await screenshot(page, 'failure-inspector')
   await page.getByRole('link', { name: 'Failures', exact: true }).first().click()
-  await expect(page.locator(`table a[href="${failurePath}"]`)).toBeVisible()
+  // The operation link; failures of the same request also link here (I-16).
+  await expect(page.locator(`table a[href="${failurePath}"]`).filter({ has: page.locator('code') })).toBeVisible()
   await screenshot(page, 'failures')
 
   await page.goto(configuration)

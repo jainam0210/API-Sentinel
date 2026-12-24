@@ -14,14 +14,41 @@ export function useFailures(project: string, enabled = true) {
   })
 }
 
-function FailureTable({ failures }: { failures: Data['Failure'][] }) {
-  return failures.length ? <Table headings={['Operation', 'Category', 'Classification', 'Reproducibility', 'Run']}>
-    {failures.map(failure => <tr key={failure.id}>
-      <td><Link to={`/failures/${encodeURIComponent(failure.id)}`}><code>{failure.operation_id}</code></Link></td>
+const requestKey = (failure: Data['Failure']) => `${failure.run_id}\u0000${failure.original_case_id}`
+
+/** Other failures observed on the same request: same run and same original case. */
+export function sameRequest(failure: Data['Failure'], candidates: readonly Data['Failure'][]) {
+  return candidates.filter(item => item.id !== failure.id && requestKey(item) === requestKey(failure))
+}
+
+/** Keeps the first-seen order but places failures from one request next to each other. */
+export function bySameRequest(failures: readonly Data['Failure'][]) {
+  const requests = new Map<string, Data['Failure'][]>()
+  for (const failure of failures) requests.set(requestKey(failure), [...requests.get(requestKey(failure)) ?? [], failure])
+  return [...requests.values()].flat()
+}
+
+function SameRequest({ others }: { others: Data['Failure'][] }) {
+  if (!others.length) return null
+  return <small>Same request as {others.map((other, index) => <span key={other.id}>{index ? ', ' : ''}
+    <Link to={`/failures/${encodeURIComponent(other.id)}`} className="sentence-case">{words(other.category)}</Link>
+  </span>)}</small>
+}
+
+export function FailureTable({ failures, related = failures, showRun = true }: {
+  failures: Data['Failure'][]; related?: readonly Data['Failure'][]; showRun?: boolean
+}) {
+  return failures.length ? <Table headings={['Operation', 'Category', 'Classification', 'Reproducibility', ...showRun ? ['Run'] : []]}>
+    {bySameRequest(failures).map(failure => {
+      const others = sameRequest(failure, related)
+      return <tr key={failure.id} className={others.length ? 'same-request' : undefined}>
+      <td><Link to={`/failures/${encodeURIComponent(failure.id)}`}><code>{failure.operation_id}</code></Link>
+        <SameRequest others={others} /></td>
       <td className="sentence-case">{words(failure.category)}</td><td><Badge value={failure.classification} /></td>
       <td><Badge value={failure.reproducibility} /></td>
-      <td><Link to={`/runs/${encodeURIComponent(failure.run_id)}`}>Run {failure.run_id}</Link></td>
-    </tr>)}
+      {showRun && <td><Link to={`/runs/${encodeURIComponent(failure.run_id)}`}>Run {failure.run_id}</Link></td>}
+    </tr>
+    })}
   </Table> : <Empty>No failures recorded.</Empty>
 }
 
@@ -120,7 +147,8 @@ function History({ groupId, exclude }: { groupId: string; exclude?: string }) {
         <dt>Last seen</dt><dd><Link to={`/runs/${encodeURIComponent(group.data.last_seen_run)}`}>Run {group.data.last_seen_run}</Link></dd>
       </dl>
       <QueryState query={failures} loading="group history">
-        <FailureTable failures={failures.data?.filter(item => item.group_id === groupId && item.id !== exclude) ?? []} />
+        <FailureTable failures={failures.data?.filter(item => item.group_id === groupId && item.id !== exclude) ?? []}
+          related={failures.data ?? []} />
       </QueryState>
     </> : <Empty>No group details available.</Empty>}
   </QueryState>
@@ -132,6 +160,20 @@ export function FailureGroup() {
     <Page title="Failure group" description={`Group ${groupId}`} back={{ to: '/failures', text: 'Failures' }} />
     <Panel title="Group history"><History groupId={groupId} /></Panel>
   </>
+}
+
+function SameRequestFailures({ failure, project }: { failure: Data['Failure']; project: string }) {
+  const failures = useFailures(project)
+  const others = sameRequest(failure, failures.data ?? [])
+  if (!others.length) return null
+  return <section aria-labelledby={`same-${failure.id}`} className="subsection">
+    <h3 id={`same-${failure.id}`}>Other failures from this request</h3>
+    <p className="muted">The same request also failed these checks.</p>
+    <ul className="plain-list">{others.map(other => <li key={other.id} className="line row">
+      <Link to={`/failures/${encodeURIComponent(other.id)}`} className="sentence-case">{words(other.category)}</Link>
+      <code>{other.check_name}</code>
+    </li>)}</ul>
+  </section>
 }
 
 function FailureDetail({ failure }: { failure: Data['Failure'] }) {
@@ -169,6 +211,7 @@ function FailureDetail({ failure }: { failure: Data['Failure'] }) {
       {exportCase.isPending && <p role="status">Preparing export…</p>}
       {exportCase.isSuccess && <p role="status">Export downloaded.</p>}
       <ErrorText error={replay.error} />
+      {run.data && <SameRequestFailures failure={failure} project={run.data.config.project_id} />}
     </Panel>
     {replay.data && <CaseCapture title="Replay result" record={replay.data} />}
     <Captures failure={failure} />
