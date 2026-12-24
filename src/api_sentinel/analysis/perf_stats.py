@@ -62,7 +62,27 @@ def sample(case: CaseRecord) -> Sample:
         ok=case.response is not None
         and case.response.status < 500
         and all(check.result != "fail" for check in case.checks),
-        timeout=case.response is None and any(check.name == "timeout" for check in case.checks),
+        timeout=timed_out(case),
+    )
+
+
+def timed_out(case: CaseRecord) -> bool:
+    """The transport records a timeout as the message of an environment check."""
+    return case.response is None and any(
+        check.name == "timeout" or (check.name == "environment" and check.message == "timeout")
+        for check in case.checks
+    )
+
+
+def cut_short(case: CaseRecord, config: RunConfig) -> bool:
+    """Whether the run's own time limit ended this request before its timeout."""
+    return timed_out(case) and case.elapsed_ms < 950 * config.limits.request_timeout_s
+
+
+def usable(case: CaseRecord) -> bool:
+    """Whether the latency belongs to the API and not to a timeout, a lost link or throttling."""
+    return case.response is not None and not any(
+        check.name == "environment" and check.result == "fail" for check in case.checks
     )
 
 
@@ -135,7 +155,7 @@ def threshold_failures(run_id: str, config: RunConfig, cases: list[CaseRecord]) 
     limits = thresholds(config).p95_ms
     if not config.strategies.performance.enabled or not limits:
         return []
-    samples = [case for case in cases if case.phase == "performance"]
+    samples = [case for case in cases if case.phase == "performance" and usable(case)]
     for case in samples:
         alias = f"{case.request.method} {case.request.path_template}"
         if alias in limits:
@@ -167,3 +187,32 @@ def threshold_failures(run_id: str, config: RunConfig, cases: list[CaseRecord]) 
             )
         )
     return failures
+
+
+# With more than this share of samples missing, the 95th percentile could be one of them.
+LOST_SHARE = 0.05
+
+
+def unevaluated_thresholds(config: RunConfig, cases: list[CaseRecord]) -> list[str]:
+    """Why each requested threshold that was not exceeded cannot count as met."""
+    if not config.strategies.performance.enabled:
+        return []
+    gaps = []
+    for key, limit in thresholds(config).p95_ms.items():
+        samples = [
+            case
+            for case in cases
+            if case.phase == "performance"
+            and key in (case.operation_id, f"{case.request.method} {case.request.path_template}")
+            and not cut_short(case, config)
+        ]
+        measured = sorted(case.elapsed_ms for case in samples if usable(case))
+        lost = len(samples) - len(measured)
+        if not measured:
+            reason = "no usable samples"
+        elif lost / len(samples) > LOST_SHARE and percentile(measured, 0.95) <= limit:
+            reason = f"{lost} of {len(samples)} samples were lost to environment errors"
+        else:
+            continue
+        gaps.append(f"Performance threshold not evaluated for {key}: {reason}")
+    return gaps

@@ -13,6 +13,7 @@ from referencing.exceptions import Unresolvable
 from yaml import YAMLError
 
 from api_sentinel.analysis import preflight
+from api_sentinel.analysis.perf_stats import unevaluated_thresholds, validate_keys
 from api_sentinel.analysis.regression import attach_failures
 from api_sentinel.analysis.regression import compare as compare_runs
 from api_sentinel.analysis.regression import options as regression_options
@@ -20,6 +21,9 @@ from api_sentinel.contracts.api import SpecImport
 from api_sentinel.contracts.config import RunConfig
 from api_sentinel.contracts.results import Comparison, DiffRequest
 from api_sentinel.diff import oasdiff_runner, policy
+from api_sentinel.engine.capture import is_step
+from api_sentinel.engine.phases.generate import CaseFileError, user_file
+from api_sentinel.engine.phases.generate import user_cases as parse_cases
 from api_sentinel.engine.plugins import load_plugins
 from api_sentinel.reports.render import canonical, failure_export, report_export, script_metadata
 from api_sentinel.reports.reproduction import ReplayCase, build, confirmed_curl
@@ -29,7 +33,7 @@ from api_sentinel.server.ingestion import from_text, registry
 from api_sentinel.spec.registry import security_schemes
 from api_sentinel.spec.validate import load
 from api_sentinel.store.capture import run_scope
-from api_sentinel.store.repo import Repository
+from api_sentinel.store.repo import Conflict, Repository
 from api_sentinel.store.retention import collect
 
 from .configuration import (
@@ -50,6 +54,8 @@ from .execution import (
     replay_cases,
     run_in_process,
     runtime_config,
+    unreachable,
+    violations,
 )
 from .output import (
     DEFAULT_FAIL_ON,
@@ -58,6 +64,7 @@ from .output import (
     compare_archive,
     exit_code,
     formats,
+    incomplete,
     load_archive,
     policy_tokens,
     run_json,
@@ -211,15 +218,12 @@ def execute(
         requested = formats(csv_values(format))
         policies = policy_tokens(csv_values(fail_on))
         doc = read(spec)
-        from api_sentinel.analysis.perf_stats import validate_keys
-
         validate_keys(config, registry(doc))
         plugins = load_plugins(plugin or [])
         user_cases = user_yaml.read_text() if user_yaml else ""
         if user_cases:
-            from api_sentinel.engine.phases.generate import user_file
-
             links = user_file(user_cases).get("links")
+            parse_cases(user_cases)  # Report a bad case before anything is sent or stored.
             if links:
                 config.strategies.stateful.options["links"] = links
                 config = type(config).model_validate(config)
@@ -274,6 +278,12 @@ def execute(
             if not (quiet or as_json):
                 sink.observer = Progress()
             result, cases = run_in_process(engine, sink)
+            # A stored run's report does not know these yet, so every report written here does.
+            result.limitations.extend(
+                clean_text(gap)
+                for gap in unevaluated_thresholds(config, cases)
+                if clean_text(gap) not in result.limitations
+            )
             data = {item.id: item for item in cases}
             examples = []
             if any(fmt in {"curl", "pytest"} for fmt in requested):
@@ -298,6 +308,7 @@ def execute(
                         examples.append(example)
             comparison = compare_archive(baseline, result, cases) if baseline else None
             written: list[str] = []
+            summarized = False
             if report_dir is not None:
                 files = write_reports(report_dir, result, cases, requested, examples, comparison)
                 written = list(files.values())
@@ -322,9 +333,13 @@ def execute(
                 )
                 typer.echo(export.content, nl=False)
             else:
+                summarized = True
                 typer.echo(
                     summary(result, cases, checked.limitations, written, comparison), nl=False
                 )
+            if not summarized:
+                for line in incomplete(result, cases):
+                    typer.echo(clean_text(line), err=True)
             if code := exit_code(result, cases, policies, comparison):
                 raise typer.Exit(code)
         finally:
@@ -427,6 +442,11 @@ def test(
                 else None
             )
         )
+        baseline_input = choose(baseline, "baseline", settings.get("baseline"))
+        if baseline_input:
+            # Different seeds send different requests, which cannot be compared. A chosen seed wins.
+            old, _ = load_archive(Path(baseline_input))
+            seed = choose(seed, "seed", settings.get("seed"), old.run.config.seed)
         run_config = config_for(
             settings,
             base_url=base_url,
@@ -441,7 +461,6 @@ def test(
             relative_latency_threshold=relative_latency_threshold,
         )
         directory = choose(report_dir, "report_dir", settings.get("report_dir"))
-        baseline_input = choose(baseline, "baseline", settings.get("baseline"))
         selected_format = choose(format, "format", settings.get("format"), "json")
         if as_json and include_secrets:
             abort("--json and --include-secrets cannot be combined", 2)
@@ -465,7 +484,7 @@ def test(
             project_name=project,
             as_json=as_json,
         )
-    except (ConfigError, WeakCredential) as exc:
+    except (ConfigError, WeakCredential, CaseFileError) as exc:
         abort(str(exc), 2)
     except (OSError, ValueError, TypeError):
         abort("Invalid test configuration or input file", 2)
@@ -532,7 +551,7 @@ def replay(
     try:
         item = ReplayCase.model_validate_json(failure.read_bytes())
         case = item.case
-        if case.request.body_truncated or case.sequence_id is not None:
+        if case.request.body_truncated or is_step(case):
             abort("Replay a saved sequence with: replay-sequence RUN_ID SEQUENCE_ID", 2)
         run_config = config_for(
             read_config(
@@ -548,6 +567,8 @@ def replay(
         result = replay_cases(engine_adapter(), runtime_config(run_config), [case], document)[0]
     except (ConfigError, WeakCredential) as exc:
         abort(str(exc), 2)
+    except Conflict as exc:
+        abort(str(exc), 3 if unreachable(exc) else 2)
     except (
         OSError,
         ValueError,
@@ -565,10 +586,16 @@ def replay(
         typer.echo(artifact_json(result), nl=False)
     if result.response is None:
         raise typer.Exit(3)
-    if any(
-        check.name == item.failure.check_name and check.result == "fail" for check in result.checks
-    ):
+    name = item.failure.check_name
+    observed = {found for found in violations(result) if found[0] == name}
+    # The exported case shows what failed. Without a failed check, only its name is known.
+    recorded = {found for found in violations(case) if found[0] == name}
+    if observed & recorded or (observed and not recorded):
         raise typer.Exit(1)
+    if violations(result):
+        typer.echo(
+            "The recorded failure did not recur. The replay failed in a different way.", err=True
+        )
 
 
 @app.command("replay-sequence")
@@ -585,7 +612,7 @@ def replay_sequence(
 ) -> None:
     """Replay one sequence of a saved run with fresh identifiers and cleanup."""
     from api_sentinel.server.services import Services
-    from api_sentinel.store.repo import Conflict, Missing
+    from api_sentinel.store.repo import Missing
 
     repo = Repository.open()
     try:
@@ -593,7 +620,9 @@ def replay_sequence(
         results = Services(repo).replay_sequence(run_id, sequence_id)
     except Missing:
         abort("Unknown run or sequence in the local database", 2)
-    except (Conflict, WeakCredential) as exc:
+    except Conflict as exc:
+        abort(str(exc), 3 if unreachable(exc) else 2)
+    except WeakCredential as exc:
         abort(str(exc), 2)
     except ExecutionFailed as exc:
         abort(str(exc), 4)
@@ -636,7 +665,7 @@ def compare(
         abort("Corpus replay requires --stored and two run IDs", 2)
     if stored:
         from api_sentinel.server.services import Services
-        from api_sentinel.store.repo import Conflict, Missing
+        from api_sentinel.store.repo import Missing
 
         repo = Repository.open()
         try:
@@ -822,6 +851,8 @@ def perf(
             project_name=project,
             as_json=as_json,
         )
+    except (ConfigError, WeakCredential) as exc:
+        abort(str(exc), 2)
     except (OSError, ValueError, TypeError):
         abort("Invalid performance configuration", 2)
     except ExecutionFailed as exc:

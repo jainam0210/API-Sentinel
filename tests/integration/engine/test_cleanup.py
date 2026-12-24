@@ -11,6 +11,7 @@ from typer.testing import CliRunner
 from api_sentinel.cli import main
 from api_sentinel.cli.output import read_report
 from api_sentinel.engine import orchestrator
+from api_sentinel.engine.capture import is_step
 from api_sentinel.engine.orchestrator import replay_cases
 from api_sentinel.engine.phases.stateful import STILL_PRESENT
 
@@ -61,7 +62,7 @@ def test_row_left_behind_is_a_stateful_inconsistency(items):
     assert len(replays) == 3 and all(map(absent_after_delete, replays))
     assert items.label(first, replays, "stateful_inconsistency") == "deterministic"
 
-    stored = [c for c in items.cases if c.sequence_id == first.sequence_id]
+    stored = [c for c in items.cases if c.sequence_id == first.sequence_id and is_step(c)]
     again = orchestrator.replay_sequence(row.config, items.cases, items.doc, first.sequence_id)
     assert [c.operation_id for c in again] == [c.operation_id for c in stored]
     assert absent_after_delete(again[first.step_index])

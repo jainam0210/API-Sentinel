@@ -6,6 +6,7 @@ from importlib.metadata import version
 from typing import Any, Protocol, cast
 from uuid import uuid4
 
+from api_sentinel.analysis import classify as classification
 from api_sentinel.analysis import coverage, grouping, perf_stats, preflight
 from api_sentinel.analysis.classify import classify
 from api_sentinel.analysis.fingerprint import violation
@@ -13,6 +14,9 @@ from api_sentinel.analysis.grouping import failure_record
 from api_sentinel.contracts import config as c
 from api_sentinel.contracts import results as r
 from api_sentinel.engine import orchestrator
+from api_sentinel.engine.budget import InvalidRun
+from api_sentinel.engine.capture import is_step
+from api_sentinel.engine.phases.generate import identity
 from api_sentinel.engine.phases.stateful import LIFECYCLE_MISMATCH
 from api_sentinel.engine.plugins import Plugin
 from api_sentinel.security.credentials import WeakCredential
@@ -20,6 +24,8 @@ from api_sentinel.security.redact import redact, redact_fields, redact_record
 from api_sentinel.spec.registry import security_schemes
 from api_sentinel.store.capture import run_scope, safe_case
 from api_sentinel.store.repo import Conflict, Repository, environment, now, serializable
+
+from .configuration import ConfigError
 
 
 class ExecutionFailed(RuntimeError):
@@ -49,6 +55,7 @@ class Engine(Protocol):
     ) -> Sequence[r.CaseRecord]: ...
 
 
+REPLAY_UNREACHABLE = "Replay could not reach the target"
 REPLAY_REFUSED = "Replay requires a compatible operation, active credentials and remaining budget"
 
 
@@ -64,6 +71,8 @@ class SharedEngine:
                 raise TargetUnavailable(bridge.message)
             if bridge.reason == "environment":
                 raise ConnectionError
+            if bridge.reason == "configuration":
+                raise InvalidRun(bridge.detail)
             raise ExecutionFailed(f"Engine execution failed: {bridge.detail}")
 
     def replay_cases(
@@ -75,7 +84,9 @@ class SharedEngine:
             return orchestrator.replay_cases(config, cases, document, session=self.sessions)
         except (orchestrator.ReplayLimit, WeakCredential):
             raise
-        except (ValueError, KeyError, OSError) as exc:
+        except OSError as exc:
+            raise Conflict(REPLAY_UNREACHABLE) from exc
+        except (ValueError, KeyError) as exc:
             raise Conflict(REPLAY_REFUSED) from exc
 
     def replay_sequence(
@@ -93,8 +104,15 @@ class SharedEngine:
             )
         except (orchestrator.ReplayLimit, WeakCredential):
             raise
-        except (ValueError, KeyError, OSError) as exc:
+        except OSError as exc:
+            raise Conflict(REPLAY_UNREACHABLE) from exc
+        except (ValueError, KeyError) as exc:
             raise Conflict(REPLAY_REFUSED) from exc
+
+
+def unreachable(exc: Conflict) -> bool:
+    """Whether a refused replay failed on the way to the target, not because of its input."""
+    return isinstance(exc.__cause__, OSError)
 
 
 def engine_adapter(sessions: dict[str, str] | None = None) -> Engine:
@@ -134,9 +152,14 @@ def replay_sequence(
             items = list(adapter.replay_sequence(config, cases, document, sequence_id))
         except orchestrator.ReplayLimit as stop:
             raise Conflict("Replay budget exhausted") from stop
-        if len(items) != len(cases):
+        if len(items) != sum(case.sequence_id == sequence_id and is_step(case) for case in cases):
             raise ExecutionFailed("Replay adapter returned a different number of cases")
         return [safe_case(item) for item in items]
+
+
+def violations(case: r.CaseRecord) -> set[tuple[Any, ...]]:
+    """The identity of every failed check, as used for shrinking and grouping."""
+    return {identity(case, check) for check in case.checks if check.result == "fail"}
 
 
 def runtime_config(config: c.RunConfig) -> c.RunConfig:
@@ -279,17 +302,28 @@ class Capture:
             name = {"auth_enforcement": "ignored_auth", "environment": check.message}.get(
                 check.name, check.name
             )
+            # Lane DATA's classify takes the constructs and decides if they matter to the check.
+            # Until 8M it takes a flag that would excuse every failure. Then: always pass them.
+            constructs: dict[str, Any] = (
+                {"unsupported": self.operations[original.operation_id].unsupported}
+                if hasattr(classification, "unverifiable")
+                else {}
+            )
             finding = classify(
                 original,
                 name,
+                **constructs,
                 documented_statuses=tuple(self.operations[original.operation_id].responses),
                 request_valid=False if name == "negative_data_rejection" else None,
             )
             if finding is None:
                 continue
 
-            def matches(case: r.CaseRecord, expected: str = check.name) -> bool:
-                return any(c.name == expected and c.result == "fail" for c in case.checks)
+            # The same check can fail for another reason, which is a different defect.
+            def matches(
+                case: r.CaseRecord, expected: tuple[Any, ...] = identity(original, check)
+            ) -> bool:
+                return expected in violations(case)
 
             final = minimized if minimized and matches(minimized) else None
             schema_path, message = violation(check.name, check.message)
@@ -360,6 +394,12 @@ def run_in_process(
         if repo:
             repo.finish_run(sink.run_id, "error", reason="Target was unavailable")
         raise TargetUnavailable("Target was unavailable") from None
+    except InvalidRun as exc:
+        with run_scope(sink.config.auth):
+            message = f"Invalid run configuration: {orchestrator.first_line(exc)}"
+        if repo:
+            repo.finish_run(sink.run_id, "error", reason=message)
+        raise ConfigError(message) from None
     except Exception as exc:  # noqa: BLE001 - engine failures cross the CLI boundary as exit code 4.
         if isinstance(exc, ExecutionFailed):
             message = str(exc)

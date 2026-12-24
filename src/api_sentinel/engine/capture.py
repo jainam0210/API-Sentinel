@@ -4,7 +4,7 @@ import json
 from collections.abc import Mapping
 from typing import Any, Literal
 
-from api_sentinel.contracts.results import RequestRecord, RequestSize, SizeMetrics
+from api_sentinel.contracts.results import CaseRecord, RequestRecord, RequestSize, SizeMetrics
 from api_sentinel.security.redact import MASK, redact, sensitive
 
 CAP = 65536
@@ -42,6 +42,23 @@ def decode(body: bytes) -> Any:
         return body.decode(errors="replace")
 
 
+def is_json(content_type: str | None) -> bool:
+    media = (content_type or "").partition(";")[0].strip().lower()
+    return media.endswith(("/json", "+json"))
+
+
+def decode_request(body: bytes, content_type: str | None) -> Any:
+    """Read a request body so that it can be sent again as the same bytes.
+
+    Text such as 1.50 or "a" is not a JSON scalar under another media type. Objects and arrays
+    are always parsed, because their secret fields are masked by name.
+    """
+    value = decode(body)
+    if isinstance(value, (dict, list)) or not content_type or is_json(content_type):
+        return value
+    return body.decode(errors="replace") if body else None
+
+
 # Request and response fields the tool measured itself.
 MEASURED = frozenset({"status", "size", "body_size", "body_truncated"})
 
@@ -69,6 +86,21 @@ def captured_metrics(request: RequestRecord) -> dict[str, int] | Literal["unavai
     return metrics(request.body)
 
 
+def sent_body(request: RequestRecord) -> bool:
+    """Whether the request had a body. JSON null is a body, and an absent one is not.
+
+    The transport records no body field when it sent none, which storage keeps as an
+    unavailable body_size.
+    """
+    if request.body is not None or request.body_truncated:
+        return True
+    return not (
+        request.content_type is None
+        or request.body_size == "unavailable"
+        or "body" not in request.model_fields_set
+    )
+
+
 def concealed(key: str, value: Any) -> bool:
     """A masked or sensitive value says nothing about how large the input was."""
     return sensitive(key) or MASK.encode() in encoded(value)
@@ -82,7 +114,7 @@ def shrunk(first: RequestRecord, final: RequestRecord) -> bool:
     """
     if first.body_truncated or final.body_truncated:
         return False
-    before, after = len(encoded(first.body)), len(encoded(final.body))
+    before, after = [len(encoded(r.body)) if sent_body(r) else 0 for r in (first, final)]
     if before != after:
         return after < before
     one = two = 0
@@ -108,19 +140,17 @@ def request_size(request: RequestRecord) -> RequestSize:
         "query": metrics_of(public(request.query)),
         "headers": metrics_of(public(request.headers)),
     }
-    # The transport records no body field when it sent none, which storage keeps as an
-    # unavailable body_size. Nothing was sent, so there is nothing to measure.
-    nothing = request.body is None and (
-        request.content_type is None
-        or request.body_size == "unavailable"
-        or "body" not in request.model_fields_set
-    )
     body = (
         {"json_bytes": 0, "nodes": 0, "string_length": 0}
-        if nothing and not request.body_truncated
+        if not sent_body(request)
         else captured_metrics(request)
     )
     total: SizeMetrics | Literal["unavailable"] = "unavailable"
     if body != "unavailable":
         total = SizeMetrics(**{k: body[k] + sum(p[k] for p in parts.values()) for k in body})
     return RequestSize.model_validate({**parts, "body": body, "total": total})
+
+
+def is_step(case: CaseRecord) -> bool:
+    """Whether a case is a numbered step. An ownership read names its sequence but is not one."""
+    return case.sequence_id is not None and case.step_index is not None

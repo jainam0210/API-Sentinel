@@ -9,9 +9,9 @@ from urllib.parse import quote, unquote, urlencode
 
 from pydantic import BaseModel, Field
 
-from api_sentinel.contracts.config import AuthConfig
+from api_sentinel.contracts.config import SAFE, AuthConfig
 from api_sentinel.contracts.results import CaseRecord, Data, Failure, RequestSize
-from api_sentinel.engine.capture import request_size
+from api_sentinel.engine.capture import is_json, request_size, sent_body
 from api_sentinel.security.redact import MASK, clean_text, redact_record, sensitive
 from api_sentinel.store.capture import env_credentials, run_scope, safe_case
 from api_sentinel.store.spec_data import spec_data
@@ -126,8 +126,21 @@ def key_value_pairs(data: dict[str, Any]) -> list[tuple[str, str]]:
     return pairs
 
 
+def sequence_step(case: CaseRecord) -> str | None:
+    """Why a case cannot run on its own, or None. Its identifiers belonged to its sequence."""
+    if case.step_index is None and (case.kind != "stateful" or case.request.method in SAFE):
+        return None
+    reason = "One step of a stateful sequence cannot run alone: it needs the rows that run created."
+    if case.sequence_id is None:
+        return reason
+    run, sequence = [re.sub(r"[^\w-]", "", item) for item in (case.run_id, case.sequence_id)]
+    return f"{reason} For a saved run use: api-sentinel replay-sequence {run} {sequence}"
+
+
 def payload(item: ReplayCase) -> dict[str, Any]:
     case = safe_case(item.case)
+    if reason := sequence_step(case):
+        raise ValueError(reason)
     request = case.request
     if request.body_truncated:
         raise ValueError("The captured request body was truncated")
@@ -153,7 +166,7 @@ def payload(item: ReplayCase) -> dict[str, Any]:
     ):
         raise ValueError("Case has an invalid request header")
     body = request.body
-    if body is not None and not isinstance(body, str):
+    if sent_body(request) and (is_json(request.content_type) or not isinstance(body, str)):
         body = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
     return {
         "method": request.method,
@@ -256,6 +269,8 @@ def confirmed_curl(items: list[ReplayCase], auth: AuthConfig) -> str:
 
 
 def _curl(item: ReplayCase, credentials: dict[tuple[str, str], str]) -> str:
+    if reason := sequence_step(item.case):
+        return f"# {reason}\n"
     request = payload(item)
     parts = ["curl", "--disable", "--globoff", "--request", shlex.quote(request["method"])]
     for name, value in request["headers"].items():

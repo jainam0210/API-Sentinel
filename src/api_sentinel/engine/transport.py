@@ -12,11 +12,11 @@ from schemathesis.core.transport import Response
 
 from api_sentinel.contracts import CaseRecord, CheckResult, Operation, RunConfig
 from api_sentinel.security.fetch import FORBIDDEN, ConnectFailed, exchange
-from api_sentinel.security.redact import credential_scope, redact
+from api_sentinel.security.redact import credential_scope, redact, redact_record
 from api_sentinel.security.targets import Pin, selected
 
 from .auth import Credentials
-from .capture import bounded, decode
+from .capture import bounded, decode, decode_request
 from .checks import check
 from .phases.generate import Case
 from .plugins import Plugin, evaluate
@@ -194,7 +194,9 @@ class Transport:
                 fields = {
                     k: str(v) for k, v in prepared.headers.items() if k.lower() != "content-length"
                 }
-                request.update(body=decode(body), content_type=prepared.headers.get("Content-Type"))
+                sent_type = prepared.headers.get("Content-Type")
+                content_type = str(sent_type) if sent_type is not None else None
+                request.update(body=decode_request(body, content_type), content_type=content_type)
                 timeout = credentials.budget.acquire()
                 sent_at = datetime.now(UTC)
                 start = monotonic()
@@ -210,7 +212,9 @@ class Transport:
                         limits.max_request_bytes,
                     )
                 except ConnectFailed:
-                    self.unreachable = not self.connected
+                    if not self.connected:
+                        self.unreachable = True
+                        credentials.budget.stop("unreachable")
                     raise
                 except (OSError, http.client.HTTPException):
                     self.connected = True
@@ -284,6 +288,12 @@ class Transport:
                             "result": result.result,
                             "name": redact(result.name),
                             "message": redact(result.message),
+                            # Lane DATA adds the field. At 8M: read result.dynamic_keys directly.
+                            **(
+                                {"dynamic_keys": [redact_record(key) for key in keys]}
+                                if (keys := getattr(result, "dynamic_keys", None))
+                                else {}
+                            ),
                         }
                         for result in results
                     ],

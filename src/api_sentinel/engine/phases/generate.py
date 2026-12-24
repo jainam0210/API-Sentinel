@@ -25,25 +25,47 @@ type Send = Callable[[Case], CaseRecord | None]
 type Capture = Callable[[CaseRecord, CaseRecord | None], None]
 
 
+class CaseFileError(ValueError):
+    """A problem in the user's case file. The message never quotes the file."""
+
+
 def user_file(text: str) -> dict[str, Any]:
     """YAML cases: [{operation: 'POST /items', body: {...}, media_type: application/json}]."""
-    if len(text.encode()) > MAX_BYTES or any(
-        isinstance(e, yaml.events.AliasEvent) for e in yaml.parse(text, Loader=yaml.SafeLoader)
-    ):
-        raise ValueError("Unsafe case file")
-    data = yaml.safe_load(text)
+    if len(text.encode()) > MAX_BYTES:
+        raise CaseFileError("Invalid case file: it is larger than 5 MiB")
+    try:
+        if any(
+            isinstance(e, yaml.events.AliasEvent) for e in yaml.parse(text, Loader=yaml.SafeLoader)
+        ):
+            raise CaseFileError("Invalid case file: YAML aliases are not allowed")
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        # The parser's own message repeats the line, which can hold a credential.
+        mark = getattr(exc, "problem_mark", None)
+        where = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
+        raise CaseFileError(f"Invalid case file: YAML error{where}") from None
     if not isinstance(data, dict) or not ({"cases", "links"} & data.keys()):
-        raise ValueError("Expected cases or links")
+        raise CaseFileError("Invalid case file: expected cases or links")
     return data
+
+
+CASE_FIELDS = {"body", "media_type", "headers", "query", "cookies", "path_parameters"}
 
 
 def user_cases(text: str) -> dict[str, list[dict[str, Any]]]:
     rows = user_file(text).get("cases", [])
+    if not isinstance(rows, list):
+        raise CaseFileError("Invalid case file: cases must be a list")
     result: dict[str, list[dict[str, Any]]] = {}
-    for row in rows:
+    for number, row in enumerate(rows, 1):
+        if not isinstance(row, dict) or not isinstance(row.get("operation"), str):
+            raise CaseFileError(f"Invalid case file: case {number} needs an operation")
         label = row.pop("operation")
-        if set(row) - {"body", "media_type", "headers", "query", "cookies", "path_parameters"}:
-            raise ValueError("Invalid user case fields")
+        if set(row) - CASE_FIELDS:
+            allowed = ", ".join(sorted(CASE_FIELDS))
+            raise CaseFileError(
+                f"Invalid case file: case {number} has an unknown field. Use {allowed}"
+            )
         if "body" in row:
             row.setdefault("media_type", "application/json")
         result.setdefault(label, []).append(row)

@@ -2,13 +2,22 @@
 
 import json
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
 from pydantic import BaseModel
 
+from api_sentinel.analysis import regression
+from api_sentinel.analysis.perf_stats import cut_short, unevaluated_thresholds
 from api_sentinel.analysis.regression import attach_failures, compare, corpus, options
-from api_sentinel.contracts.results import CaseRecord, Comparison, RegressionReport, Report
+from api_sentinel.contracts.results import (
+    CaseRecord,
+    Comparison,
+    RegressionReport,
+    Report,
+    ResponseRecord,
+)
 from api_sentinel.reports.render import (
     EXTENSIONS,
     MEDIA,
@@ -137,6 +146,38 @@ def write_reports(
     return files
 
 
+def request_name(case: CaseRecord) -> str:
+    """The operation and case ID only. Captured values stay in the reports."""
+    return f"{case.request.method} {case.request.path_template} (case {case.id})"
+
+
+def outages(report: Report, cases: list[CaseRecord]) -> list[str]:
+    """Where the target stopped answering, or never answered. Either makes the run incomplete."""
+    sent = [case for case in cases if not cut_short(case, report.run.config)]
+    if all(case.timestamp for case in sent):
+        sent.sort(key=lambda case: cast(datetime, case.timestamp))
+    found = []
+    last = next((i for i in reversed(range(len(sent))) if sent[i].response), None)
+    if last is not None and (lost := sent[last + 1 :]):
+        reply = cast(ResponseRecord, sent[last].response)
+        found.append(
+            f"The target stopped answering: {len(lost)} final request(s) got no response. "
+            f"Last request sent before the outage: {request_name(sent[last])}, "
+            f"answered {reply.status}. First without an answer: {request_name(lost[0])}"
+        )
+    by_operation: dict[str, list[CaseRecord]] = {}
+    for case in sent:
+        by_operation.setdefault(case.operation_id, []).append(case)
+    for name, rows in sorted(by_operation.items()):
+        if not any(case.response for case in rows):
+            request = rows[0].request
+            found.append(
+                f"No answer from {name} ({request.method} {request.path_template}): "
+                f"{len(rows)} request(s) got no response"
+            )
+    return found
+
+
 def exit_code(
     report: Report,
     cases: list[CaseRecord],
@@ -145,6 +186,8 @@ def exit_code(
 ) -> int:
     if report.run.status in {"error", "interrupted"}:
         return 4
+    if outages(report, cases):
+        return 3
     if (
         report.failures
         and all(failure.classification == "environment" for failure in report.failures)
@@ -167,7 +210,14 @@ def exit_code(
         return 1
     if compared is not None and "perf" in policies and compared.latency_changed:
         return 1
+    if "perf" in policies and unevaluated_thresholds(report.run.config, cases):
+        return 3
     return 0
+
+
+def incomplete(report: Report, cases: list[CaseRecord]) -> list[str]:
+    """Every reason this run cannot vouch for the target, whatever its policies say."""
+    return outages(report, cases) + unevaluated_thresholds(report.run.config, cases)
 
 
 def run_json(report: Report, comparison: RegressionReport | None) -> str:
@@ -190,7 +240,10 @@ def summary(
     failed = sum(any(check.result == "fail" for check in case.checks) for case in cases)
     lines = [
         f"Run {run.id}: {run.status}",
+        # Lane DATA adds the field. At 8M: read run.reason directly.
+        *([f"Reason: {clean_text(reason)}"] if (reason := getattr(run, "reason", None)) else []),
         f"Cases: {run.cases} sent, {failed} with a failed check",
+        *map(clean_text, incomplete(report, cases)),
     ]
     if categories := Counter(failure.category for failure in report.failures):
         lines.append("Failures by category:")
@@ -198,6 +251,7 @@ def summary(
     lines.append(f"{run.unique_groups} unique failure groups ({run.failures} observations)")
     lines.extend(
         f"Stopped early in {phase.phase}: {clean_text(phase.stopped)}"
+        + (f". Not run: {clean_text(phase.skipped_reason)}" if phase.skipped_reason else "")
         for phase in report.phases
         if phase.stopped
     )
@@ -211,12 +265,15 @@ def summary(
         lines.append("Not tested:")
         lines.extend(f"  {clean_text(line)}" for line in skipped)
     if comparison is not None:
-        lines.append(
+        # Lane DATA adds the helper. At 8M: call comparison_lines directly and drop the fallback.
+        described = getattr(regression, "comparison_lines", None)
+        fallback = (
             f"Against the baseline: {len(comparison.newly_failing)} newly failing, "
             f"{len(comparison.resolved)} resolved, {len(comparison.persistent)} persistent, "
             f"{len(comparison.status_changed)} status changes, "
             f"{len(comparison.latency_changed)} latency changes"
         )
+        lines.extend(map(clean_text, described(comparison) if described else [fallback]))
     if files:
         lines.append("Reports:")
         lines.extend(f"  {clean_text(path)}" for path in files)
