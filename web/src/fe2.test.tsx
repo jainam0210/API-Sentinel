@@ -1,4 +1,4 @@
-// Step 5 lane FE2: I-06, I-07, I-10, I-12, I-13, I-14, I-15, I-17, I-19, I-20, I-21, I-22, I-23, I-25, I-32.
+// Step 5 lane FE2: I-06, I-07, I-10, I-12, I-13, I-14, I-15, I-17, I-19, I-20, I-21, I-22, I-23, I-25, I-28, I-32.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -172,7 +172,8 @@ describe('I-10 and I-14 defaults and warnings', () => {
     expect(shown.getByText('auth not configured')).toBeVisible()
     expect(start).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Start run' }))
-    expect(await screen.findByRole('heading', { name: 'Live run' })).toBeVisible()
+    // Loading and loaded pages each have this heading, so look again if the first one is replaced.
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Live run' })).toBeVisible())
     expect(order.at(-1)).toBe('start')
     expect(order[0]).toBe('validate')
     expect(checked.mock.calls.at(-1)![0]).toEqual(start.mock.calls[0][0])
@@ -212,6 +213,16 @@ describe('I-10 and I-14 defaults and warnings', () => {
 })
 
 const refusal = (loc: string[], msg: string) => HttpResponse.json({ detail: [{ type: 'invalid_request', loc, msg }] }, { status: 422 })
+
+describe('I-28 operations left out of a run', () => {
+  test('the results page lists each one with its reason', async () => {
+    const line = 'Skipped dropItem (DELETE /items/{id}): excluded by selection: exclude "dropItem".'
+    server.use(http.get(endpoint('/reports/n1'), () => HttpResponse.json({ ...report, run: nightly, limitations: [line] })))
+    const { user } = open('/runs/n1')
+    await user.click(await screen.findByText('Limitations'))
+    expect(within(panel('Run summary')).getByText(line)).toBeVisible()
+  })
+})
 
 describe('I-12 server messages appear beside their field', () => {
   test('a target URL the server refuses is marked and focused, and an edit clears it', async () => {

@@ -105,14 +105,22 @@ def selected(config: RunConfig, operation_id: str, method: str, path: str, tags:
 
 def in_selection(s: Selection, operation_id: str, method: str, path: str, tags: list[str]) -> bool:
     """Whether the run asked for an operation, before the target's method policy."""
-    return (
-        (not s.methods or method in s.methods)
-        and (not s.operation_ids or operation_id in s.operation_ids)
-        and (not s.tags or bool(set(tags).intersection(s.tags)))
-        and fnmatchcase(path, s.path_glob)
-        and not any(
-            fnmatchcase(value, pattern)
-            for pattern in s.exclude
-            for value in (operation_id, path, f"{method} {path}")
-        )
-    )
+    return exclusion_rule(s, operation_id, method, path, tags) is None
+
+
+def exclusion_rule(
+    s: Selection, operation_id: str, method: str, path: str, tags: list[str]
+) -> str | None:
+    """The first selection rule that leaves an operation out, or None when it is selected."""
+    for pattern in s.exclude:
+        if any(fnmatchcase(value, pattern) for value in (operation_id, path, f"{method} {path}")):
+            return f'exclude "{pattern}"'
+    if s.operation_ids and operation_id not in s.operation_ids:
+        return "not in operation_ids"
+    if s.tags and not set(tags).intersection(s.tags):
+        return f"no tag in tags ({', '.join(s.tags)})"
+    if s.methods and method not in s.methods:
+        return f"{method} not in methods ({', '.join(s.methods)})"
+    if not fnmatchcase(path, s.path_glob):
+        return f'path does not match path_glob "{s.path_glob}"'
+    return None

@@ -1061,6 +1061,17 @@ checking. The alternative was to skip them or to refuse the run. The trade-off i
 that their other results are mostly 401 responses, and a requirement the
 specification does not declare cannot be warned about.
 
+Operations left out by the run's own selection (`exclude`, `operation_ids`,
+`tags`, `methods` or `path_glob`) are listed too, in the report limitations, the
+default CLI summary and the run results page, as "excluded by selection: <rule>".
+The rule is the first that applies, in that order. An operation that both the
+selection and the target's method policy leave out is listed once, with the
+selection rule. The user asked for these omissions, so they give no warning and
+are not in the "Strategy ... could not run" counts. The alternative was to list
+only method-policy skips, which let a report look complete when an operation was
+never sent. The trade-off is that a narrow selection from a large specification
+prints one line for every operation left out.
+
 ## D-log-61 — `test` and `perf` print a summary unless asked for a report
 
 Standard output is a short summary. `--json` prints the full report, `--report-dir`

@@ -195,7 +195,7 @@ Identifiers are those of `ISSUES.md`. `cli` is
 
 | Issue | Acceptance evidence |
 |---|---|
-| I-28 loopback writes, skipped operations listed, production read-only | `cli::test_loopback_urls_send_writes_by_default`, `::test_skipped_and_unauthorised_operations_are_limitations`, `::test_a_production_loopback_target_stays_read_only` |
+| I-28 loopback writes, skipped and excluded operations listed, production read-only | `cli::test_loopback_urls_send_writes_by_default`, `::test_skipped_and_unauthorised_operations_are_limitations`, `::test_explicit_operation_exclusions_are_listed_with_a_reason`, `::test_every_selection_rule_names_itself`, `::test_a_production_loopback_target_stays_read_only`; results page: `fe2`, "I-28" |
 | I-01 unreachable target exits 3 with its URL | `cli::test_an_unreachable_target_stops_at_the_first_connection`, `::test_an_unresolvable_host_is_unreachable`, `::test_a_connection_that_hangs_up_does_not_stop_the_run` |
 | I-02 progress on stderr | `cli::test_progress_reports_phase_operation_and_counts_on_stderr`, `::test_progress_paces_lines_and_counts_failures` |
 | I-03 help with examples for every argument and option | `cli::test_every_argument_and_option_has_help_with_an_example` |
@@ -205,7 +205,7 @@ Identifiers are those of `ISSUES.md`. `cli` is
 | I-10, I-14 environment defaults and warnings | `api::test_server_defaults_follow_the_environment`, `::test_explicit_methods_and_rates_are_kept`, `::test_validation_warns_without_refusing_and_the_run_keeps_the_warnings`, `cli::test_the_cli_warns_before_the_run`, `::test_a_remote_url_is_only_written_to_once_classified` |
 | I-12 reference messages without echo | `api::test_a_bad_credential_reference_says_how_to_write_it_without_echoing`, `::test_other_invalid_requests_stay_generic`, `cli::test_the_cli_says_how_to_write_a_reference` |
 | I-13 security schemes and API key names | `api::test_versions_and_operations_name_their_security_schemes`, `::test_an_api_key_needs_a_name` |
-| I-15 minimization reasons | `cli::test_minimization_reasons`, `::test_every_failure_says_why_it_was_or_was_not_minimised` |
+| I-15 minimization reasons | `cli::test_minimization_reasons`, `::test_bodyless_requests_with_path_or_query_get_a_shrink_reason`, `::test_every_failure_says_why_it_was_or_was_not_minimised` |
 | I-17, I-19 described groups and per-run counts | `api::test_failure_groups_describe_themselves_and_count_this_run`, `::test_a_group_summary_prefers_the_checks_own_words` |
 | I-20 cURL placeholders | `api::test_curl_exports_say_what_each_variable_holds` |
 | I-22 comparison evidence | `api::test_comparison_findings_carry_both_sides_of_the_evidence`, `::test_archived_reports_compare_with_the_same_evidence`, `::test_evidence_names_the_failing_schema_path` |

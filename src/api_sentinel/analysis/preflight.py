@@ -7,7 +7,7 @@ from typing import Any
 from api_sentinel.contracts.api import Operation
 from api_sentinel.contracts.config import SAFE, AuthConfig, RunConfig
 from api_sentinel.contracts.results import RunWarning
-from api_sentinel.security.targets import in_selection
+from api_sentinel.security.targets import exclusion_rule
 
 
 @dataclass(frozen=True)
@@ -73,14 +73,17 @@ def missing_auth(operation: Operation, schemes: Mapping[str, Any], auth: AuthCon
 def assess(
     config: RunConfig, operations: Sequence[Operation], schemes: Mapping[str, Any]
 ) -> Preflight:
-    chosen = sorted(
-        (
-            op
-            for op in operations
-            if in_selection(config.selection, op.operation_id, op.method, op.path, op.tags)
-        ),
-        key=lambda op: (op.path, op.method),
-    )
+    chosen: list[Operation] = []
+    # Chosen by the user, so listed as limitations but not warned about.
+    excluded: list[str] = []
+    for op in sorted(operations, key=lambda op: (op.path, op.method)):
+        rule = exclusion_rule(config.selection, op.operation_id, op.method, op.path, op.tags)
+        if rule is None:
+            chosen.append(op)
+        else:
+            excluded.append(
+                f"Skipped {op.operation_id} ({op.method} {op.path}): excluded by selection: {rule}."
+            )
     allowed = set(config.target.allowed_methods)
     skipped = [op for op in chosen if op.method not in allowed]
     unauthorized: dict[str, list[Operation]] = {}
@@ -97,7 +100,7 @@ def assess(
     limitations = [
         f"Skipped {op.operation_id} ({op.method} {op.path}): the target does not allow {op.method}."
         for op in skipped
-    ]
+    ] + excluded
     if skipped:
         methods = ", ".join(sorted({op.method for op in skipped}))
         warnings.append(

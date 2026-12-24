@@ -29,6 +29,9 @@ if (!HTMLDialogElement.prototype.showModal) {
 
 beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }))
 
+// jsdom has none, and a download frees its URL a second later, after a test's own stub is gone.
+URL.revokeObjectURL ??= () => {}
+
 if (!Blob.prototype.text) {
   Blob.prototype.text = function () {
     return new Promise<string>((resolve, reject) => {

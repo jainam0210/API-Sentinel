@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from api_sentinel.analysis.grouping import minimization_reason
+from api_sentinel.analysis.preflight import assess
 from api_sentinel.cli import main
 from api_sentinel.cli.configuration import config_for
 from api_sentinel.cli.output import read_report, summary
@@ -23,6 +24,7 @@ from api_sentinel.contracts.results import RunSummary
 from api_sentinel.engine.orchestrator import _snapshot
 from api_sentinel.security.redact import credential_scope
 from api_sentinel.server.app import create_app
+from api_sentinel.server.ingestion import registry
 from api_sentinel.store.repo import Repository
 from tests.fixtures.mock_data import case as case_record
 from tests.fixtures.mock_data import config as mock_config
@@ -163,6 +165,48 @@ def test_skipped_and_unauthorised_operations_are_limitations(shop, workspace, sa
         "auth_not_configured",
     ]
     assert report.run.warnings[0].operation_ids == ["addItem", "dropItem"]
+
+
+@pytest.mark.parametrize("save", [False, True])
+def test_explicit_operation_exclusions_are_listed_with_a_reason(shop, workspace, save):
+    url, calls = shop
+    with (workspace / "sentinel.toml").open("a") as settings:
+        settings.write('[selection]\nexclude = ["dropItem"]\n')
+    result, report = run(workspace, url, "--strategies", "positive", *(["--save"] if save else []))
+    assert {method for method, _, _ in calls} == {"GET", "POST"}
+    line = 'Skipped dropItem (DELETE /items/{id}): excluded by selection: exclude "dropItem".'
+    assert [item for item in report.limitations if item.startswith("Skipped")] == [line]
+    assert f"Not tested:\n  {line}\n" in result.stdout
+    assert "method_not_allowed" not in [item.code for item in report.run.warnings]
+    if save:
+        # What the run results page is given.
+        repo = Repository.open()
+        try:
+            assert line in repo.report(report.run.id).limitations
+        finally:
+            repo.engine.dispose()
+
+
+@pytest.mark.parametrize(
+    "selection,rule",
+    [
+        ({"exclude": ["DELETE *"]}, 'exclude "DELETE *"'),
+        ({"operation_ids": ["listItems", "addItem", "me"]}, "not in operation_ids"),
+        ({"tags": ["shop"]}, "no tag in tags (shop)"),
+        ({"methods": ["GET", "POST"]}, "DELETE not in methods (GET, POST)"),
+        ({"path_glob": "/[!i]*"}, 'path does not match path_glob "/[!i]*"'),
+    ],
+)
+def test_every_selection_rule_names_itself(selection, rule):
+    # The target refuses DELETE as well: the operation is still listed once, by its selection rule.
+    config = config_for(
+        {"selection": selection, "target": {"allowed_methods": ["GET", "POST"]}},
+        base_url="http://127.0.0.1:8081",
+    )
+    limitations = assess(config, registry(SPEC), {}).limitations
+    assert [line for line in limitations if "dropItem" in line] == [
+        f"Skipped dropItem (DELETE /items/{{id}}): excluded by selection: {rule}."
+    ]
 
 
 def test_a_production_loopback_target_stays_read_only(shop, workspace):
@@ -468,6 +512,27 @@ def test_minimization_reasons_for_a_request_with_values():
     assert minimization_reason(record, "x", **flags) == "no smaller failing request was found"
     flags["discarded"] = True
     assert "no longer fails" in minimization_reason(record, "x", **flags)
+
+
+@pytest.mark.parametrize(
+    "discarded,expected",
+    [
+        (False, "no smaller failing request was found"),
+        (True, "the smaller request found no longer fails this check"),
+    ],
+)
+@pytest.mark.parametrize("values", [{"path": {"id": 7}}, {"query": {"page": 2}}], ids=str)
+def test_bodyless_requests_with_path_or_query_get_a_shrink_reason(values, discarded, expected):
+    record = case_record.model_copy(deep=True, update={"phase": "positive"})
+    request = record.request
+    request.body, request.path, request.query = None, {}, {}
+    for name, value in values.items():
+        setattr(request, name, value)
+    assert record.response is not None
+    reason = minimization_reason(
+        record, "not_a_server_error", succeeded=False, attempted=True, discarded=discarded
+    )
+    assert reason == expected
 
 
 @pytest.mark.parametrize("save", [False, True])
