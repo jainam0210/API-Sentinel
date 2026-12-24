@@ -268,6 +268,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate Run */
+        post: operations["validate_run_api_v1_runs_validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{run_id}": {
         parameters: {
             query?: never;
@@ -721,6 +738,16 @@ export interface components {
             fields?: {
                 [key: string]: components["schemas"]["JsonValue"];
             };
+            /** Method */
+            method?: string | null;
+            /** Path */
+            path?: string | null;
+            /** Category */
+            category?: ("unexpected_server_error" | "response_schema_violation" | "undocumented_status" | "undocumented_content_type" | "invalid_input_accepted" | "valid_input_rejected" | "auth_enforcement" | "stateful_inconsistency" | "invariant_violation" | "timeout" | "connection_error" | "performance_regression" | "spec_error" | "environment_error") | null;
+            /** Explanation */
+            explanation?: string | null;
+            baseline?: components["schemas"]["Evidence"] | null;
+            current?: components["schemas"]["Evidence"] | null;
         };
         /** CheckResult */
         CheckResult: {
@@ -768,6 +795,13 @@ export interface components {
         Cleanup: {
             /** Cases Removed */
             cases_removed: number;
+            /**
+             * Retention Runs
+             * @description Applies to each project.
+             */
+            retention_runs?: number | null;
+            /** Projects */
+            projects?: components["schemas"]["ProjectCleanup"][];
         };
         /** Comparison */
         Comparison: {
@@ -783,6 +817,14 @@ export interface components {
              * @enum {string}
              */
             kind: "compare" | "replay";
+        };
+        /**
+         * ConfigCheck
+         * @description What is already known to limit a run that has not started. None of it blocks the run.
+         */
+        ConfigCheck: {
+            /** Warnings */
+            warnings: components["schemas"]["RunWarning"][];
         };
         /** ConfigInput */
         ConfigInput: {
@@ -872,6 +914,27 @@ export interface components {
                 [key: string]: components["schemas"]["JsonValue"];
             };
         };
+        /**
+         * Evidence
+         * @description What one side of a comparison observed for a finding.
+         */
+        Evidence: {
+            /**
+             * Case Id
+             * @description The stored case. A replayed response is not stored.
+             */
+            case_id?: string | null;
+            /** Failure Id */
+            failure_id?: string | null;
+            /** Status */
+            status?: number | null;
+            /** Content Type */
+            content_type?: string | null;
+            /** Schema Path */
+            schema_path?: string | null;
+            /** Elapsed Ms */
+            elapsed_ms?: number | null;
+        };
         /** Export */
         Export: {
             /**
@@ -883,6 +946,13 @@ export interface components {
             content: string;
             /** Media Type */
             media_type: string;
+            /**
+             * Placeholders
+             * @description For cURL: each variable the commands read, and its credential reference.
+             */
+            placeholders?: {
+                [key: string]: string;
+            };
         };
         /** Failure */
         Failure: {
@@ -931,6 +1001,11 @@ export interface components {
              * @description When the original failing request was sent.
              */
             timestamp?: string | null;
+            /**
+             * Minimization Reason
+             * @description Why the case was or was not minimised.
+             */
+            minimization_reason?: string | null;
         };
         /** FailureGroup */
         FailureGroup: {
@@ -953,6 +1028,31 @@ export interface components {
              * @enum {string}
              */
             status: "open" | "resolved";
+            /** Operation Id */
+            operation_id?: string | null;
+            /** Method */
+            method?: string | null;
+            /** Path */
+            path?: string | null;
+            /** Category */
+            category?: ("unexpected_server_error" | "response_schema_violation" | "undocumented_status" | "undocumented_content_type" | "invalid_input_accepted" | "valid_input_rejected" | "auth_enforcement" | "stateful_inconsistency" | "invariant_violation" | "timeout" | "connection_error" | "performance_regression" | "spec_error" | "environment_error") | null;
+            /** Classification */
+            classification?: ("confirmed_contract_violation" | "potential_implementation_defect" | "spec_ambiguity" | "unsupported_validation" | "environment") | null;
+            /**
+             * Summary
+             * @description One line about the failure.
+             */
+            summary?: string | null;
+            /**
+             * First Seen
+             * @description When the first run that saw this group started.
+             */
+            first_seen?: string | null;
+            /**
+             * Occurrences In Run
+             * @description Observations in the run asked about, null without one.
+             */
+            occurrences_in_run?: number | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1068,6 +1168,11 @@ export interface components {
             coverage: number;
             /** Failure Count */
             failure_count: number;
+            /**
+             * Security Schemes
+             * @description The schemes this operation's security names.
+             */
+            security_schemes?: components["schemas"]["SecurityScheme"][];
         };
         /** OperationCoverage */
         OperationCoverage: {
@@ -1180,6 +1285,27 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** ProjectCleanup */
+        ProjectCleanup: {
+            /** Project Id */
+            project_id: string;
+            /** Project Name */
+            project_name: string;
+            /**
+             * Runs Checked
+             * @description Finished runs in the project.
+             */
+            runs_checked: number;
+            /** Runs Kept In Full */
+            runs_kept_in_full: number;
+            /**
+             * Protected Cases
+             * @description Failing and replay cases still stored for runs older than retention keeps.
+             */
+            protected_cases: number;
+            /** Cases Removed */
+            cases_removed: number;
         };
         /** RegressionReport */
         RegressionReport: {
@@ -1299,6 +1425,11 @@ export interface components {
         };
         /** RunConfig */
         RunConfig: {
+            /**
+             * Label
+             * @description A name for people.
+             */
+            label?: string | null;
             /** Project Id */
             project_id: string;
             /** Spec Version Id */
@@ -1428,6 +1559,39 @@ export interface components {
              * @description Cases with no failed check, kept when retention prunes progress events.
              */
             passed?: number | null;
+            /** Warnings */
+            warnings?: components["schemas"]["RunWarning"][];
+            /** Target Name */
+            target_name?: string | null;
+            /**
+             * Base Url
+             * @description The target URL with its port.
+             */
+            base_url?: string | null;
+            /** Strategies */
+            strategies?: string[];
+            /**
+             * Spec Label
+             * @description Label of the stored spec version.
+             */
+            spec_label?: string | null;
+            /** Label */
+            label?: string | null;
+        };
+        /**
+         * RunWarning
+         * @description Something known before a run that limits what it can show.
+         */
+        RunWarning: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "method_not_allowed" | "auth_not_configured" | "budget_exceeds_duration";
+            /** Message */
+            message: string;
+            /** Operation Ids */
+            operation_ids?: string[];
         };
         /** SavedConfig */
         SavedConfig: {
@@ -1481,6 +1645,34 @@ export interface components {
             project_id: string;
             /** Id */
             id: string;
+        };
+        /**
+         * SecurityScheme
+         * @description One scheme the specification declares, enough to prefill an authentication form.
+         */
+        SecurityScheme: {
+            /** Id */
+            id: string;
+            /**
+             * Type
+             * @description apiKey, http, oauth2, openIdConnect, or basic in Swagger 2.
+             */
+            type: string;
+            /**
+             * Scheme
+             * @description The HTTP scheme, such as bearer.
+             */
+            scheme?: string | null;
+            /**
+             * Location
+             * @description header, query or cookie for apiKey.
+             */
+            location?: string | null;
+            /**
+             * Name
+             * @description The header or parameter name for apiKey.
+             */
+            name?: string | null;
         };
         /** Selection */
         Selection: {
@@ -1621,6 +1813,8 @@ export interface components {
             imported_at: string;
             /** Unsupported */
             unsupported?: string[];
+            /** Security Schemes */
+            security_schemes?: components["schemas"]["SecurityScheme"][];
         };
         /** Specification */
         Specification: {
@@ -1645,6 +1839,13 @@ export interface components {
             max_concurrent_runs: number;
             /** Data Dir */
             data_dir: string;
+            /** Database Path */
+            database_path?: string | null;
+            /**
+             * Database Size Bytes
+             * @description Size of the database file and its write-ahead log.
+             */
+            database_size_bytes?: number | null;
         };
         /** Strategies */
         Strategies: {
@@ -2571,6 +2772,39 @@ export interface operations {
             };
         };
     };
+    validate_run_api_v1_runs_validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunConfig"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigCheck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     run_api_v1_runs__run_id__get: {
         parameters: {
             query?: never;
@@ -2950,6 +3184,7 @@ export interface operations {
         parameters: {
             query?: {
                 project_id?: string | null;
+                run_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -2979,7 +3214,9 @@ export interface operations {
     };
     group_api_v1_groups__group_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                run_id?: string | null;
+            };
             header?: never;
             path: {
                 group_id: string;

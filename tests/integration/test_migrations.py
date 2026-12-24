@@ -57,3 +57,30 @@ def test_only_custom_headers_may_state_secrecy_in_the_database(tmp_path, monkeyp
     with pytest.raises(IntegrityError, match="invalid auth configuration"):
         insert("headers", {"X-Tenant": flagged})
     engine.dispose()
+
+
+def test_a_run_label_is_accepted_by_the_database_from_revision_0005(tmp_path, monkeypatch):
+    monkeypatch.setenv("API_SENTINEL_DB", str(tmp_path / "labels.db"))
+    cfg = Config("alembic.ini")
+    command.upgrade(cfg, "head")
+    engine = database()
+
+    def insert(key):
+        with engine.begin() as conn:
+            conn.exec_driver_sql(
+                "INSERT INTO run_config (id, project_id, name, config_json) VALUES (?, 'p', 'n', ?)",
+                (uuid4().hex, json.dumps({key: "after fix 42"})),
+            )
+
+    with engine.begin() as conn:
+        conn.exec_driver_sql("INSERT INTO project VALUES ('p', 'Labels', '2027-01-01')")
+    insert("label")
+    with pytest.raises(IntegrityError, match="invalid run configuration"):
+        insert("nickname")
+    command.downgrade(cfg, "0004")
+    with pytest.raises(IntegrityError, match="invalid run configuration"):
+        insert("label")
+    assert "minimization_reason" not in {
+        column["name"] for column in inspect(engine).get_columns("failure")
+    }
+    engine.dispose()

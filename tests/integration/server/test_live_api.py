@@ -364,9 +364,9 @@ def test_typed_gc_preserves_summary_and_corpus(repo):
         repo.finish_run(old, "completed")
         recent = repo.create_run(cfg).id
         repo.finish_run(recent, "completed")
-        assert client.post("settings/gc").json() == {"cases_removed": 5}
+        assert client.post("settings/gc").json()["cases_removed"] == 5
         assert len(repo.cases(old)) == 25 and repo.run(old).cases == 30
-        assert client.post("settings/gc").json() == {"cases_removed": 0}
+        assert client.post("settings/gc").json()["cases_removed"] == 0
 
 
 def test_sequence_replay_by_id_over_api_and_cli(tmp_path, monkeypatch):

@@ -13,13 +13,14 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 
 from api_sentinel.analysis.coverage import documented_status_hits
 from api_sentinel.contracts.api import Export
+from api_sentinel.contracts.config import AuthConfig
 from api_sentinel.contracts.results import Failure, RegressionReport, Report, SpecDiffReport
 from api_sentinel.security.redact import clean_text, redact, redact_record
 from api_sentinel.store.capture import run_scope
 from api_sentinel.store.spec_data import spec_data
 
 from . import pytest_export
-from .reproduction import ReplayCase, curl
+from .reproduction import ReplayCase, curl, placeholder_notes, placeholders
 
 type Format = Literal["json", "md", "html", "junit", "sarif", "csv", "curl", "pytest"]
 
@@ -70,10 +71,15 @@ def masked(item: ReplayCase) -> ReplayCase:
     return ReplayCase.model_validate(data)
 
 
-def failure_export(item: ReplayCase, format: Literal["curl", "pytest", "json"]) -> Export:
+def failure_export(
+    item: ReplayCase, format: Literal["curl", "pytest", "json"], auth: AuthConfig | None = None
+) -> Export:
     item = masked(item)
+    found: dict[str, str] = {}
     if format == "curl":
-        content = curl(item)
+        auth = auth or AuthConfig()
+        found = placeholders([item], auth)
+        content = placeholder_notes(found, auth) + curl(item)
     elif format == "pytest":
         content = pytest_export.render([item])
     else:
@@ -82,7 +88,7 @@ def failure_export(item: ReplayCase, format: Literal["curl", "pytest", "json"]) 
         sent = item.failure.timestamp
         observed = f"# Failing request sent {sent.isoformat()}\n" if sent else ""
         content = script_metadata(item.engine_versions, item.limitations) + observed + content
-    return Export(format=format, content=content, media_type=MEDIA[format])
+    return Export(format=format, content=content, media_type=MEDIA[format], placeholders=found)
 
 
 def throughput(value: float | None) -> str:
@@ -466,6 +472,7 @@ def _report_export(
                 parts.hostname or "redacted.invalid",
             }
         )
+    found: dict[str, str] = {}
     if format in {"curl", "pytest"}:
         cases = [masked(item) for item in cases or []]
         metadata = script_metadata(data["run"]["config"]["engine_versions"], data["limitations"])
@@ -480,7 +487,10 @@ def _report_export(
                 except ValueError:
                     skipped += 1
             unavailable = f"# Unavailable request captures: {skipped}\n" if skipped else ""
-            content = metadata + unavailable + "".join(scripts)
+            configured = report.run.config.auth
+            found = placeholders(cases or [], configured)
+            notes = placeholder_notes(found, configured)
+            content = metadata + notes + unavailable + "".join(scripts)
     elif format == "html":
         content = _ENV.get_template("report.html").render(
             data, regression_sections=REGRESSION_SECTIONS, phase_facts=phase_facts
@@ -494,7 +504,7 @@ def _report_export(
             "csv": tables,
         }
         content = renderers[format](data)
-    return Export(format=format, content=content, media_type=MEDIA[format])
+    return Export(format=format, content=content, media_type=MEDIA[format], placeholders=found)
 
 
 def actionable(failure: Failure) -> bool:

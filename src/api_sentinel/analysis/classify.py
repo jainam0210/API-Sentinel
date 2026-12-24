@@ -1,33 +1,8 @@
 """Deterministic classification of check and transport observations."""
 
 from dataclasses import dataclass
-from typing import Literal
 
-from api_sentinel.contracts.results import CaseRecord
-
-type Category = Literal[
-    "unexpected_server_error",
-    "response_schema_violation",
-    "undocumented_status",
-    "undocumented_content_type",
-    "invalid_input_accepted",
-    "valid_input_rejected",
-    "auth_enforcement",
-    "stateful_inconsistency",
-    "invariant_violation",
-    "timeout",
-    "connection_error",
-    "performance_regression",
-    "spec_error",
-    "environment_error",
-]
-type Classification = Literal[
-    "confirmed_contract_violation",
-    "potential_implementation_defect",
-    "spec_ambiguity",
-    "unsupported_validation",
-    "environment",
-]
+from api_sentinel.contracts.results import CaseRecord, Category, Classification
 
 
 @dataclass(frozen=True)

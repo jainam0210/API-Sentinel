@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from api_sentinel.contracts.api import Operation
+from api_sentinel.contracts.api import Operation, SecurityScheme
 
 from .safe_refs import pointer
 
@@ -104,6 +104,32 @@ class Registry:
     sha256: str
 
 
+def security_schemes(doc: Doc) -> Doc:
+    schemes: Doc = doc.get("components", {}).get(
+        "securitySchemes", doc.get("securityDefinitions", {})
+    )
+    return schemes
+
+
+def declared_schemes(doc: Doc) -> list[SecurityScheme]:
+    def text(value: Any) -> str | None:
+        return value if isinstance(value, str) else None
+
+    found = []
+    for name, entry in security_schemes(doc).items():
+        item = resolve(doc, entry)
+        found.append(
+            SecurityScheme(
+                id=name,
+                type=text(item.get("type")) or "unknown",
+                scheme=text(item.get("scheme")),
+                location=text(item.get("in")),
+                name=text(item.get("name")),
+            )
+        )
+    return sorted(found, key=lambda scheme: scheme.id)
+
+
 def index(doc: Doc) -> Registry:
     operations: dict[str, Operation] = {}
     issues = ["webhooks"] if doc.get("webhooks") else []
@@ -153,7 +179,7 @@ def index(doc: Doc) -> Registry:
             )
     return Registry(
         operations,
-        doc.get("components", {}).get("securitySchemes", doc.get("securityDefinitions", {})),
+        security_schemes(doc),
         doc.get("servers", []),
         issues,
         digest(doc),

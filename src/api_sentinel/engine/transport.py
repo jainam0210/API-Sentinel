@@ -11,7 +11,7 @@ from schemathesis import GenerationMode
 from schemathesis.core.transport import Response
 
 from api_sentinel.contracts import CaseRecord, CheckResult, Operation, RunConfig
-from api_sentinel.security.fetch import FORBIDDEN, exchange
+from api_sentinel.security.fetch import FORBIDDEN, ConnectFailed, exchange
 from api_sentinel.security.redact import credential_scope, redact
 from api_sentinel.security.targets import Pin, selected
 
@@ -89,6 +89,10 @@ class Transport:
         self.credentials = credentials
         self.run_id = run_id
         self.stateful_response: Response | None = None
+        # Set once a connection to the target has been made. Until then a failure to connect
+        # means no request can reach it, so the run stops.
+        self.connected = False
+        self.unreachable = False
         self.schemes: Mapping[str, Any] = {}
 
     def send(
@@ -194,16 +198,24 @@ class Transport:
                 timeout = credentials.budget.acquire()
                 sent_at = datetime.now(UTC)
                 start = monotonic()
-                reply = exchange(
-                    self.pin,
-                    str(prepared.url),
-                    op.method,
-                    fields,
-                    body,
-                    timeout,
-                    limits.max_response_bytes,
-                    limits.max_request_bytes,
-                )
+                try:
+                    reply = exchange(
+                        self.pin,
+                        str(prepared.url),
+                        op.method,
+                        fields,
+                        body,
+                        timeout,
+                        limits.max_response_bytes,
+                        limits.max_request_bytes,
+                    )
+                except ConnectFailed:
+                    self.unreachable = not self.connected
+                    raise
+                except (OSError, http.client.HTTPException):
+                    self.connected = True
+                    raise
+                self.connected = True
                 elapsed = monotonic() - start
                 if anonymous or reply.status != 401 or config.auth.kind != "oauth2_cc":
                     break

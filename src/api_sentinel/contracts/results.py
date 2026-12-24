@@ -1,8 +1,8 @@
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
 from pydantic import AwareDatetime, Field, JsonValue, field_validator, model_validator
 
-from .config import Contract, RunConfig
+from .config import Contract, RunConfig, full_url
 
 Data = dict[str, JsonValue]
 
@@ -69,33 +69,37 @@ class CaseRecord(Contract):
     timestamp: AwareDatetime | None = Field(default=None, description="When the request was sent.")
 
 
+Category = Literal[
+    "unexpected_server_error",
+    "response_schema_violation",
+    "undocumented_status",
+    "undocumented_content_type",
+    "invalid_input_accepted",
+    "valid_input_rejected",
+    "auth_enforcement",
+    "stateful_inconsistency",
+    "invariant_violation",
+    "timeout",
+    "connection_error",
+    "performance_regression",
+    "spec_error",
+    "environment_error",
+]
+Classification = Literal[
+    "confirmed_contract_violation",
+    "potential_implementation_defect",
+    "spec_ambiguity",
+    "unsupported_validation",
+    "environment",
+]
+
+
 class Failure(Contract):
     id: str
     run_id: str
     group_id: str
-    category: Literal[
-        "unexpected_server_error",
-        "response_schema_violation",
-        "undocumented_status",
-        "undocumented_content_type",
-        "invalid_input_accepted",
-        "valid_input_rejected",
-        "auth_enforcement",
-        "stateful_inconsistency",
-        "invariant_violation",
-        "timeout",
-        "connection_error",
-        "performance_regression",
-        "spec_error",
-        "environment_error",
-    ]
-    classification: Literal[
-        "confirmed_contract_violation",
-        "potential_implementation_defect",
-        "spec_ambiguity",
-        "unsupported_validation",
-        "environment",
-    ]
+    category: Category
+    classification: Classification
     explanation: str
     check_name: str
     operation_id: str
@@ -108,6 +112,9 @@ class Failure(Contract):
     timestamp: AwareDatetime | None = Field(
         default=None, description="When the original failing request was sent."
     )
+    minimization_reason: str | None = Field(
+        default=None, description="Why the case was or was not minimised."
+    )
 
 
 class FailureGroup(Contract):
@@ -119,6 +126,19 @@ class FailureGroup(Contract):
     occurrences: int
     representative_failure_id: str
     status: Literal["open", "resolved"]
+    # Read from the representative failure, so a list needs no further requests.
+    operation_id: str | None = None
+    method: str | None = None
+    path: str | None = None
+    category: Category | None = None
+    classification: Classification | None = None
+    summary: str | None = Field(default=None, description="One line about the failure.")
+    first_seen: AwareDatetime | None = Field(
+        default=None, description="When the first run that saw this group started."
+    )
+    occurrences_in_run: int | None = Field(
+        default=None, description="Observations in the run asked about, null without one."
+    )
 
 
 EVENT_SCHEMA: dict[str, Any] = {
@@ -193,6 +213,14 @@ class Event(Contract):
         return payload
 
 
+class RunWarning(Contract):
+    """Something known before a run that limits what it can show."""
+
+    code: Literal["method_not_allowed", "auth_not_configured", "budget_exceeds_duration"]
+    message: str
+    operation_ids: list[str] = Field(default_factory=list)
+
+
 class RunSummary(Contract):
     id: str
     config: RunConfig
@@ -208,6 +236,25 @@ class RunSummary(Contract):
         default=None,
         description="Cases with no failed check, kept when retention prunes progress events.",
     )
+    warnings: list[RunWarning] = Field(default_factory=list)
+    target_name: str | None = None
+    base_url: str | None = Field(default=None, description="The target URL with its port.")
+    strategies: list[str] = Field(default_factory=list)
+    spec_label: str | None = Field(default=None, description="Label of the stored spec version.")
+    label: str | None = None
+
+    @model_validator(mode="after")
+    def describe(self) -> Self:
+        """Repeat what a run list shows, always from the stored configuration."""
+        self.target_name = self.config.target.name
+        self.base_url = full_url(self.config.target.base_url)
+        self.strategies = [
+            name
+            for name in type(self.config.strategies).model_fields
+            if getattr(self.config.strategies, name).enabled
+        ]
+        self.label = self.config.label
+        return self
 
 
 class OperationCoverage(Contract):
@@ -259,10 +306,29 @@ class Comparison(Contract):
     kind: Literal["compare", "replay"] = "compare"
 
 
+class Evidence(Contract):
+    """What one side of a comparison observed for a finding."""
+
+    case_id: str | None = Field(
+        default=None, description="The stored case. A replayed response is not stored."
+    )
+    failure_id: str | None = None
+    status: int | None = None
+    content_type: str | None = None
+    schema_path: str | None = None
+    elapsed_ms: float | None = None
+
+
 class Change(Contract):
     operation_id: str
     case_id: str
     fields: Data = Field(default_factory=dict)
+    method: str | None = None
+    path: str | None = None
+    category: Category | None = None
+    explanation: str | None = None
+    baseline: Evidence | None = None
+    current: Evidence | None = None
 
 
 class RegressionReport(Comparison):

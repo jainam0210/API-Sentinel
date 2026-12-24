@@ -7,8 +7,10 @@ from api_sentinel.contracts import config as c
 from api_sentinel.contracts import results as r
 from api_sentinel.diff.oasdiff_runner import run as run_diff
 from api_sentinel.reports import render
+from api_sentinel.security.redact import redact_record
 from api_sentinel.server import ingestion
 from api_sentinel.server.dependencies import Repo, UseCases, WorkerRuns
+from api_sentinel.store.capture import run_scope
 from api_sentinel.store.repo import Conflict
 from api_sentinel.store.retention import collect
 
@@ -134,6 +136,17 @@ def runs(repo: Repo, project_id: str | None = None) -> list[r.RunSummary]:
     return repo.runs(project_id)
 
 
+@router.post("/runs/validate")
+def validate_run(body: c.RunConfig, repo: Repo) -> a.ConfigCheck:
+    with run_scope(body.auth):
+        return a.ConfigCheck(
+            warnings=[
+                r.RunWarning.model_validate(redact_record(item))
+                for item in repo.preflight(body).warnings
+            ]
+        )
+
+
 @router.post("/runs")
 def create_run(body: c.RunConfig, supervisor: WorkerRuns) -> r.RunSummary:
     return supervisor.submit(body)
@@ -208,19 +221,21 @@ def failure_export(
             item = services.example(failure, include_specification=format in {"json", "pytest"})
             item.engine_versions = report.run.config.engine_versions
             item.limitations = report.limitations
-            return render.failure_export(item, format)
+            return render.failure_export(item, format, report.run.config.auth)
     except ValueError as exc:
         raise Conflict(str(exc)) from None
 
 
 @router.get("/groups")
-def groups(repo: Repo, project_id: str | None = None) -> list[r.FailureGroup]:
-    return repo.groups(project_id)
+def groups(
+    repo: Repo, project_id: str | None = None, run_id: str | None = None
+) -> list[r.FailureGroup]:
+    return repo.groups(project_id, run_id=run_id)
 
 
 @router.get("/groups/{group_id}")
-def group(group_id: str, repo: Repo) -> r.FailureGroup:
-    return repo.group(group_id)
+def group(group_id: str, repo: Repo, run_id: str | None = None) -> r.FailureGroup:
+    return repo.group(group_id, run_id=run_id)
 
 
 @router.get("/compare")
@@ -274,15 +289,20 @@ def report_export(
 def settings(repo: Repo) -> a.StorageSettings:
     from pathlib import Path
 
+    database = Path(repo.engine.url.database or ".").resolve()
+    log = database.with_name(database.name + "-wal")
+    stored = [path.stat().st_size for path in (database, log) if path.is_file()]
     return a.StorageSettings(
         **repo.settings().model_dump(),
-        data_dir=str(Path(repo.engine.url.database or ".").resolve().parent),
+        data_dir=str(database.parent),
+        database_path=str(database) if database.is_file() else None,
+        database_size_bytes=sum(stored) if database.is_file() else None,
     )
 
 
 @router.post("/settings/gc")
 def cleanup(repo: Repo) -> a.Cleanup:
-    return a.Cleanup(cases_removed=collect(repo))
+    return collect(repo)
 
 
 @router.put("/settings")

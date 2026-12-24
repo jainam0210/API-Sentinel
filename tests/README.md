@@ -91,8 +91,7 @@ loopback ports. Capture raw output in private temporary files.
 | F-16 | integration/test_round1.py, test_stopped_worker_escalation. A stopped Linux worker cannot handle SIGTERM and the supervisor reaps it | Omit escalation to SIGKILL |
 | F-20 | e2e/test_bookstore_flow.py, test_demo_ci runs in make check. Runs the composite shell step for both variants and checks policy exits, JSON, JUnit, SARIF and breaking diff | Ignore the policy exit |
 
-Remaining release evidence includes hosted Actions uploads, a manual screen
-reader review, and measured benchmarks from a committed revision including
+Remaining release evidence includes hosted Actions uploads and measured benchmarks from a committed revision including
 multi-seed performance and grouping.
 Desktop route assertions and local workflow commands do not establish
 those results.
@@ -187,3 +186,33 @@ browser test starts its own API, database and Vite proxy (`web/e2e/fixtures.ts`)
 | F-16 the real CLI ends normally when its request budget runs out, also inside sequences | `e2e/test_bookstore_flow.py::test_cli_finishes_within_the_request_budget` |
 | F-17 WCAG 2.1 A and AA rules and no sideways scrolling, every view at three widths | `web/e2e/accessibility.spec.ts` |
 | F-17 keyboard reaches the skip link, navigation and dialogs; focus returns | `web/e2e/accessibility.spec.ts` |
+
+## Step 5 hands-on issues (backend)
+
+Identifiers are those of `ISSUES.md`. `cli` is
+`integration/cli/test_step5_cli.py` and `api` is
+`integration/server/test_step5_api.py`.
+
+| Issue | Acceptance evidence |
+|---|---|
+| I-28 loopback writes, skipped operations listed, production read-only | `cli::test_loopback_urls_send_writes_by_default`, `::test_skipped_and_unauthorised_operations_are_limitations`, `::test_a_production_loopback_target_stays_read_only` |
+| I-01 unreachable target exits 3 with its URL | `cli::test_an_unreachable_target_stops_at_the_first_connection`, `::test_an_unresolvable_host_is_unreachable`, `::test_a_connection_that_hangs_up_does_not_stop_the_run` |
+| I-02 progress on stderr | `cli::test_progress_reports_phase_operation_and_counts_on_stderr`, `::test_progress_paces_lines_and_counts_failures` |
+| I-03 help with examples for every argument and option | `cli::test_every_argument_and_option_has_help_with_an_example` |
+| I-04 `--auth` forms and safe errors | `cli::test_auth_accepts_api_key_and_basic`, `::test_an_unsupported_auth_value_points_to_the_examples_without_echoing` |
+| I-05 README commands run as written | `e2e/test_readme.py` |
+| I-06, I-07 run labels and run-list details | `cli::test_runs_carry_a_label_target_url_strategies_and_spec_label`, `::test_base_urls_always_show_the_port`, `::test_the_run_snapshot_copies_masked_values_into_the_listed_fields`, `integration/test_migrations.py::test_a_run_label_is_accepted_by_the_database_from_revision_0005` |
+| I-10, I-14 environment defaults and warnings | `api::test_server_defaults_follow_the_environment`, `::test_explicit_methods_and_rates_are_kept`, `::test_validation_warns_without_refusing_and_the_run_keeps_the_warnings`, `cli::test_the_cli_warns_before_the_run`, `::test_a_remote_url_is_only_written_to_once_classified` |
+| I-12 reference messages without echo | `api::test_a_bad_credential_reference_says_how_to_write_it_without_echoing`, `::test_other_invalid_requests_stay_generic`, `cli::test_the_cli_says_how_to_write_a_reference` |
+| I-13 security schemes and API key names | `api::test_versions_and_operations_name_their_security_schemes`, `::test_an_api_key_needs_a_name` |
+| I-15 minimization reasons | `cli::test_minimization_reasons`, `::test_every_failure_says_why_it_was_or_was_not_minimised` |
+| I-17, I-19 described groups and per-run counts | `api::test_failure_groups_describe_themselves_and_count_this_run`, `::test_a_group_summary_prefers_the_checks_own_words` |
+| I-20 cURL placeholders | `api::test_curl_exports_say_what_each_variable_holds` |
+| I-22 comparison evidence | `api::test_comparison_findings_carry_both_sides_of_the_evidence`, `::test_archived_reports_compare_with_the_same_evidence`, `::test_evidence_names_the_failing_schema_path` |
+| I-23 database path and size | `api::test_settings_report_the_database_file_and_its_size` |
+| I-25, I-32 per-project cleanup and `--project` | `api::test_cleanup_is_reported_per_project`, `::test_cleanup_counts_each_project_on_its_own`, `::test_saved_runs_go_to_the_named_project_and_say_so` |
+| I-26 shared database | `unit/test_compose.py::test_readme_shows_how_docker_can_use_the_database_on_the_host`; checked by hand in a container on 2026-12-24 |
+| I-27 accessibility claims stay within what is checked | `unit/test_design_log.py`, the I-27 test |
+| I-29 uncovered security | `cli::test_uncovered_security_is_warned_before_the_run_and_listed`, `::test_security_declared_for_the_whole_document_is_counted` |
+| I-30 summary and `--json` | `cli::test_the_default_output_is_a_short_summary`, `::test_the_summary_lists_skipped_operations`, `::test_json_prints_the_whole_report_and_nothing_else`, `::test_one_other_format_is_still_printed_and_json_refuses_secrets`, `::test_the_summary_tells_groups_from_observations` |
+| I-31 target names | `cli::test_cli_targets_are_named_after_the_full_base_url`, `::test_saved_runs_show_the_target_with_its_port` |

@@ -15,6 +15,7 @@ from starlette.routing import Match
 from starlette.types import Receive, Scope, Send
 
 from api_sentinel.contracts import CONTRACT_VERSION
+from api_sentinel.contracts.config import explain_invalid
 from api_sentinel.diff.oasdiff_runner import DiffError
 from api_sentinel.security.credentials import WeakCredential
 from api_sentinel.security.redact import clean_text
@@ -122,12 +123,15 @@ def create_app(
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+        detail = [
+            {"type": "invalid_request", "loc": loc, "msg": message}
+            for loc, message in explain_invalid(exc.errors())
+        ]
         return JSONResponse(
             status_code=422,
             content={
-                "detail": [
-                    {"type": "invalid_request", "loc": ["request"], "msg": "Invalid request data"}
-                ]
+                "detail": detail
+                or [{"type": "invalid_request", "loc": ["request"], "msg": "Invalid request data"}]
             },
         )
 

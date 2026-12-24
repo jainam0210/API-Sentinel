@@ -1,5 +1,6 @@
 import secrets
-from typing import Annotated, Literal, Self
+from collections.abc import Mapping, Sequence
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import (
     AwareDatetime,
@@ -28,6 +29,19 @@ class Contract(BaseModel):
 Ref = Annotated[str, Field(pattern=REFERENCE)]
 Method = Literal["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD", "TRACE"]
 SAFE: list[Method] = ["GET", "HEAD", "OPTIONS"]
+# Every method a local or test target takes by default. TRACE stays opt-in.
+WRITABLE: list[Method] = ["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"]
+
+
+def full_url(url: HttpUrl) -> str:
+    """The URL with its port written out, so two local targets never look alike."""
+    path = (url.path or "").rstrip("/")
+    return f"{url.scheme}://{url.host}:{url.port}{path}"
+
+
+# Environments that may be written to by default, and the request rate they start with.
+WRITABLE_ENVIRONMENTS = ("local", "test")
+WRITABLE_RATE = 20
 
 
 class Target(Contract):
@@ -39,6 +53,18 @@ class Target(Contract):
     allow_private_network: bool = False
     allowed_methods: list[Method] = SAFE
     extra_allowed_hosts: list[str] = []
+
+    @model_validator(mode="before")
+    @classmethod
+    def environment_defaults(cls, data: Any) -> Any:
+        """Local and test targets take every method except TRACE unless told otherwise."""
+        if (
+            isinstance(data, dict)
+            and data.get("env_kind") in WRITABLE_ENVIRONMENTS
+            and "allowed_methods" not in data
+        ):
+            return {**data, "allowed_methods": list(WRITABLE)}
+        return data
 
     @field_validator("base_url")
     @classmethod
@@ -108,8 +134,10 @@ class AuthConfig(Contract):
                 raise ValueError("Only custom headers can state whether they are secret")
             if not value.secret and always_sensitive(key):
                 raise ValueError("A header that carries credentials is always secret")
-        if self.kind == "api_key" and not (self.location and self.name):
-            raise ValueError("API key requires location and name")
+        if self.kind == "api_key" and not (self.location and (self.name or "").strip()):
+            raise ValueError(
+                "API key requires a location and a key name, for example header X-API-Key"
+            )
         if self.token_url and (
             self.token_url.username
             or self.token_url.password
@@ -183,6 +211,7 @@ class Checks(Contract):
 
 
 class RunConfig(Contract):
+    label: str | None = Field(default=None, max_length=200, description="A name for people.")
     project_id: str
     spec_version_id: str
     target: Target
@@ -194,6 +223,26 @@ class RunConfig(Contract):
     seed: int = Field(default_factory=lambda: secrets.randbits(53), ge=0, le=2**53 - 1)
     engine_versions: dict[str, str] = {}
     allow_unsafe_production: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def environment_rate(cls, data: Any) -> Any:
+        """A local or test run can finish its default budget at the default rate."""
+        if not isinstance(data, dict):
+            return data
+        target, limits = data.get("target"), data.get("limits", {})
+        kind = (
+            target.get("env_kind")
+            if isinstance(target, dict)
+            else getattr(target, "env_kind", None)
+        )
+        if (
+            kind in WRITABLE_ENVIRONMENTS
+            and isinstance(limits, dict)
+            and "rate_limit_rps" not in limits
+        ):
+            return {**data, "limits": {**limits, "rate_limit_rps": WRITABLE_RATE}}
+        return data
 
     @model_validator(mode="after")
     def safety(self) -> Self:
@@ -218,3 +267,38 @@ class RunConfig(Contract):
         ):
             raise ValueError("Unsafe production configuration")
         return self
+
+
+REFERENCE_MESSAGE = "Use env:VARIABLE or session:ID"
+# Messages written here, safe to show because none of them repeats what was sent.
+SHOWN_MESSAGES = frozenset(
+    {
+        "Credential references required",
+        "Only custom headers can state whether they are secret",
+        "A header that carries credentials is always secret",
+        "API key requires a location and a key name, for example header X-API-Key",
+        "Invalid token URL",
+        "Missing token URL",
+        "OAuth host must be explicitly allowed",
+        "Unsafe production configuration",
+        "Target URL cannot contain credentials, query or fragment",
+    }
+)
+
+
+def explain_invalid(errors: Sequence[Mapping[str, Any]]) -> list[tuple[list[str], str]]:
+    """The validation errors that can be explained, as field location and message.
+
+    Locations stop before anything the sender chose, so no input is echoed.
+    """
+    found: dict[tuple[tuple[str, ...], str], None] = {}
+    for error in errors:
+        loc = [part for part in error["loc"] if isinstance(part, str)]
+        if "auth" in loc and "values" in loc[loc.index("auth") :]:
+            fields = loc[: loc.index("values", loc.index("auth")) + 1]
+            found[tuple(fields), REFERENCE_MESSAGE] = None
+            continue
+        message = str(error["msg"]).removeprefix("Value error, ")
+        if message in SHOWN_MESSAGES:
+            found[tuple(loc), message] = None
+    return [(list(fields), message) for fields, message in found]
