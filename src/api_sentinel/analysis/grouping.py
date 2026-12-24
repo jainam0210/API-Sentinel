@@ -99,15 +99,36 @@ def failure_record(
 
 def summary_line(failure: Failure, case: CaseRecord) -> str:
     """What happened in one line: the check's own words if it had any, else the explanation."""
-    message = next((check.message for check in case.checks if check.name == failure.check_name), "")
+    messages = [
+        check.message
+        for check in case.checks
+        if check.name == failure.check_name and check.result == "fail"
+    ] or [""]
+    status = case.response.status if case.response else None
+    # One check can report several violations. Describe the one this failure is about.
+    message = next(
+        (
+            text
+            for text in messages
+            if fingerprint(
+                failure.operation_id,
+                failure.category,
+                failure.check_name,
+                status,
+                *violation(failure.check_name, text),
+            )
+            == failure.fingerprint
+        ),
+        messages[0],
+    )
     path, detail = violation(failure.check_name, message)
     if not detail or detail.startswith(failure.check_name):
         detail = failure.explanation.split(". ")[0].rstrip(".")
     elif case.response is None:
         detail = f"{failure.explanation.rstrip('.')} ({detail})"
     where = f" at {path}" if path else ""
-    status = f" (status {case.response.status})" if case.response else ""
-    return f"{detail}{where}{status}"
+    ending = f" (status {status})" if status else ""
+    return f"{detail}{where}{ending}"
 
 
 def described(

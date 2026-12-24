@@ -3,7 +3,7 @@ import json
 import os
 from collections.abc import Mapping
 from time import monotonic
-from urllib.parse import quote, quote_plus, urlencode
+from urllib.parse import quote_plus, urlencode
 
 from api_sentinel.contracts.config import AuthConfig
 from api_sentinel.security.credentials import named, require_length
@@ -46,11 +46,8 @@ class Credentials:
                 self.secrets.add(header.split()[1])
 
     def masks(self) -> set[str]:
-        return {
-            encoded
-            for value in self.secrets
-            for encoded in (value, quote(value, safe=""), quote_plus(value))
-        }
+        # credential_scope also matches the escaped spellings of each value.
+        return set(self.secrets)
 
     def refresh(self) -> None:
         url = str(self.auth.token_url)

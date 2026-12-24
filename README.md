@@ -192,9 +192,9 @@ in `user` so the container can write the files you own:
 ```
 
 Create the directory first (`mkdir -p ~/.local/share/api-sentinel`), or Docker creates it
-owned by root. The volume's earlier runs stay in the volume. Do not run Docker and
-`make dev` on the shared database at the same time: a server that starts marks every run
-still active in it as interrupted.
+owned by root. The volume's earlier runs stay in the volume. A server that starts ends
+only the runs whose process is gone. It cannot see processes in the other environment, so
+it waits for five minutes without a sign of life before it ends one of those.
 
 License: not yet chosen
 
@@ -204,7 +204,7 @@ License: not yet chosen
 |---|---|---|
 | Case generation, negative mode, coverage phase, shrinking, state machine, link inference, built-in checks | Schemathesis / Hypothesis | Orchestration, capture, budgets, transport, invariants DSL |
 | Breaking-change detection | oasdiff | Normalized model, direction explanations, policy, eval |
-| Spec validation | openapi-spec-validator | Safe-ref policy, located errors, compatibility matrix |
+| Spec validation | openapi-spec-validator | Safe-ref policy, located errors, [measured compatibility matrix](docs/COMPATIBILITY.md) |
 | Grouping, classification, regression, volatile detection, coverage, perf stats, reports, UI, CLI, security controls, eval harness | — | All ours |
 
 

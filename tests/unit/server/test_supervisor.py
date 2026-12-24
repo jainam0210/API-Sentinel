@@ -1,7 +1,12 @@
 from threading import Event
 from time import monotonic, sleep
 
+import pytest
+from sqlalchemy import update
+from sqlalchemy.exc import OperationalError
+
 from api_sentinel.server.runs import Supervisor
+from api_sentinel.store import models
 from tests.unit.store.test_repository import configured, record, repository  # noqa: F401
 
 
@@ -64,6 +69,8 @@ def test_unexpected_exit_and_startup_recovery_keep_partial_results(repo):
     active = repo.create_run(config)
     repo.mark_running(active.id)
     repo.save_case(record(active.id, "old-partial"))
+    with repo.session(write=True) as db:
+        db.execute(update(models.Run).values(owner=None))  # As left by a process that is gone.
     repo.interrupt_active()
     assert repo.run(pending.id).status == repo.run(active.id).status == "interrupted"
     assert repo.cases(active.id)[0].id == "old-partial"
@@ -127,4 +134,38 @@ def test_finalized_run_can_be_deleted_before_supervisor_reaps_worker(repo):
         if second.id in processes:
             repo.finish_run(second.id, "completed")
             processes[second.id].done.set()
+        runs.close()
+
+
+@pytest.mark.parametrize("refusals", [2, 10_000])
+def test_a_locked_database_does_not_keep_the_worker_slot(repo, monkeypatch, refusals):
+    """R-25: the monitor thread used to die on the error, and no later run could start."""
+    _, _, config = configured(repo)
+    processes = {}
+
+    def spawn(_, identifier):
+        process = processes[identifier] = FakeProcess()
+        return process
+
+    runs = Supervisor(repo, spawn=spawn, poll_interval=0.005, finish_wait=0.01)
+    first, second = runs.submit(config), runs.submit(config)
+    original, attempts = repo.finish_run, []
+
+    def finish(run_id, *args, **kwargs):
+        if run_id == first.id:
+            attempts.append(run_id)
+            if len(attempts) <= refusals:
+                raise OperationalError("UPDATE run", {}, Exception("database is locked"))
+        return original(run_id, *args, **kwargs)
+
+    monkeypatch.setattr(repo, "finish_run", finish)
+    try:
+        processes[first.id].done.set()
+        wait_for(lambda: second.id in processes)
+        assert first.id not in runs.workers
+        assert repo.run(first.id).status == ("interrupted" if refusals == 2 else "running")
+        assert len(attempts) > 1
+    finally:
+        for process in processes.values():
+            process.done.set()
         runs.close()

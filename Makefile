@@ -1,5 +1,5 @@
 export PATH := $(CURDIR)/.venv/bin:$(CURDIR)/.bin:$(PATH)
-.PHONY: check e2e bench-smoke dev gen-client demo demo-correct demo-defective demo-v2 demo-library petstore
+.PHONY: check e2e bench-smoke dev gen-client gen-compat demo demo-correct demo-defective demo-v2 demo-library petstore
 
 PORT ?= 8081
 DEMO_VARIANT ?= correct
@@ -28,6 +28,9 @@ dev:
 
 gen-client:
 	scripts/gen_client.sh
+
+gen-compat:
+	python -m tests.unit.spec.compatibility > docs/COMPATIBILITY.md
 
 demo-correct: DEMO_VARIANT = correct
 demo-defective: DEMO_VARIANT = defective

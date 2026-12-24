@@ -7,6 +7,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime
 from enum import Enum
+from functools import lru_cache
+from html.entities import codepoint2name
 from types import UnionType
 from typing import Annotated, Any, Literal, Union, get_args, get_origin
 
@@ -50,6 +52,8 @@ WRITTEN = frozenset(
         "created_at",
     ]
 )
+# Marks a contract field that holds a piece of a specification, masked by its structure.
+SPECIFICATION = "specification"
 # A URL has to stay a URL for the record that holds it to load.
 HIDDEN_URL = "https://redacted.invalid/"
 AUTH_HEADERS = frozenset(
@@ -82,9 +86,39 @@ def sensitive(name: str) -> bool:
     return name.casefold() in _headers.get() or bool(SECRET.search(name))
 
 
+@lru_cache(maxsize=256)
+def _spellings(secret: str) -> re.Pattern[str]:
+    """Match a secret however a target may escape it: in a URL, in HTML or in JSON."""
+
+    def character(char: str) -> str:
+        if char.isascii() and char.isalnum():
+            return char
+        code = ord(char)
+        options = [
+            "".join(f"%(?i:{byte:02x})" for byte in char.encode("utf-8", "surrogatepass")),
+            f"&#0*{code};",
+            f"&#[xX]0*(?i:{code:x});",
+            re.escape(json.dumps(char)[1:-1]),
+        ]
+        if name := codepoint2name.get(code, "apos" if char == "'" else None):
+            options.append(f"&{name};")
+        if code < 0x10000:
+            options.append(rf"\\u(?i:{code:04x})")
+        if char == "/":
+            options.append(r"\\/")
+        if char == " ":
+            options.append(r"\+")
+        return f"(?:{'|'.join([*options, re.escape(char)])})"
+
+    return re.compile("".join(map(character, secret)))
+
+
 def clean_text(value: str) -> str:
     for secret in _values.get():
-        value = value.replace(secret, MASK)
+        if secret.isascii() and secret.isalnum():
+            value = value.replace(secret, MASK)
+        else:
+            value = _spellings(secret).sub(MASK, value)
     return value
 
 
@@ -169,6 +203,10 @@ def redact_record(value: Any) -> Any:
             result[key] = item
         elif HttpUrl in _kinds(field.annotation):
             result[key] = item if clean_text(item) == item else HIDDEN_URL
+        elif SPECIFICATION in field.metadata:
+            from .spec_data import spec_data
+
+            result[key] = spec_data(item, omit=False)
         elif sensitive(name):
             result[key] = redact(item, private=True)
         elif isinstance(original, BaseModel) or (

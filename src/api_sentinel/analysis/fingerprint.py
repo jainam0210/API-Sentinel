@@ -24,7 +24,7 @@ def normalize_message(message: str) -> str:
 def normalize_path(path: str | Sequence[str | int]) -> str | list[str | int]:
     if isinstance(path, str):
         path = re.sub(r"\[\d+\]", "[*]", path)
-        return re.sub(r"(?<=/)\d+(?=/|$)", "*", path)
+        return re.sub(r"(?<=/)\d+(?=/| \(|$)", "*", path)
     return ["*" if isinstance(part, int) else part for part in path]
 
 

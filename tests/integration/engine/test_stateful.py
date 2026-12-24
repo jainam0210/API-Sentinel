@@ -10,6 +10,7 @@ import pytest
 
 from api_sentinel.analysis.classify import classify
 from api_sentinel.analysis.grouping import failure_record
+from api_sentinel.analysis.regression import auxiliary, corpus
 from api_sentinel.contracts import RunConfig
 from api_sentinel.contracts.config import Limits
 from api_sentinel.engine import orchestrator
@@ -578,3 +579,38 @@ def test_minimized_labels_through_real_sink(items, label, monkeypatch):
     failure = next(f for f in report.failures if f.category == "unexpected_server_error")
     assert failure.minimization == "succeeded" and failure.reproducibility == label
     assert len([c for c in cases if c.phase == "replay"]) == 3
+
+
+def test_a_mixed_corpus_replays_each_sequence_with_its_own_resources(items):
+    """R-08: ownership reads and finish order used to split a sequence into orphan steps."""
+    items.config.strategies.positive.enabled = True
+    items.config.limits.max_examples_per_op = 6
+    items.config.limits.max_requests_total = 2000
+    row = items.execute()
+    assert any(auxiliary(case) for case in items.cases)
+    # A worker can finish steps of several sequences in any order.
+    shuffled = sorted(items.cases, key=lambda case: case.id)
+    selected = corpus(shuffled, 42, corpus_per_op=100, include_sequences=True)
+    assert not any(auxiliary(case) for case in selected)
+    chains = {case.sequence_id for case in selected if case.sequence_id}
+    chained = [case for case in selected if case.sequence_id]
+    created = {str(c.response.body["id"]) for c in items.cases if c.response.status == 201}
+    before = len(items.calls)
+    replayed = orchestrator.replay_cases(row.config, selected, items.doc)
+    assert [(c.operation_id, c.sequence_id) for c in replayed] == [
+        (c.operation_id, c.sequence_id) for c in selected
+    ]
+    assert len(chains) > 1 and len(chained) > len(chains)
+    # Steps after a create use the new identifier, and the replayed chains clean up.
+    fresh = {str(c.response.body["id"]) for c in replayed if c.response.status == 201}
+    assert fresh and not fresh & created
+    steps = [c for c in replayed if c.sequence_id and c.step_index and c.request.path]
+    made = {c.sequence_id for c in replayed if c.sequence_id and c.response.status == 201}
+    assert steps and all(
+        str(c.request.path["item_id"]) not in created for c in steps if c.sequence_id in made
+    )
+    chained_ids = {
+        str(c.response.body["id"]) for c in replayed if c.sequence_id and c.response.status == 201
+    }
+    assert not chained_ids & items.items.keys()
+    assert len(items.calls) > before

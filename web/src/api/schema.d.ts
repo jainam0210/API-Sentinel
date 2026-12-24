@@ -749,7 +749,10 @@ export interface components {
             baseline?: components["schemas"]["Evidence"] | null;
             current?: components["schemas"]["Evidence"] | null;
         };
-        /** CheckResult */
+        /**
+         * CheckResult
+         * @description One check outcome. A schema check that found several violations has one result for each.
+         */
         CheckResult: {
             /** Name */
             name: string;
@@ -763,6 +766,11 @@ export interface components {
              * @default
              */
             message: string;
+            /**
+             * Dynamic Keys
+             * @description Set by the response schema check only.
+             */
+            dynamic_keys?: components["schemas"]["DynamicKeys"][];
         };
         /** Checks */
         Checks: {
@@ -875,6 +883,22 @@ export interface components {
             old_version_id: string;
             /** New Version Id */
             new_version_id: string;
+        };
+        /**
+         * DynamicKeys
+         * @description An object in the response body that the schema describes as a map.
+         */
+        DynamicKeys: {
+            /**
+             * Path
+             * @description JSON pointer to the object. * stands for an index or a key.
+             */
+            path: string;
+            /**
+             * Declared
+             * @description The keys that are property names. Others are data.
+             */
+            declared?: string[];
         };
         /** Event */
         Event: {
@@ -1342,6 +1366,23 @@ export interface components {
              * @default 0
              */
             replay_omitted: number;
+            /**
+             * Unmatched
+             * @description Baseline cases whose request the current run did not send.
+             * @default 0
+             */
+            unmatched: number;
+            /**
+             * No Response
+             * @description Matched cases with no usable answer to compare.
+             * @default 0
+             */
+            no_response: number;
+            /**
+             * Warnings
+             * @description What limits the conclusions of this comparison.
+             */
+            warnings?: string[];
         };
         /** Report */
         Report: {
@@ -1575,6 +1616,11 @@ export interface components {
              * @description Label of the stored spec version.
              */
             spec_label?: string | null;
+            /**
+             * Reason
+             * @description Why the run ended early, such as an interruption or an error.
+             */
+            reason?: string | null;
             /** Label */
             label?: string | null;
         };

@@ -280,7 +280,7 @@ def test_upgrade_existing_0001_database(tmp_path, monkeypatch):
         assert upgraded.settings().retention_runs == 20
         with upgraded.engine.connect() as conn:
             assert (
-                conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0005"
+                conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0006"
             )
             assert conn.exec_driver_sql("PRAGMA foreign_key_check").fetchall() == []
     finally:

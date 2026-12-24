@@ -66,6 +66,22 @@ describe('I-06 and I-07 runs and targets are recognisable', () => {
     expect(within(unlabelled).getByText('http://127.0.0.1:8082')).toBeVisible()
   })
 
+  test('R-32: runs that carry only their target configuration are still told apart by URL', async () => {
+    const runs = [8081, 8082].map((port, index) => listed(`old${index}`, port, { base_url: undefined, target_name: undefined, started_at: '2026-12-20T08:00:00Z' }))
+    server.use(http.get(endpoint('/runs'), () => HttpResponse.json(runs)))
+    const view = open('/runs')
+    for (const [index, url] of ['http://127.0.0.1:8081', 'http://127.0.0.1:8082'].entries()) {
+      const row = (await screen.findByText(`Run old${index}`)).closest('tr')!
+      expect(within(row).getByText(url)).toBeVisible()
+    }
+    view.unmount()
+    open('/regressions?project=p&current=old1')
+    const options = [...(await screen.findByLabelText('Current run')).querySelectorAll('option')].slice(1).map(option => option.textContent)
+    expect(options).toHaveLength(2)
+    expect(options.filter(text => text!.includes(' · http://127.0.0.1:8081 · '))).toHaveLength(1)
+    expect(options.filter(text => text!.includes(' · http://127.0.0.1:8082 · '))).toHaveLength(1)
+  })
+
   test('project, results, live, reports and failure views name the run and its URL', async () => {
     server.use(
       http.get(endpoint('/runs'), () => HttpResponse.json([nightly])), http.get(endpoint('/runs/n1'), () => HttpResponse.json(nightly)),
@@ -502,10 +518,22 @@ describe('I-22 comparison evidence', () => {
     expect(screen.queryByText(/What changed/)).toBeNull()
   })
 
-  test('a replayed response without a stored case says so', async () => {
-    show({ kind: 'replay', newly_failing: [{ ...finding, current: { ...after, case_id: null } }] })
+  test('a replay comparison shows neither side as a stored case', async () => {
+    show({ kind: 'replay', newly_failing: [{ ...finding, baseline: { ...before, case_id: null, failure_id: null }, current: { ...after, case_id: null } }] })
     const table = await screen.findByRole('table', { name: 'Evidence for POST /books' })
-    expect(cells(table, 'Captured case')).toEqual(['a1Open baseline failure', 'replayed'])
+    expect(cells(table, 'Captured case')).toEqual(['replayed', 'replayed'])
+    expect(screen.getByText(/^Both sides were replayed for this comparison/)).toBeVisible()
+  })
+
+  test('R-15: says what was not compared and why the result is weak', async () => {
+    const warning = 'Only 3 of 8 baseline requests were compared, so this result says little.'
+    const view = show({ unmatched: 4, no_response: 1, warnings: [warning] })
+    expect(await screen.findByText(warning)).toBeVisible()
+    expect(screen.getByText(/^Not compared: 4 baseline requests .*, 1 without a usable response\.$/)).toBeVisible()
+    view.unmount()
+    show({ unmatched: 0, no_response: 0, warnings: [] })
+    await screen.findByText('Comparison results')
+    expect(screen.queryByText(/^Not compared/)).toBeNull()
   })
 
   test('latency findings and older comparisons without evidence stay readable', async () => {

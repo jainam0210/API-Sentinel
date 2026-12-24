@@ -45,7 +45,7 @@ def observation(
             "not_a_server_error",
             (),
             {},
-            False,
+            (),
             None,
             "unexpected_server_error",
             "potential_implementation_defect",
@@ -56,7 +56,7 @@ def observation(
             "not_a_server_error",
             (),
             {},
-            False,
+            (),
             True,
             "unexpected_server_error",
             "potential_implementation_defect",
@@ -67,7 +67,7 @@ def observation(
             "response_schema_conformance",
             (),
             {},
-            False,
+            (),
             None,
             "response_schema_violation",
             "confirmed_contract_violation",
@@ -78,7 +78,7 @@ def observation(
             "response_headers_conformance",
             (),
             {},
-            False,
+            (),
             None,
             "response_schema_violation",
             "confirmed_contract_violation",
@@ -89,7 +89,7 @@ def observation(
             "status_code_conformance",
             ("200",),
             {},
-            False,
+            (),
             None,
             "undocumented_status",
             "spec_ambiguity",
@@ -100,7 +100,7 @@ def observation(
             "status_code_conformance",
             ("400",),
             {},
-            False,
+            (),
             None,
             "undocumented_status",
             "confirmed_contract_violation",
@@ -111,7 +111,7 @@ def observation(
             "negative_data_rejection",
             (),
             {},
-            False,
+            (),
             None,
             "invalid_input_accepted",
             "confirmed_contract_violation",
@@ -122,7 +122,7 @@ def observation(
             "response_schema_conformance",
             (),
             {},
-            True,
+            ("XML",),
             None,
             "spec_error",
             "unsupported_validation",
@@ -136,7 +136,7 @@ def observation(
             "not_a_server_error",
             (),
             {"rEtRy-AfTeR": "10"},
-            False,
+            (),
             None,
             "environment_error",
             "environment",
@@ -147,7 +147,7 @@ def observation(
             "status_code_conformance",
             (),
             {"Retry-After": "10"},
-            False,
+            (),
             None,
             "environment_error",
             "environment",
@@ -158,7 +158,7 @@ def observation(
             "content_type_conformance",
             (),
             {},
-            False,
+            (),
             None,
             "undocumented_content_type",
             "confirmed_contract_violation",
@@ -169,7 +169,7 @@ def observation(
             "positive_data_acceptance",
             (),
             {},
-            False,
+            (),
             None,
             "valid_input_rejected",
             "potential_implementation_defect",
@@ -180,7 +180,7 @@ def observation(
             "ignored_auth",
             (),
             {},
-            False,
+            (),
             None,
             "auth_enforcement",
             "confirmed_contract_violation",
@@ -191,7 +191,7 @@ def observation(
             "stateful_inconsistency",
             (),
             {},
-            False,
+            (),
             None,
             "stateful_inconsistency",
             "potential_implementation_defect",
@@ -202,7 +202,7 @@ def observation(
             "a_custom_invariant",
             (),
             {},
-            False,
+            (),
             None,
             "invariant_violation",
             "potential_implementation_defect",
@@ -213,7 +213,7 @@ def observation(
             "performance_regression",
             (),
             {},
-            False,
+            (),
             None,
             "performance_regression",
             "potential_implementation_defect",
@@ -224,6 +224,8 @@ def test_classification_table(
     status, kind, check, documented, headers, unsupported, valid, category, classification
 ):
     case = observation(status, kind=kind, headers=headers)
+    if unsupported:
+        case.response.content_type = "application/xml"
     value = classify(
         case, check, documented_statuses=documented, unsupported=unsupported, request_valid=valid
     )
@@ -319,3 +321,36 @@ def test_positive_case_never_produces_a_negative_rejection_finding(request_valid
         )
         is None
     )
+
+
+XML_SCHEMA = "response_schema_conformance"
+
+
+@pytest.mark.parametrize(
+    "status,check,flags,media,expected",
+    [
+        (200, XML_SCHEMA, ["XML"], "application/xml", "unsupported_validation"),
+        (200, XML_SCHEMA, ["XML"], "application/json", "confirmed_contract_violation"),
+        (200, XML_SCHEMA, ["callbacks", "webhooks"], "application/xml",
+         "confirmed_contract_violation"),
+        (200, "negative_data_rejection", ["format: iban"], "application/json",
+         "unsupported_validation"),
+        (400, "positive_data_acceptance", ["format: iban"], "application/json",
+         "unsupported_validation"),
+        (200, "status_code_conformance", ["XML", "format: iban"], "application/xml",
+         "confirmed_contract_violation"),
+        # A crash is a crash, whatever the specification uses.
+        (500, "not_a_server_error", ["XML", "format: iban"], "application/xml",
+         "potential_implementation_defect"),
+    ],
+)  # fmt: skip
+def test_an_unsupported_construct_only_excuses_the_checks_it_affects(
+    status, check, flags, media, expected
+):
+    kind = "negative" if check == "negative_data_rejection" else "positive"
+    case = observation(status, kind=kind)
+    case.response.content_type = media
+    result = classify(case, check, documented_statuses=("200",), unsupported=flags)
+    assert result.classification == expected
+    if expected == "unsupported_validation":
+        assert result.category == "spec_error" and flags[0] in result.explanation

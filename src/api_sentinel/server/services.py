@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 
-from api_sentinel.analysis.regression import attach_failures, compare, corpus, options
+from api_sentinel.analysis.regression import attach_failures, auxiliary, compare, corpus, options
 from api_sentinel.cli.execution import (
     Engine,
     engine_adapter,
@@ -32,7 +32,7 @@ def complete_prefix(cases: list[r.CaseRecord], count: int) -> int:
 
 
 def forget_replayed_ids(report: r.RegressionReport) -> None:
-    """Replayed responses are not stored, so their evidence points at no case."""
+    """Replayed responses are not stored, so evidence on either side points at no case."""
     for changes in (
         report.newly_failing,
         report.resolved,
@@ -41,8 +41,9 @@ def forget_replayed_ids(report: r.RegressionReport) -> None:
         report.status_changed,
     ):
         for change in changes:
-            if change.current:
-                change.current.case_id = None
+            for side in (change.baseline, change.current):
+                if side:
+                    side.case_id = None
 
 
 class Services:
@@ -109,8 +110,8 @@ class Services:
         run = self.repo.run(failure.run_id)
         original, minimized = self.repo.failure_cases(failure_id)
         example = minimized or original
-        if example.sequence_id is not None:
-            return self.replay_sequence(run.id, example.sequence_id)[example.step_index or 0]
+        if example.sequence_id is not None and example.step_index is not None:
+            return self.replay_sequence(run.id, example.sequence_id)[example.step_index]
         if example.request.body_truncated:
             raise Conflict("Replay requires complete request bodies")
         document = self.repo.document(run.config.spec_version_id)
@@ -118,7 +119,11 @@ class Services:
 
     def replay_sequence(self, run_id: str, sequence_id: str) -> list[r.CaseRecord]:
         run = self.repo.run(run_id)
-        cases = [case for case in self.repo.cases(run_id) if case.sequence_id == sequence_id]
+        cases = [
+            case
+            for case in self.repo.cases(run_id)
+            if case.sequence_id == sequence_id and not auxiliary(case)
+        ]
         if not cases:
             raise Missing("Sequence not found")
         if any(case.request.body_truncated for case in cases):
@@ -227,12 +232,14 @@ class Services:
             ignore_volatile=runs[0].config.checks.ignore_volatile,
             relative_threshold=options(runs[1].config).relative_latency_threshold,
         )
-        report = attach_failures(
-            report,
-            self.repo.failures(run_id=body.run_a),
-            self.repo.failures(run_id=body.run_b),
-        )
         if body.kind == "replay":
+            # Both sides were just sent again. A failure recorded earlier describes neither.
             forget_replayed_ids(report)
+        else:
+            report = attach_failures(
+                report,
+                self.repo.failures(run_id=body.run_a),
+                self.repo.failures(run_id=body.run_b),
+            )
         report.replay_omitted = omitted
         return self.repo.save_comparison(report)
