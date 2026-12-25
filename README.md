@@ -394,9 +394,9 @@ Test only APIs that you are authorized to test.
   limits.
 - **Changes to data.** Generated `DELETE` requests and your own cases follow only the allowed methods and the
   operation selection. They are not checked for ownership.
-- **Stateful cleanup.** The stateful strategy deletes a record only if the same sequence created it or a link declared
-  in the specification names it. Declared links are trusted. If the link was only inferred, the run must first find
-  one new record that shows a random value it sent. One gap remains: a create that updates an existing, unlisted
+- **Stateful cleanup.** The stateful strategy deletes a record only if the same sequence created it or a declared link
+  names it. Links declared in the specification and links in your own YAML file (`--user-yaml`) are both trusted, without
+  further proof. If the link was only inferred, the run must first find one new record that shows a random value it sent. One gap remains: a create that updates an existing, unlisted
   record can pass this proof.
 - **Production.** Only GET, HEAD and OPTIONS are sent, at up to 2 requests per second. The negative, boundary,
   stateful and performance strategies are refused. One run can lift these limits with

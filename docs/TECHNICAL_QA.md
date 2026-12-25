@@ -136,7 +136,14 @@ whole run is not guaranteed to be identical, for three reasons:
 
 - the target has its own state and timing, and shrinking follows its answers;
 - stateful sequences depend on identifiers that the server assigns;
-- a create whose delete link was inferred carries a fresh random value (question 19).
+- some stateful creates carry a fresh random value as proof of ownership (question 19).
+
+A create gets that value only if every link from it to a usable delete was inferred, and the collection could be listed
+first. The value goes into plain text fields of a JSON object body: strings without a fixed format, pattern or list of
+values, that have room for at least 12 characters and no secret-like name. If the body has no such field, one optional
+field is added. If the schema offers none, the create is sent unchanged. Its record then cannot be proved to be ours, so
+it is left in place and reported as unconfirmed (`engine/phases/stateful.py:free_text`,
+`engine/phases/stateful.py:Sequence.mark`).
 
 ### 16. How do you decide that valid input was wrongly rejected? [Both]
 
@@ -175,7 +182,7 @@ the identifier, shows the random value, and no earlier row has disappeared from 
 
 There are three limits:
 
-- A link declared in the specification is trusted, if it resolves every path parameter.
+- A link declared in the specification or in the user's YAML file is trusted, if it resolves every path parameter.
 - Generated `DELETE` requests in the other phases, and deletes in user cases, have no ownership check. They can remove
   data that already existed.
 - A create that updates an existing row can still pass the proof, if that row was not in the first listing and was
@@ -537,9 +544,13 @@ failed all three replays (R-34). Such bodies are now stored as base64 with a fla
 
 ### 60. Which trade-off would you defend most strongly? [Ours]
 
-In stateful cleanup, leaving test data behind instead of deleting without proof. It makes the tool look untidy on APIs
-without a readable listing or a text field, and it is still the right side to err on. The rest of the tool is less
-careful: generated deletes on a local or test target are sent by default, and the user is warned instead.
+In stateful cleanup, when the link to the delete was only inferred: leaving test data behind instead of deleting without
+proof. It makes the tool look untidy on APIs without a readable listing or a text field, and it is still the right side
+to err on.
+
+The proof covers only that case. Links declared in the specification or in the user's YAML file are trusted without it.
+Generated `DELETE` requests in the other phases, and deletes in user cases, have no ownership check. They are sent to
+local and test targets by default, and the README warns about it.
 
 ### 61. What are the main limitations? [Both]
 
