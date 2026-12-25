@@ -231,6 +231,12 @@ class Repository:
                 raise Missing("Version does not belong to this project")
             return dict(json.loads(row.raw_json))
 
+    def spec_source(self, version_id: str) -> tuple[str, str]:
+        """How a version was imported, and the URL or name kept for it."""
+        with self.session() as db:
+            row = require(db, m.SpecVersion, version_id)
+            return row.source_kind, row.source_ref
+
     def delete_version(self, spec_id: str, version_id: str) -> None:
         with self.session(write=True) as db:
             row = require(db, m.SpecVersion, version_id)

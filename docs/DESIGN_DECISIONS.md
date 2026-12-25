@@ -114,6 +114,7 @@ index say where that happened.
 - [74](#d-log-74--an-outage-makes-a-run-incomplete) An outage makes a run incomplete
 - [78](#d-log-78--only-typed-settings-errors-exit-2) Only typed settings errors exit 2
 - [87](#d-log-87--export-placeholders-never-take-the-name-of-a-variable-the-tool-reads) Export placeholders never take the name of a variable the tool reads
+- [91](#d-log-91--sarif-results-point-at-the-tested-document) SARIF results point at the tested document
 
 **Web app and accessibility**
 
@@ -1626,3 +1627,26 @@ not say which one. A header name with `=`, such as `X=env:A`, was accepted by th
 The name of an API key sent in a header is refused for `=` as well, in the dashboard, the server and TOML. This
 one is checked only on new configurations, like the names of D-log-89, because the dashboard used to accept it
 and a stored run that holds it must still load.
+
+## D-log-91 — SARIF results point at the tested document
+
+This fixes I-39. GitHub code scanning rejects a result without a physical location. An API finding has no source
+line of its own, so each result points at the operation in the OpenAPI document and keeps the operation name as a
+logical location. The [README](../README.md#use-in-ci) lists what is shown for each kind of source.
+
+- The path is relative to the working directory, which is the checkout in CI. Looking for the repository root was
+  the alternative, which needs git or a guess. The trade-off is that a run started in a subdirectory gives paths
+  that do not match the checkout.
+- A URL is reduced to its file name. The upload action gives GitHub a `file://` root for the checkout, and GitHub
+  rejects absolute URIs of another scheme, so an `https://` URI would likely fail the upload again. The host and
+  directories of an internal URL also stay out of the report.
+- A saved run keeps the URL or file name of its document, not the file, so its export points at line 1. Storing
+  the path and lines was the alternative, which needs a migration and would describe a file that may have changed.
+- `primaryLocationLineHash` is the failure's fingerprint. GitHub tells alerts apart by this value alone, and the
+  upload action would otherwise derive it from the line, which all failures of an operation share. The trade-off
+  is that the action may log a warning that the value differs from the one it calculated.
+- Rules carry the descriptions and help text, and regions the columns, that GitHub's documentation marks as
+  required.
+
+No SARIF 2.1.0 schema is kept in the repository, so the tests check these fields directly. A hosted upload of a
+report with results is still the only proof that GitHub accepts it.

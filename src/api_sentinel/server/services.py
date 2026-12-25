@@ -14,6 +14,7 @@ from api_sentinel.contracts import results as r
 from api_sentinel.contracts.api import Export
 from api_sentinel.reports.render import Format, report_export
 from api_sentinel.reports.reproduction import ReplayCase, build
+from api_sentinel.reports.spec_location import stored_spec
 from api_sentinel.security.credentials import check_credentials
 from api_sentinel.store.repo import ACTIVE, Conflict, Missing, Repository
 
@@ -103,6 +104,9 @@ class Services:
                 comparisons=self.repo.comparisons(config.project_id, run_id=report.run.id),
                 spec_diffs=self.repo.diffs(config.project_id, version_id=config.spec_version_id),
             )
+        if format == "sarif":
+            source = self.repo.spec_source(report.run.config.spec_version_id)
+            return report_export(report, format, spec=stored_spec(*source))
         return report_export(report, format)
 
     def replay(self, failure_id: str) -> r.CaseRecord:

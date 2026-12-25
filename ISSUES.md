@@ -88,3 +88,8 @@ The Codex audit of I-35 found these. Both are on `main` too, so neither comes fr
   - **Open, deferred.** Predates this branch. Deferred with the owner's approval: the fix changes masking, which this branch leaves as it was after the audit withdrew its first I-35 fix.
 - I-38 [test] No test binds valid request, response and check rows that still hold a credential. The canary writes either reach the row types already cleaned or use invalid records, which exercise only the fallback · `tests/security/test_store.py`, `tests/integration/test_round1.py` and Q51 in `docs/TECHNICAL_QA.md` · bind valid, separately seeded records under credential scope, read them back in a fresh session, and cover events, statistics and comparisons
   - **Open, deferred.** Predates this branch. Deferred with the owner's approval: it tests the same masking boundaries as I-37 and belongs with that work.
+
+## Found by the hosted demo workflow
+
+- I-39 [bug] GitHub code scanning rejects the SARIF report of the defective demo: "locationFromSarifResult: expected at least one location". The correct demo has no results, so it uploaded · `.github/workflows/sentinel-demo.yml`, SARIF export · give every result a physical location in the OpenAPI document, and keep the operation as a logical location
+  - **Fixed in `fix/sarif-locations`.** D-log-91. Tests: `tests/unit/reports/test_sarif_locations.py`, `tests/e2e/test_bookstore_flow.py::test_demo_ci`, `::test_sarif_on_stdout_and_from_a_saved_run`. The hosted upload has not been repeated yet.

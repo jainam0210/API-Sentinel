@@ -27,6 +27,7 @@ from api_sentinel.engine.phases.generate import user_cases as parse_cases
 from api_sentinel.engine.plugins import load_plugins
 from api_sentinel.reports.render import canonical, failure_export, report_export, script_metadata
 from api_sentinel.reports.reproduction import ReplayCase, build, confirmed_curl
+from api_sentinel.reports.spec_location import local_spec
 from api_sentinel.security.credentials import WeakCredential
 from api_sentinel.security.redact import clean_text, redact
 from api_sentinel.security.targets import is_loopback_host
@@ -220,6 +221,8 @@ def execute(
         policies = policy_tokens(csv_values(fail_on))
         doc = read(spec)
         validate_keys(config, registry(doc))
+        # Read the operation lines now, so an edit made during the run cannot move them.
+        location = local_spec(spec, registry(doc)) if "sarif" in requested else None
         plugins = load_plugins(plugin or [])
         user_cases = user_yaml.read_text() if user_yaml else ""
         if user_cases:
@@ -305,7 +308,9 @@ def execute(
             written: list[str] = []
             summarized = False
             if report_dir is not None:
-                files = write_reports(report_dir, result, cases, requested, examples, comparison)
+                files = write_reports(
+                    report_dir, result, cases, requested, examples, comparison, location
+                )
                 written = list(files.values())
                 if repo:
                     repo.record_exports(result.run.id, files)
@@ -325,6 +330,7 @@ def execute(
                     requested[0],
                     cases=examples,
                     comparisons=[comparison] if comparison else (),
+                    spec=location,
                 )
                 typer.echo(export.content, nl=False)
             else:

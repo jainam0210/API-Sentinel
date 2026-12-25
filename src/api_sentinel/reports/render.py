@@ -8,6 +8,7 @@ import xml.etree.ElementTree as xml
 from collections.abc import Sequence
 from html import escape
 from typing import Any, Literal
+from urllib.parse import quote
 
 from jinja2 import Environment, PackageLoader, select_autoescape
 
@@ -28,6 +29,7 @@ from api_sentinel.store.spec_data import spec_data
 
 from . import pytest_export
 from .reproduction import ReplayCase, curl, placeholder_notes, placeholders
+from .spec_location import Region, SpecLocation
 
 type Format = Literal["json", "md", "html", "junit", "sarif", "csv", "curl", "pytest"]
 
@@ -326,17 +328,51 @@ def junit(data: dict[str, Any]) -> str:
     return xml.tostring(suite, encoding="unicode", xml_declaration=True) + "\n"
 
 
-def sarif(data: dict[str, Any]) -> str:
+def sarif_rule(category: str) -> dict[str, Any]:
+    """Code scanning asks every rule for two descriptions and help text."""
+    title = category.replace("_", " ").capitalize()
+    return {
+        "id": category,
+        "shortDescription": {"text": title},
+        "fullDescription": {"text": f"API Sentinel reported a failure in the category {category}."},
+        "help": {"text": "Reproduce it from the run's cURL or pytest export."},
+    }
+
+
+def sarif_location(spec: SpecLocation, operation: str, shown: str) -> dict[str, Any]:
+    """Point at the operation in the tested document. `shown` is its masked name."""
+    region = spec.regions.get(operation, Region())
+    return {
+        "physicalLocation": {
+            "artifactLocation": {"uri": quote(clean_text(spec.name), safe="/")},
+            "region": {
+                "startLine": region.line,
+                "startColumn": region.start_column,
+                "endLine": region.line,
+                "endColumn": region.end_column,
+            },
+        },
+        "logicalLocations": [{"name": shown, "fullyQualifiedName": shown, "kind": "resource"}],
+    }
+
+
+def sarif(data: dict[str, Any], spec: SpecLocation, operations: Sequence[str]) -> str:
     results: list[dict[str, Any]] = []
     rules = set()
-    for item in data["failures"]:
+    for item, operation in zip(data["failures"], operations, strict=True):
         rules.add(item["category"])
         results.append(
             {
                 "ruleId": item["category"],
                 "level": "error" if item["classification"] in DEFECT else "note",
                 "message": {"text": item["explanation"]},
-                "partialFingerprints": {"apiSentinel/v1": item["fingerprint"]},
+                "locations": [sarif_location(spec, operation, item["operation_id"])],
+                # Code scanning tells alerts apart by primaryLocationLineHash alone. Left to
+                # the uploader it would follow the line, which every failure of an operation shares.
+                "partialFingerprints": {
+                    "apiSentinel/v1": item["fingerprint"],
+                    "primaryLocationLineHash": item["fingerprint"],
+                },
                 "properties": {
                     "operation": item["operation_id"],
                     "classification": item["classification"],
@@ -353,7 +389,7 @@ def sarif(data: dict[str, Any]) -> str:
                     "tool": {
                         "driver": {
                             "name": "API Sentinel",
-                            "rules": [{"id": rule} for rule in sorted(rules)],
+                            "rules": [sarif_rule(rule) for rule in sorted(rules)],
                         }
                     },
                     "results": results,
@@ -439,9 +475,10 @@ def report_export(
     cases: list[ReplayCase] | None = None,
     comparisons: Sequence[RegressionReport] = (),
     spec_diffs: Sequence[SpecDiffReport] = (),
+    spec: SpecLocation | None = None,
 ) -> Export:
     with run_scope(report.run.config.auth):
-        return _report_export(report, format, cases, comparisons, spec_diffs)
+        return _report_export(report, format, cases, comparisons, spec_diffs, spec)
 
 
 def _report_export(
@@ -450,6 +487,7 @@ def _report_export(
     cases: list[ReplayCase] | None,
     comparisons: Sequence[RegressionReport],
     spec_diffs: Sequence[SpecDiffReport],
+    spec: SpecLocation | None,
 ) -> Export:
     raw = report.model_dump(mode="json", by_alias=True)
     coverage = raw["coverage"]
@@ -521,12 +559,14 @@ def _report_export(
             volatile_rows=volatile_rows,
             unknown_volatile=UNKNOWN_VOLATILE,
         )
+    elif format == "sarif":
+        operations = [item.operation_id for item in report.failures]
+        content = sarif(data, spec or SpecLocation(), operations)
     else:
         renderers = {
             "json": canonical,
             "md": markdown,
             "junit": junit,
-            "sarif": sarif,
             "csv": tables,
         }
         content = renderers[format](data)

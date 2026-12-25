@@ -336,6 +336,22 @@ It writes JSON, JUnit and SARIF reports to `reports/`. A complete workflow is in
 [demo workflow](.github/workflows/sentinel-demo.yml) checks that the correct bookstore passes and the
 defective one fails.
 
+In the SARIF report every finding points at the OpenAPI document that was tested, so GitHub code scanning can
+show it. A document in the working directory, which in CI is the checkout, is named by its relative path, and the
+finding sits on the line that defines the operation (line 1 if that line is in another file). Otherwise code
+scanning has no line to show:
+
+| Where the document came from | File shown | Line |
+|---|---|---|
+| A file under the working directory | its path from there, such as `demo/specs/v1.yaml` | the operation's |
+| A file outside it | the file name only | 1 |
+| A saved run (`api-sentinel report`) whose document was a file | the file name only | 1 |
+| A saved run or dashboard export whose document came from a URL | the last part of the URL, never its host | 1 |
+| An upload or paste in the dashboard, or a URL with no file name | `openapi.json` | 1 |
+
+A file shown by name only is usually not in the repository, so expect the finding without a source preview. Run
+from the repository root, or the paths will not match the checkout.
+
 ## Benchmark
 
 The headline is the **held-out** set: a library API with eight seeded defects. The engine was never tuned on it,

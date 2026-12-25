@@ -32,6 +32,7 @@ from api_sentinel.reports.render import (
     report_export,
 )
 from api_sentinel.reports.reproduction import ReplayCase
+from api_sentinel.reports.spec_location import SpecLocation
 from api_sentinel.security.redact import clean_text, redact_record
 from api_sentinel.store.capture import run_scope
 
@@ -124,13 +125,14 @@ def write_reports(
     requested: list[Format],
     examples: list[ReplayCase],
     comparison: RegressionReport | None = None,
+    spec: SpecLocation | None = None,
 ) -> dict[str, str]:
     files: dict[str, str] = {}
     destination.mkdir(parents=True, exist_ok=True)
     for fmt in requested:
         path = destination / f"run.{EXTENSIONS.get(fmt, fmt)}"
         export = report_export(
-            report, fmt, cases=examples, comparisons=[comparison] if comparison else ()
+            report, fmt, cases=examples, comparisons=[comparison] if comparison else (), spec=spec
         )
         path.write_text(export.content, encoding="utf-8")
         files[fmt] = str(path.resolve())

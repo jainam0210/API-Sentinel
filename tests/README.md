@@ -375,3 +375,13 @@ All in `unit/test_docs.py`. Each fault was observed failing in a temporary copy.
 | Every example is linked | `::test_every_example_is_linked_from_the_readme_and_the_index` | Add an unlisted example |
 | Media is used, and the GIF is under 5 MB | `::test_media_is_used_and_the_recording_is_under_5_mb` | Pad the GIF, or add an unused image |
 | Every hands-on issue has a status | `::test_every_hands_on_issue_has_a_status` | Remove a status |
+
+## I-39: SARIF locations
+
+| Requirement | Test | Fault that must fail |
+|---|---|---|
+| Every result has a file and a line, and names its operation | `unit/reports/test_sarif_locations.py::test_every_result_has_a_location_and_names_its_operation`; `e2e/test_bookstore_flow.py::test_demo_ci` | Remove `locations` |
+| The demo document is named from the checkout, at the operation's line | `::test_the_demo_specification_gives_its_path_and_operation_lines`, `::test_json_and_referenced_path_items`; `e2e/test_bookstore_flow.py::test_sarif_on_stdout_and_from_a_saved_run` | Skip the line lookup |
+| Outside the working directory or stored: a name only, at line 1 | `::test_a_specification_outside_the_working_directory_gives_only_its_name`, `::test_a_stored_source_gives_a_name_without_its_host`, `::test_an_export_of_a_stored_run_names_the_imported_document` | Keep the full path or URL |
+| Failures of one operation stay separate alerts, and rules are described | `::test_failures_on_one_line_stay_separate_alerts`, `::test_every_rule_has_the_text_code_scanning_asks_for` | Drop the fingerprint or the text |
+| A credential in the file name is masked | `::test_a_credential_in_the_file_name_is_masked` | Write the name unmasked |

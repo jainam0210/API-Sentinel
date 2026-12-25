@@ -437,6 +437,11 @@ would fail the build. That workflow uploads SARIF to GitHub code scanning only i
 comes from a push or a manual start, and the report exists. This is our choice for this workflow, not a rule of GitHub.
 The reports are always kept as a build artifact.
 
+Code scanning refuses a result that has no file and line, even though the SARIF format allows one. Each result
+points at the operation in the tested document (`reports/spec_location.py:local_spec`). The first version had
+no location at all. The correct demo has no results, so it uploaded, and only the defective one was rejected
+(I-39).
+
 ## What went wrong and how it was caught
 
 ### 50. Redaction rewrote specifications and hid breaking changes. [Ours]

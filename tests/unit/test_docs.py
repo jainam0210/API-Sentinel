@@ -149,7 +149,7 @@ def test_media_is_used_and_the_recording_is_under_5_mb():
 def test_every_hands_on_issue_has_a_status():
     lines = (ROOT / "ISSUES.md").read_text(encoding="utf-8").splitlines()
     issues = [i for i, line in enumerate(lines) if re.match(r"- I-\d\d ", line)]
-    assert len(issues) == 38
+    assert len(issues) == 39
     status = {lines[i].split()[1]: lines[i + 1] for i in issues}
     deferred = [n for n, line in status.items() if line.startswith("  - **Open, deferred.**")]
     assert deferred == ["I-37", "I-38"]  # Only what the owner agreed to defer stays open.

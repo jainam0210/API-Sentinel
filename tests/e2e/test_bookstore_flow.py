@@ -352,6 +352,8 @@ def test_demo_ci(bookstore, expected, tmp_path):
     report = json.loads((tmp_path / "run.json").read_bytes())
     results = json.loads((tmp_path / "run.sarif").read_bytes())["runs"][0]["results"]
     assert report["run"]["cases"] > 0 and len(results) == len(report["failures"])
+    for result, failed in zip(results, report["failures"], strict=True):
+        assert_points_at_operation(result, failed["operation_id"])
     if expected:
         assert results
         assert invoke(0) != 0
@@ -361,6 +363,46 @@ def test_demo_ci(bookstore, expected, tmp_path):
         assert {name for name, item in config["strategies"].items() if item["enabled"]} == {
             "positive"
         }
+
+
+def assert_points_at_operation(result, operation_id):
+    """I-39: the file relative to the checkout, at the line that defines the operation."""
+    import yaml
+
+    document = yaml.safe_load(SPEC.read_text())
+    path, method = next(
+        (path, method)
+        for path, item in document["paths"].items()
+        for method, operation in item.items()
+        if isinstance(operation, dict) and operation.get("operationId") == operation_id
+    )
+    lines = SPEC.read_text().splitlines()
+    location = result["locations"][0]["physicalLocation"]
+    assert location["artifactLocation"]["uri"] == "demo/specs/v1.yaml"
+    line = location["region"]["startLine"]
+    assert lines[line - 1].strip() == f"{method}:"
+    assert next(text for text in reversed(lines[:line]) if text.startswith("  /")) == f"  {path}:"
+
+
+def test_sarif_on_stdout_and_from_a_saved_run(bookstore, tmp_path):
+    command = str(Path(sys.executable).with_name("api-sentinel"))
+    args = [command, "test", str(SPEC), "--config", "examples/bookstore.toml"]
+    args += ["--base-url", bookstore, "--strategies", "positive,negative,boundary"]
+    args += ["--seed", "42", "--max-examples", "12", "--format", "sarif", "--save"]
+    printed = subprocess.run(args, capture_output=True, check=False, timeout=70)
+    assert printed.returncode == 1, printed.stderr
+    run = json.loads(printed.stdout)["runs"][0]
+    assert run["results"]
+    for result in run["results"]:
+        assert_points_at_operation(result, result["properties"]["operation"])
+
+    args = [command, "report", run["properties"]["runId"], "--format", "sarif"]
+    stored = subprocess.run(args, capture_output=True, check=True, timeout=20)
+    # A saved run keeps the file's name, not the file, so there is no line to give.
+    for result in json.loads(stored.stdout)["runs"][0]["results"]:
+        location = result["locations"][0]["physicalLocation"]
+        assert location["artifactLocation"]["uri"] == "v1.yaml"
+        assert location["region"]["startLine"] == 1
 
 
 def test_workflow_configuration(tmp_path):
