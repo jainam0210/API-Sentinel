@@ -4,6 +4,33 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+usage='Usage: scripts/bench_final.sh [--check] [--allow-second-held-out "<reason>"]
+  --check                   apply the one-run rule for the held-out set, then stop. Sends nothing
+  --allow-second-held-out   run although held-out results exist. The reason is published with them'
+check=0 second=0 reason=
+while (($#)); do
+  case $1 in
+    --check) check=1 ;;
+    --allow-second-held-out)
+      second=1 reason=${2:-}
+      if [[ -z ${reason//[[:space:]]/} || $reason == --* ]]; then
+        echo '--allow-second-held-out needs a reason that is not empty' >&2
+        exit 2
+      fi
+      shift
+      ;;
+    -h | --help)
+      echo "$usage"
+      exit 0
+      ;;
+    *)
+      echo "$usage" >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
 dry_run=${BENCH_FINAL_DRY_RUN:-0}
 if [[ $dry_run != 0 && $dry_run != 1 ]]; then
   echo 'BENCH_FINAL_DRY_RUN must be 0 or 1' >&2
@@ -15,6 +42,46 @@ export PATH="$PWD/.venv/bin:$PWD/.bin:$PATH"
 
 raw=bench/results/raw
 started=$(date -u +%Y%m%dT%H%M%SZ)
+
+# The held-out set runs once. A second look at it would no longer be held out. The unpacked folder,
+# the committed evidence archive and the full archive of the release each prove an earlier run.
+# They are checked for existence only.
+earlier=()
+mapfile -t earlier < <(
+  # compgen fails without a match, which must not end the list early.
+  for pattern in "$raw/final-*/held-out" "$raw/final-*.tar.zst" "bench/results/release/final-*.tar.zst"; do
+    compgen -G "$pattern" || true
+  done
+)
+held_out_guard() {
+  if ((dry_run)); then
+    echo 'Held-out guard: not needed, a dry run uses the dev set only'
+  elif ((second)); then
+    echo '**********************************************************************'
+    echo 'WARNING: SECOND HELD-OUT RUN ALLOWED. The set is no longer unseen.'
+    echo "Reason: $reason"
+    echo "Earlier evidence: ${earlier[*]:-none found here}"
+    echo 'The reason, time and commit are recorded with the results. Publish them together.'
+    echo '**********************************************************************'
+  elif ((${#earlier[@]})); then
+    echo 'Held-out results already exist:'
+    printf '  %s\n' "${earlier[@]}"
+    echo 'The held-out set runs once, because results from a second look could be tuned to it.'
+    echo 'Refusing a second run. To run it anyway: --allow-second-held-out "<reason>"'
+    return 2
+  else
+    echo 'Held-out guard: no earlier results found'
+  fi
+}
+if ((second && dry_run)); then
+  echo '--allow-second-held-out does not apply to a dry run, which skips the held-out set' >&2
+  exit 2
+fi
+if ((check)); then
+  held_out_guard
+  exit
+fi
+
 compose=(docker compose -p sentinel-bench-final --profile demo)
 tools=(python api-sentinel pytest uv oasdiff)
 if ((dry_run)); then
@@ -42,16 +109,12 @@ trap 'exit 143' TERM
 
 preflight() {
   local tool
+  held_out_guard || return
   for tool in "${tools[@]}"; do
     command -v "$tool" >/dev/null || { echo "Missing tool: $tool"; return 1; }
   done
   python -m bench.final_run tree "${dry[@]}" || return 1
   if ((!dry_run)); then
-    # The held-out set runs once. A second look at it would no longer be held out.
-    if compgen -G "$raw/final-*/held-out" >/dev/null; then
-      echo "Held-out results already exist under $raw/final-*/held-out. Refusing a second run."
-      return 1
-    fi
     # Fetch now, so that a missing image cannot fail the last step.
     "${compose[@]}" pull --quiet petstore || return 1
   fi
@@ -62,6 +125,13 @@ preflight 2>&1 | tee "$scratch/preflight.log"
 
 mkdir -p "$out/logs"
 cp "$scratch/preflight.log" "$out/logs/preflight.log"
+if ((second)); then
+  # Written before the first request, so that a run cut short has it too.
+  python -m bench.final_run second-held-out "$out" --reason "$reason" --git-sha "$sha" "${earlier[@]}"
+  held_out=(--second-held-out-reason "$reason")
+else
+  held_out=()
+fi
 echo "output: $out"
 
 failed=0
@@ -116,9 +186,9 @@ elif ((failed)); then
   echo 'A dev step failed: held-out set and Petstore skipped'
 else
   # The manual baseline tests the bookstore only. The performance suite measures the tool, not the API.
-  bench held-out discovery "$seeds" --automated-only
+  bench held-out discovery "$seeds" --automated-only "${held_out[@]}"
   for suite in minimization stateful regression diff; do
-    bench held-out "$suite" "$seeds"
+    bench held-out "$suite" "$seeds" "${held_out[@]}"
   done
   step petstore petstore
 fi

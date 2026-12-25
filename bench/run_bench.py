@@ -703,6 +703,7 @@ def regression(trial: Trial) -> None:
             "compare",
             str(baseline.directory / "run.json"),
             str(current.directory / "run.json"),
+            "--json",
         )
         report = read_json(current.directory / "compare.stdout")
         signals = regression_signals(report)
@@ -945,6 +946,7 @@ def run_suite(
     manual_command: Path | None,
     baseline_path: Path | None = None,
     publish: bool = False,
+    second_held_out_reason: str | None = None,
 ) -> Path:
     tree = worktree()
     if publish and not is_clean(tree):
@@ -994,6 +996,9 @@ def run_suite(
             "suite": suite,
             "complete": not failures,
             "publishable": publish and not failures,
+            **(
+                {"second_held_out_reason": second_held_out_reason} if second_held_out_reason else {}
+            ),
             "results": aggregate(rows),
         },
     )
@@ -1052,6 +1057,10 @@ def main() -> int:
         action="store_true",
         help="mark results publishable; refused unless the worktree is clean",
     )
+    parser.add_argument(
+        "--second-held-out-reason",
+        help="record in the summary that the held-out set ran before (set by bench_final.sh)",
+    )
     options = parser.parse_args()
     if options.review_run is not None:
         if options.labels is None:
@@ -1074,6 +1083,8 @@ def main() -> int:
         parser.error("--automated-only requires discovery without a manual baseline")
     if options.publish and (options.smoke or (options.automated_only and options.dataset == "dev")):
         parser.error("--publish excludes --smoke and dev discovery without the manual baseline")
+    if options.second_held_out_reason and options.dataset != "held-out":
+        parser.error("--second-held-out-reason requires the held-out dataset")
     if options.baseline_path is not None and (
         options.suite not in {"all", "discovery"} or options.dataset != "dev"
     ):
@@ -1098,6 +1109,7 @@ def main() -> int:
                 manual,
                 baseline_path,
                 options.publish,
+                options.second_held_out_reason,
             )
         except (OSError, RuntimeError, ValueError) as error:
             print(error, file=sys.stderr)

@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import sys
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -12,9 +13,10 @@ if __name__ == "__main__" and not __package__:
 
 import psutil
 
-from bench.bench_io import is_clean, worktree, write_json
+from bench.bench_io import is_clean, read_json, worktree, write_json
 
 BUSY_PERCENT = 50
+SECOND_HELD_OUT = "second-held-out.json"
 
 
 def cpu_users(interval: float = 1.0) -> list[tuple[float, int, str]]:
@@ -59,6 +61,20 @@ def check_tree(dry_run: bool) -> int:
     return 0 if dry_run else 1
 
 
+def write_second_held_out(directory: Path, reason: str, sha: str, earlier: list[str]) -> int:
+    """Record that the one-run rule was overridden. The index repeats this."""
+    write_json(
+        directory / SECOND_HELD_OUT,
+        {
+            "reason": reason,
+            "allowed_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "git_sha": sha,
+            "earlier_evidence": earlier,
+        },
+    )
+    return 0
+
+
 def write_index(directory: Path, sha: str, dry_run: bool) -> int:
     """List every output file. Nothing may be written to the directory afterwards."""
     tree = worktree()
@@ -69,6 +85,7 @@ def write_index(directory: Path, sha: str, dry_run: bool) -> int:
     unchanged = tree["git_sha"] == sha and is_clean(tree)
     publishable = not dry_run and unchanged and not any(step["exit_code"] for step in steps)
     index = directory / "index.json"
+    second = directory / SECOND_HELD_OUT
     files = [
         {
             "path": path.relative_to(directory).as_posix(),
@@ -85,6 +102,7 @@ def write_index(directory: Path, sha: str, dry_run: bool) -> int:
             "git_sha_at_start": sha,
             "dry_run": dry_run,
             "publishable": publishable,
+            "second_held_out": read_json(second) if second.is_file() else None,
             "steps": steps,
             "files": files,
         },
@@ -99,6 +117,11 @@ def main() -> int:
     commands.add_parser("cpu")
     tree = commands.add_parser("tree")
     index = commands.add_parser("index")
+    second = commands.add_parser("second-held-out")
+    second.add_argument("directory", type=Path)
+    second.add_argument("earlier", nargs="*")
+    second.add_argument("--reason", required=True)
+    second.add_argument("--git-sha", required=True)
     index.add_argument("directory", type=Path)
     index.add_argument("--git-sha", required=True)
     for command in (tree, index):
@@ -108,6 +131,10 @@ def main() -> int:
         return check_cpu()
     if options.command == "tree":
         return check_tree(options.dry_run)
+    if options.command == "second-held-out":
+        return write_second_held_out(
+            options.directory, options.reason, options.git_sha, options.earlier
+        )
     return write_index(options.directory, options.git_sha, options.dry_run)
 
 

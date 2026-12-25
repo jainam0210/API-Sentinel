@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -179,7 +180,7 @@ def test_publish_arguments(monkeypatch, argv, code) -> None:
     else:
         assert harness.main() == 0
         assert calls[0][1].name == "held-out"
-        assert calls[0][-1] is True
+        assert calls[0][-2:] == (True, None)
 
 
 @pytest.mark.parametrize(("busiest", "code"), [(50.0, 0), (50.1, 1)])
@@ -229,7 +230,7 @@ def final(tmp_path):
         subprocess.run(["git", *command], cwd=repo, check=True)
     calls = tmp_path / "calls"
 
-    def run(**extra: str) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    def run(*args: str, **extra: str) -> tuple[subprocess.CompletedProcess[str], list[str]]:
         calls.write_text("")
         env = {
             key: value
@@ -238,7 +239,7 @@ def final(tmp_path):
         }
         env |= {"CALLS": str(calls), "REAL_PYTHON": sys.executable, **extra}
         result = subprocess.run(
-            ["scripts/bench_final.sh"],
+            ["scripts/bench_final.sh", *args],
             cwd=repo,
             env=env,
             capture_output=True,
@@ -302,8 +303,10 @@ def test_the_final_script_runs_every_step_once_and_indexes_it(final) -> None:
     written += "".join(path.read_text() for path in output.rglob("*") if path.is_file())
     assert "canary-secret" not in written
 
+    assert index["second_held_out"] is None
+
     again, calls = run()
-    assert again.returncode == 1
+    assert again.returncode == 2
     assert "Refusing a second run" in again.stdout
     assert suites(calls) == []
 
@@ -346,3 +349,107 @@ def test_a_dry_run_is_small_dev_only_and_never_publishable(final) -> None:
     assert not [call for call in calls if call.startswith("docker ")]
     [index] = (repo / "bench/results/raw").glob("final-dry-run-*/index.json")
     assert read_json(index)["publishable"] is False
+
+
+EVIDENCE = [
+    "bench/results/raw/final-20270101T000000Z.evidence.tar.zst",
+    "bench/results/release/final-20270101T000000Z.tar.zst",
+    "bench/results/raw/final-20270101T000000Z/held-out",
+]
+
+
+def leave_evidence(repo: Path, name: str) -> None:
+    """Fake, empty evidence of an earlier run, committed where the ignore rules allow it."""
+    path = repo / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.suffix:
+        path.touch()
+    else:
+        path.mkdir()
+    identity = ("-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.hooksPath=")
+    for command in (["add", "."], [*identity, "commit", "-qm", "evidence", "--allow-empty"]):
+        subprocess.run(["git", *command], cwd=repo, check=True)
+
+
+@pytest.mark.parametrize("name", EVIDENCE)
+@pytest.mark.parametrize("args", [(), ("--check",)])
+def test_earlier_held_out_evidence_refuses_a_second_run(final, name, args) -> None:
+    """R-36. A fresh clone has only the committed archive."""
+    repo, run = final
+    leave_evidence(repo, name)
+    result, calls = run(*args)
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert name in result.stdout
+    assert "The held-out set runs once" in result.stdout
+    assert calls == []
+
+
+def test_the_guard_check_sends_nothing(final) -> None:
+    repo, run = final
+    result, calls = run("--check")
+    assert (result.returncode, calls) == (0, []), result.stdout + result.stderr
+    assert "no earlier results found" in result.stdout
+    assert not (repo / "bench/results").exists()
+
+
+def test_a_second_held_out_run_is_recorded_with_its_reason(final) -> None:
+    """R-36. The suites are stubs, so no benchmark runs."""
+    repo, run = final
+    leave_evidence(repo, EVIDENCE[0])
+    reason = 'replay fix "R-33", approved'
+    allowed, calls = run("--check", "--allow-second-held-out", reason)
+    assert (allowed.returncode, calls) == (0, [])
+    assert "WARNING: SECOND HELD-OUT RUN ALLOWED" in allowed.stdout
+    result, calls = run("--allow-second-held-out", reason)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "WARNING: SECOND HELD-OUT RUN ALLOWED" in result.stdout
+    assert suites(calls) == DEV + HELD_OUT
+    for call in (call for call in calls if "bench/run_bench.py" in call):
+        assert (f"--second-held-out-reason {reason}" in call) is ("--dataset held-out" in call)
+    [output] = (path for path in (repo / "bench/results/raw").glob("final-*") if path.is_dir())
+    index = read_json(output / "index.json")
+    record = index["second_held_out"]
+    assert record == read_json(output / "second-held-out.json")
+    assert record["reason"] == reason
+    assert record["git_sha"] == index["git_sha"]
+    assert record["earlier_evidence"] == [EVIDENCE[0]]
+    assert datetime.fromisoformat(record["allowed_at"]).tzinfo is not None
+    assert "WARNING" in (output / "logs/preflight.log").read_text()
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("--allow-second-held-out",),
+        ("--allow-second-held-out", ""),
+        ("--allow-second-held-out", " \t"),
+        ("--allow-second-held-out", "--check"),
+        ("--unknown",),
+    ],
+)
+def test_a_second_held_out_run_needs_a_reason(final, args) -> None:
+    repo, run = final
+    leave_evidence(repo, EVIDENCE[0])
+    result, calls = run(*args)
+    assert (result.returncode, calls) == (2, [])
+
+
+def test_a_dry_run_is_not_blocked_by_held_out_evidence(final) -> None:
+    repo, run = final
+    leave_evidence(repo, EVIDENCE[0])
+    result, calls = run(BENCH_FINAL_DRY_RUN="1")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert suites(calls) == DEV
+    refused, calls = run("--allow-second-held-out", "why", BENCH_FINAL_DRY_RUN="1")
+    assert (refused.returncode, calls) == (2, [])
+
+
+def test_a_suite_summary_shows_that_the_held_out_set_ran_before(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(harness, "worktree", lambda: CLEAN)
+    monkeypatch.setattr(harness, "diff", lambda trial: None)
+    for reason in (None, "second look"):
+        output = harness.run_suite(
+            "diff", DATASETS["dev"], 1, 100, False, tmp_path / str(reason), None,
+            second_held_out_reason=reason,
+        )  # fmt: skip
+        assert read_json(output / "summary.json").get("second_held_out_reason") == reason
