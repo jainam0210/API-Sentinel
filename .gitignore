@@ -11,6 +11,8 @@ playwright-report/
 bench/results/tmp/
 # Benchmark run directories are large. Commit compact, compressed evidence files (D-log-52).
 bench/results/raw/*/
+# Full traces are attached to the release, not committed.
+bench/results/release/
 .hypothesis/
 __pycache__/
 *.py[cod]

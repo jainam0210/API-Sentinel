@@ -10,7 +10,11 @@ def test_run_directories_are_ignored_and_evidence_files_are_not(tmp_path):
     shutil.copy(ROOT / ".gitignore", tmp_path / ".gitignore")
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     run = "bench/results/raw/discovery-20270101T000000.000000Z"
-    ignored = [f"{run}/env.json", f"{run}/seed-1/stateful/requests.jsonl"]
+    ignored = [
+        f"{run}/env.json",
+        f"{run}/seed-1/stateful/requests.jsonl",
+        "bench/results/release/final-20270101T000000Z.tar.zst",
+    ]
     kept = [f"{run}.evidence.tar.zst", "bench/results/raw/worker-rss.json"]
 
     found = subprocess.run(

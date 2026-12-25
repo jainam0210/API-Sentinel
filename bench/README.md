@@ -122,7 +122,8 @@ these figures.
 
 The engine was changed in response to dev results (D-log-36, D-log-44 and
 D-log-47), so every dev figure is **dev-tuned**. It is not an estimate for an
-unseen API. The held-out set has not been run.
+unseen API. The held-out set ran once, in the final run. See
+[docs/BENCHMARK_RESULTS.md](../docs/BENCHMARK_RESULTS.md).
 
 Two five-seed runs of one source tree on the same machine, without the manual
 baseline (25 trials each), were compared on 2026-12-23:
@@ -146,18 +147,35 @@ one compressed file directly in that folder. It holds `index.json`, the logs, an
 `seed-*/`. The full directory is packed separately and attached to the release, and its sha256 is
 recorded here.
 
+Both archives are built from a copy in which the home directory is replaced with `~`. The run
+directory itself is never changed.
+
 ```sh
 run=final-<UTC timestamp>
-tar --zstd -cf "bench/results/raw/$run.evidence.tar.zst" -C bench/results/raw \
+tmp=$(mktemp -d)
+cp -a "bench/results/raw/$run" "$tmp/"
+grep -rlZF "$HOME" "$tmp/$run" | xargs -0 sed -i "s|$HOME|~|g"
+(cd "$tmp/$run" && find . -type f ! -name 'fp_labels_*' ! -name spot_check.md \
+  ! -name scrubbed.sha256 -print0 | sort -z | xargs -0 sha256sum > scrubbed.sha256)
+mkdir -p bench/results/release
+tar --zstd -cf "bench/results/raw/$run.evidence.tar.zst" -C "$tmp" \
   --exclude='seed-*' --exclude='run.corpus.json' "$run"
-tar --zstd -cf "$HOME/$run.traces.tar.zst" -C bench/results/raw "$run"
-sha256sum "$HOME/$run.traces.tar.zst"
+tar --zstd -cf "bench/results/release/$run.tar.zst" -C "$tmp" \
+  --exclude='fp_labels_*' --exclude=spot_check.md "$run"
+sha256sum "bench/results/release/$run.tar.zst"
 ```
 
-`index.json` in the committed file also lists the sha256 of every trace, so the release file can be
-checked against it.
+`index.json` holds the sha256 of the original files, so files that contained a path no longer match
+it. To check an unpacked archive, run `sha256sum --ignore-missing -c scrubbed.sha256` in its run
+folder. Git ignores `bench/results/release/`. The false-positive labels and `spot_check.md` were
+written after the run, so they are only in the committed file.
 
-No release asset exists yet, so no sha256 is recorded.
+| Release asset | Bytes | sha256 |
+| --- | --- | --- |
+| `final-20261225T130509Z.tar.zst` | 7,519,548 | `74a94924b870fc372905ace0fa115a122a7885e1bd41514b9c483a8437fe3788` |
+
+Paths were scrubbed in this asset. It holds `index.json`, the 1,530 files it lists and
+`scrubbed.sha256`. It is not uploaded yet. That happens with the release in Step 10.
 
 ## Output and hand labels
 

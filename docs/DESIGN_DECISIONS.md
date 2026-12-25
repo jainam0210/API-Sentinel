@@ -1302,3 +1302,22 @@ This closes the reporting part of R-28 and R-31.
 - Runs committed before Step 7 are in `bench/results/archive/pre-step7/` and must not be quoted.
   This replaces "stay tracked" in D-log-52. The alternative was deleting them, which would break
   the evidence behind earlier reviews.
+
+## D-log-81 — Unmarked findings that are correct are not false positives
+
+Jainam decided on 2026-12-25. The final run left 130 failure groups without a defect marker, all on
+the held-out set. The harness allowed two labels, false positive and spec ambiguity. Sixty groups fit
+neither, so two categories are added to the report:
+
+- **Real unseeded violation** (45): an undecodable body gets a 400 without the documented `message`.
+- **Consequence of a seeded defect, not credited** (15): LBR-07 confirms a reservation that it does
+  not store, and the later read returns 404. The marker is on the create response only.
+
+The other 70 are spec ambiguities, which leaves 0 true false positives. The labels were accepted
+after a check of sampled rows. The report shows the original and the adjusted counts.
+
+The headline keeps the scoring rule fixed before the run, so LBR-07 stays uncredited. Crediting it
+afterwards would raise held-out recall with a rule chosen from the result. The other alternative,
+counting all 60 as false positives, would blame the tool for correct findings. The trade-off is that
+the reported recall is lower than what the tool found, and that `--review-run` still knows only the
+two original labels, so the new categories are in `fp_labels_proposed.csv` and the report.

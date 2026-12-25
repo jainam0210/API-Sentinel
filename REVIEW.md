@@ -10,10 +10,10 @@ Those that touch the same code or topic but fail differently stay separate and l
 
 ## Findings
 
-Step 8 fixed 30 findings. Jainam deferred R-28 and R-31 to Step 7, which fixed the reporting (D-log-80).
-The final benchmark runs are still to come. **FIXED** names the test that
+Step 8 fixed 30 findings. Jainam deferred R-28 and R-31 to Step 7, which fixed the reporting (D-log-80)
+and made the final run from commit `a57ee7f`. **FIXED** names the test that
 covers the failure scenario, under `tests/` unless it says `web/`. The sections below describe the
-code as reviewed, before the fixes.
+code as reviewed, before the fixes. R-33 and R-34 were found in Step 7 and are open.
 
 | ID | Severity | Source | Finding | Evidence | Status |
 |---|---|---|---|---|---|
@@ -44,11 +44,13 @@ code as reviewed, before the fixes.
 | R-25 | Medium | C-09 | Finishing a large run locks out other writers | Reproduced; slot leak read | FIXED: `unit/store/test_ownership.py::test_another_writer_succeeds_while_a_run_is_summarized`, `unit/server/test_supervisor.py::test_a_locked_database_does_not_keep_the_worker_slot` |
 | R-26 | Medium | C-11 | `unsupported_validation` cannot occur | Read | FIXED: `unit/analysis/test_classification_grouping.py::test_an_unsupported_construct_only_excuses_the_checks_it_affects`, `integration/cli/test_step8_lane_data.py::test_a_check_on_an_unsupported_construct_is_not_a_violation` |
 | R-27 | Medium | C-12 | The compatibility matrix is claimed but does not exist | Read | FIXED: `unit/spec/test_compatibility.py::test_the_published_matrix_is_current` |
-| R-28 | Medium | C-13 | "Same budget" is a ceiling, and spend differs by more than three times | Read from raw files | FIXED: `demo/test_bench_final.py::test_recall_at_the_common_count_matches_a_hand_calculation`, `demo/test_bench_final.py::test_every_recall_is_printed_beside_its_request_counts` |
+| R-28 | Medium | C-13 | "Same budget" is a ceiling, and spend differs by more than three times | Read from raw files | FIXED: `demo/test_bench_final.py::test_recall_at_the_common_count_matches_a_hand_calculation`, `demo/test_bench_final.py::test_every_recall_is_printed_beside_its_request_counts`; run `final-20261225T130509Z` (`bench/results/raw/final-20261225T130509Z.evidence.tar.zst`), [docs/BENCHMARK_RESULTS.md](docs/BENCHMARK_RESULTS.md) |
 | R-29 | Low | C-14 | A web page can trigger cleanup on a tokenless loopback server | Reproduced | FIXED: `integration/server/test_origin.py::test_a_foreign_origin_cannot_change_state` |
 | R-30 | Low | C-15 | Two safety rules are untested | Reproduced | FIXED: `security/test_refs.py::test_depth_counts_a_chain_that_was_already_measured`, `unit/store/test_ownership.py::test_a_minimized_case_outside_the_corpus_survives_retention` |
-| R-31 | Low | C-16 | Committed benchmark evidence does not meet the stated rule | Read | PARTLY FIXED: old runs archived, and `demo/test_bench_final.py::test_publishable_results_are_refused_from_a_dirty_tree`. OPEN until the final runs exist |
+| R-31 | Low | C-16 | Committed benchmark evidence does not meet the stated rule | Read | FIXED: old runs archived, `demo/test_bench_final.py::test_publishable_results_are_refused_from_a_dirty_tree`; run `final-20261225T130509Z` (`bench/results/raw/final-20261225T130509Z.evidence.tar.zst`), [docs/BENCHMARK_RESULTS.md](docs/BENCHMARK_RESULTS.md) |
 | R-32 | Low | X-17 | The run URL fallback can break unnoticed | Reproduced | FIXED: `web/src/fe2.test.tsx`, "R-32: runs that carry only their target configuration are still told apart by URL" |
+| R-33 | High | Step 7 | Replay reports a recurring acceptance failure as "did not recur" | Read from raw files and code | OPEN: found in Step 7, fixed separately; benchmark not rerun |
+| R-34 | Medium | Step 7 | A request body that is not UTF-8 is stored with replacement characters | Read from raw files and code | OPEN: found in Step 7, fixed separately; benchmark not rerun |
 
 ## High
 
@@ -186,6 +188,19 @@ Normalize keys matched by `additionalProperties` or `patternProperties` to `*`. 
 acceptance test through `check()` with real responses.
 
 **Related:** R-13
+
+### R-33 (Step 7) Replay reports a recurring acceptance failure as "did not recur"
+
+`src/api_sentinel/engine/checks.py:173` · `src/api_sentinel/engine/phases/generate.py:117`
+
+**Failure scenario:** a generated case fails `positive_data_acceptance` or
+`negative_data_rejection`. The original failure carries the check name as its message. The replay fails
+the same check with an empty message. The comparison includes the message, so it never matches. In the
+final benchmark run, 93 failure groups were labelled `not_reproduced`, and `api-sentinel replay`
+exited 0 with "did not recur" for 12 minimized cases that had failed the same check again.
+
+**Fix:** record the same message on both paths. Test the reproduction label and the `replay` exit code
+for both checks.
 
 ## Medium
 
@@ -382,6 +397,18 @@ the guided approaches, but it is still not an equal-budget comparison. `bench/RE
 
 **Fix:** print requests used beside every recall figure, and report recall at a common request
 count, or raise the example count until each approach reaches the budget.
+
+### R-34 (Step 7) A request body that is not UTF-8 is stored with replacement characters
+
+`src/api_sentinel/engine/capture.py:59`
+
+**Failure scenario:** a generated body that is not valid UTF-8 is decoded with `errors="replace"`
+before storage. The original bytes are lost, so the minimized case cannot be replayed byte for byte.
+In the final benchmark run, all three replays of one minimized `createReservation` case got a
+different 400 and did not reproduce the failure.
+
+**Fix:** store such a body in a form that keeps its bytes, such as base64 with a flag, after
+redaction. Otherwise mark the case as not replayable.
 
 ## Low
 
