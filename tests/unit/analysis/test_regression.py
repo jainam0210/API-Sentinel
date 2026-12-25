@@ -4,6 +4,7 @@ from statistics import median
 import pytest
 
 from api_sentinel.analysis.regression import (
+    UNKNOWN_VOLATILE,
     compare,
     comparison_lines,
     corpus,
@@ -387,3 +388,101 @@ def test_latency_is_compared_over_matched_requests_only():
     )
     assert not unmatched.latency_changed
     assert unmatched.insufficient_samples == ["catalog"]
+
+
+# R-35
+
+
+def ignored(result):
+    """(source, path) -> hidden value, type and presence changes."""
+    return {
+        (item.source, item.path): (item.value_changes, item.type_changes, item.presence_changes)
+        for item in result.volatile_paths
+    }
+
+
+def test_each_volatile_path_says_where_it_came_from_and_what_it_hid():
+    """Configured paths hide every kind of change, the other sources hide values only."""
+
+    def body(token, nonce, a, b, c, stable="s"):
+        return {"id": token, "nonce": nonce, "own": {**a, **b, **c}, "stable": stable}
+
+    first = [case(n, body=body(n, 1, {"v": 1}, {"t": 1}, {"p": 1})) for n in range(3)]
+    second = [case(n, body=body(n, 2, {"v": 1}, {"t": 1}, {"p": 1})) for n in range(3)]
+    current = [
+        case(0, body=body(90, 3, {"v": 2}, {"t": "x"}, {})),
+        case(1, body=body(91, 4, {"v": 1}, {"t": "x"}, {"p": 1})),
+        case(2, body=body("text", "text", {"v": 3}, {"t": 1}, {"p": 1})),
+    ]
+    result = compare(
+        request("replay"),
+        first,
+        current,
+        ignore_volatile=["$.own.v", "$.own.t", "/own/p", "$.unused"],
+        baseline_replays={old.id: (old, again) for old, again in zip(first, second, strict=True)},
+    )
+    assert ignored(result) == {
+        ("configured", "/own/v"): (2, 0, 0),
+        ("configured", "/own/t"): (0, 2, 0),
+        ("configured", "/own/p"): (0, 0, 1),
+        ("configured", "/unused"): (0, 0, 0),
+        ("detected", "/nonce"): (2, 0, 0),
+        ("heuristic", "/id"): (2, 0, 0),
+    }
+    # Only the type changes of the paths that nobody configured are reported, and not as hidden.
+    (change,) = result.behaviour_changed
+    assert change.fields == {
+        "/body/id": {"old": "integer", "new": "string"},
+        "/body/nonce": {"old": "integer", "new": "string"},
+    }
+    assert comparison_lines(result)[1:] == [
+        "Ignored as volatile, configured: 4 paths hid 5 changes (2 value, 2 type, 1 presence)",
+        "Ignored as volatile, detected: 1 path hid 2 changes (2 value)",
+        "Ignored as volatile, heuristic: 1 path hid 2 changes (2 value)",
+    ]
+
+
+def test_a_configured_object_counts_each_change_under_it():
+    before = case(0, body={"meta": {"a": 1, "b": 1, "c": 1, "same": 1}})
+    after = case(0, body={"meta": {"a": 2, "b": "x", "d": 1, "same": 1}})
+    result = compare(request(), [before], [after], ignore_volatile=["$.meta"])
+    assert not result.behaviour_changed
+    assert ignored(result) == {("configured", "/meta"): (1, 1, 2)}
+    whole = compare(request(), [before], [after], ignore_volatile=["$"])
+    assert not whole.behaviour_changed
+    assert ignored(whole) == {("configured", ""): (1, 1, 2)}
+
+
+def test_a_path_that_is_configured_and_recognised_counts_once_as_configured():
+    before, after = case(0, body={"id": 1}), case(0, body={"id": 2})
+    result = compare(request(), [before], [after], ignore_volatile=["$.id", "/id"])
+    assert ignored(result) == {("configured", "/id"): (1, 0, 0)}
+
+
+def test_list_positions_and_data_keys_share_one_volatile_path():
+    before = mapped({"items": [{"id": 1}, {"id": 2}], "users": {"a": {"id": 1}}}, USERS)
+    after = mapped({"items": [{"id": 3}, {"id": 4}], "users": {"a": {"id": 2}}}, USERS)
+    assert ignored(compare(request(), [before], [after])) == {
+        ("heuristic", "/items/*/id"): (2, 0, 0),
+        ("heuristic", "/users/*/id"): (1, 0, 0),
+    }
+
+
+def test_a_change_that_is_reported_anyway_is_not_counted_as_hidden():
+    before = mapped({"users": {"a": {"n": 1}, "b": {"n": 1}}}, USERS)
+    configured = ["$.users.a.n"]
+    for b, reported, hidden in ((1, False, (0, 1, 0)), ("x", True, (0, 0, 0))):
+        after = mapped({"users": {"a": {"n": "x"}, "b": {"n": b}}}, USERS)
+        result = compare(request(), [before], [after], ignore_volatile=configured)
+        assert bool(result.behaviour_changed) is reported
+        assert ignored(result) == {("configured", "/users/a/n"): hidden}
+
+
+def test_a_comparison_without_recorded_paths_says_unknown():
+    result = compare(request(), [case(0)], [case(0)])
+    assert result.volatile_paths == []
+    assert len(comparison_lines(result)) == 1
+    older = result.model_dump(exclude={"volatile_paths"})
+    loaded = type(result).model_validate(older)
+    assert loaded.volatile_paths is None
+    assert comparison_lines(loaded)[1] == f"Ignored as volatile: {UNKNOWN_VOLATILE}"

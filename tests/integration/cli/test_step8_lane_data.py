@@ -1,6 +1,6 @@
 """Step 8, where the CLI and engine use the comparison, storage and classification work.
 
-R-08, R-15, R-16, R-24 and R-26.
+R-08, R-15, R-16, R-24 and R-26. R-35 was added after Step 9.
 """
 
 import json
@@ -135,3 +135,67 @@ def findings(project, check):
     found = {f["classification"] for f in failures if f["check_name"] == check}
     assert found
     return found
+
+
+# R-35
+
+
+def changing(*_):
+    changing.calls += 1
+    return 200, {"id": changing.calls, "count": changing.calls}
+
+
+@pytest.fixture
+def two_runs(project, monkeypatch):
+    """Two saved runs of an API whose id and count change with every reply."""
+    monkeypatch.setattr(changing, "calls", 0, raising=False)
+    (project / "sentinel.toml").write_text('[checks]\nignore_volatile = ["$.count"]\n')
+    with serve(changing) as (url, _):
+        for name in ("old", "new"):
+            run(url, "--seed", "1", "--save", "--report-dir", name)
+        yield [
+            json.loads((project / n / "run.json").read_text())["run"]["id"] for n in ("old", "new")
+        ]
+
+
+@pytest.mark.parametrize("stored", [False, True])
+def test_compare_summarises_volatile_paths_and_lists_them_with_json(two_runs, stored):
+    args = [*two_runs, "--stored"] if stored else ["old/run.json", "new/run.json"]
+    short = invoke("compare", *args)
+    assert short.exit_code == 0, short.output
+    assert "Against the baseline: 0 newly failing" in short.stdout
+    assert "Ignored as volatile, configured: 1 path hid " in short.stdout
+    assert "Ignored as volatile, heuristic: 1 path hid " in short.stdout
+    assert "/count" not in short.stdout
+    full = invoke("compare", *args, "--json")
+    assert full.exit_code == 0, full.output
+    rows = {row["path"]: row for row in json.loads(full.stdout)["volatile_paths"]}
+    assert {path: row["source"] for path, row in rows.items()} == {
+        "/count": "configured",
+        "/id": "heuristic",
+    }
+    assert all(row["value_changes"] > 0 for row in rows.values())
+
+
+def test_a_comparison_stored_before_the_change_still_loads(two_runs):
+    from sqlalchemy import text
+
+    from api_sentinel.store.repo import Repository
+
+    created = json.loads(invoke("compare", *two_runs, "--stored", "--json").stdout)
+    repo = Repository.open()
+    try:
+        with repo.engine.begin() as db:
+            db.execute(
+                text("UPDATE comparison SET result_json = json_remove(result_json, :key)"),
+                {"key": "$.volatile_paths"},
+            )
+        older = repo.comparison(created["id"])
+        assert older.volatile_paths is None
+        assert [item.id for item in repo.comparisons(older.project_id)] == [older.id]
+    finally:
+        repo.engine.dispose()
+    exported = invoke("report", two_runs[1], "--format", "md")
+    assert "Ignored as volatile unknown" in exported.stdout
+    # The runs behind it can be compared again, which records the paths.
+    assert "Ignored as volatile, configured" in invoke("compare", *two_runs, "--stored").stdout

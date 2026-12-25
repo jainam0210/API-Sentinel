@@ -145,6 +145,23 @@ export const fieldHelp = {
     example: 'X-Service-Key=env:SERVICE_KEY', default: 'None. Required for this authentication type.',
   },
 
+  // Regressions
+  volatileConfigured: {
+    meaning: 'Paths you listed as volatile. They are ignored completely, so changes of value, type and presence are all hidden.',
+    format: 'JSONPaths or JSON pointers in ignore_volatile, under checks in the baseline run’s configuration.',
+    example: '$.items[*].updated_at', default: 'None.',
+  },
+  volatileDetected: {
+    meaning: 'Values that differed between two replays of the baseline. Only value changes are hidden. A change of type or presence is still reported.',
+    format: 'Found automatically, in comparisons that replay the requests.',
+    example: '/nonce', default: 'None without a replay.',
+  },
+  volatileHeuristic: {
+    meaning: 'Names or values that look like timestamps, UUIDs, identifiers or tokens. This is a guess, so only value changes are hidden. A change of type or presence is still reported.',
+    format: 'Found automatically, in every comparison.',
+    example: '/items/*/created_at', default: 'Always on.',
+  },
+
   // Settings
   retentionRuns: {
     meaning: 'How many of each project’s newest finished runs keep every case record. Older runs keep summaries, failures and the replay corpus.',

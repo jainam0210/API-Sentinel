@@ -221,8 +221,8 @@ def test_identifiers_are_public_and_nothing_else_is(target, kind):
         cli(outputs, f"failure-{form}", *args)
     (root / "failure.json").write_text(outputs["failure-json.stdout"])
     cli(outputs, "replay", "replay", "failure.json", "--config", "config.toml")
-    cli(outputs, "compare-stored", "compare", run_id, run_id, "--stored", "--replay")
-    cli(outputs, "compare-files", "compare", "out/run.json", "out/run.json")
+    cli(outputs, "compare-stored", "compare", run_id, run_id, "--stored", "--replay", "--json")
+    cli(outputs, "compare-files", "compare", "out/run.json", "out/run.json", "--json")
     database(root, outputs)
 
     repo = Repository.open()

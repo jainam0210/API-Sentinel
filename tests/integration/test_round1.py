@@ -519,10 +519,11 @@ def test_two_target_replay(tmp_path, monkeypatch, expires):
             assert all(s.peak == 2 for s in servers)
             for server in servers:
                 server.calls.clear()
-            stored = json.loads(cli("compare", *runs, "--stored", expected=0).stdout)
+            stored = json.loads(cli("compare", *runs, "--stored", "--json", expected=0).stdout)
             assert stored["kind"] == "compare" and not stored["status_changed"]
             assert all(not server.calls for server in servers)
-            replayed = json.loads(cli("compare", *runs, "--stored", "--replay", expected=0).stdout)
+            args = ("compare", *runs, "--stored", "--replay", "--json")
+            replayed = json.loads(cli(*args, expected=0).stdout)
             assert replayed.keys() == result.keys()
             assert replayed["kind"] == "replay" and replayed["replay_omitted"] == 3
             # The same findings; each replay measures its own latency.

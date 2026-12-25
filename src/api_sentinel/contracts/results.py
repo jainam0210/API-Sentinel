@@ -356,6 +356,19 @@ class Change(Contract):
     current: Evidence | None = None
 
 
+class VolatilePath(Contract):
+    """A response path the comparison ignored, and the changes it kept out of the result."""
+
+    path: str = Field(
+        description="JSON pointer into the body. * stands for an index or a key, and an empty "
+        "pointer for the whole body."
+    )
+    source: Literal["configured", "detected", "heuristic"]
+    value_changes: int = Field(default=0, ge=0)
+    type_changes: int = Field(default=0, ge=0, description="Hidden by configured paths only.")
+    presence_changes: int = Field(default=0, ge=0, description="Hidden by configured paths only.")
+
+
 class RegressionReport(Comparison):
     id: str
     newly_failing: list[Change]
@@ -374,6 +387,11 @@ class RegressionReport(Comparison):
     )
     warnings: list[str] = Field(
         default_factory=list, description="What limits the conclusions of this comparison."
+    )
+    volatile_paths: list[VolatilePath] | None = Field(
+        default=None,
+        description="Every path ignored as volatile. Null means unknown: the comparison was "
+        "stored before the paths were recorded.",
     )
 
 

@@ -46,4 +46,4 @@ from .results import RunWarning as RunWarning
 from .results import SpecChange as SpecChange
 from .results import SpecDiffReport as SpecDiffReport
 
-CONTRACT_VERSION = "10.0.0"
+CONTRACT_VERSION = "10.1.0"

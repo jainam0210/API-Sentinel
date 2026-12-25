@@ -377,11 +377,15 @@ def test_comparison_findings_carry_both_sides_of_the_evidence(
 
 
 def test_archived_reports_compare_with_the_same_evidence(fixed_and_broken):
-    result = CliRunner().invoke(main.app, ["compare", "broken/run.json", "fixed/run.json"])
+    result = CliRunner().invoke(
+        main.app, ["compare", "broken/run.json", "fixed/run.json", "--json"]
+    )
     assert result.exit_code == 0, (result.output, result.exception)
     finding = json.loads(result.stdout)["resolved"][0]
     assert finding["baseline"]["failure_id"] and finding["category"] == "unexpected_server_error"
-    backwards = CliRunner().invoke(main.app, ["compare", "fixed/run.json", "broken/run.json"])
+    backwards = CliRunner().invoke(
+        main.app, ["compare", "fixed/run.json", "broken/run.json", "--json"]
+    )
     (finding, *_) = json.loads(backwards.stdout)["newly_failing"]
     assert finding["current"]["failure_id"] and finding["baseline"]["status"] == 200
 

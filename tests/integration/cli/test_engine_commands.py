@@ -122,7 +122,7 @@ def test_cli_runs_policies_precedence_reports_and_compare(tmp_path, monkeypatch)
     assert "Newly failing (1)" in (current / "run.html").read_text()
     assert "Newly failing (1)" in (current / "run.md").read_text()
     comparison = runner.invoke(
-        main.app, ["compare", str(baseline / "run.json"), str(current / "run.json")]
+        main.app, ["compare", str(baseline / "run.json"), str(current / "run.json"), "--json"]
     )
     assert comparison.exit_code == 0
     assert json.loads(comparison.stdout)["newly_failing"]
@@ -289,7 +289,7 @@ def test_cli_regression_options_forward_to_corpus_and_offline_latency(tmp_path, 
     change = json.loads((current / "regression.json").read_bytes())["latency_changed"]
     assert change[0]["fields"]["new_median_ms"] == 14
     compare = runner.invoke(
-        main.app, ["compare", str(base / "run.json"), str(current / "run.json")]
+        main.app, ["compare", str(base / "run.json"), str(current / "run.json"), "--json"]
     )
     assert compare.exit_code == 0
     (offline,) = json.loads(compare.stdout)["latency_changed"]

@@ -1383,6 +1383,11 @@ export interface components {
              * @description What limits the conclusions of this comparison.
              */
             warnings?: string[];
+            /**
+             * Volatile Paths
+             * @description Every path ignored as volatile. Null means unknown: the comparison was stored before the paths were recorded.
+             */
+            volatile_paths?: components["schemas"]["VolatilePath"][] | null;
         };
         /** Report */
         Report: {
@@ -2054,6 +2059,39 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * VolatilePath
+         * @description A response path the comparison ignored, and the changes it kept out of the result.
+         */
+        VolatilePath: {
+            /**
+             * Path
+             * @description JSON pointer into the body. * stands for an index or a key, and an empty pointer for the whole body.
+             */
+            path: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "configured" | "detected" | "heuristic";
+            /**
+             * Value Changes
+             * @default 0
+             */
+            value_changes: number;
+            /**
+             * Type Changes
+             * @description Hidden by configured paths only.
+             * @default 0
+             */
+            type_changes: number;
+            /**
+             * Presence Changes
+             * @description Hidden by configured paths only.
+             * @default 0
+             */
+            presence_changes: number;
         };
     };
     responses: never;

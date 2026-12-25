@@ -10,12 +10,12 @@ from tests.unit.store.test_repository import repository  # noqa: F401
 
 def test_contracts_v10_openapi():
     document = app.openapi()
-    assert document["info"]["version"] == "10.0.0"
+    assert document["info"]["version"] == "10.1.0"
     routes = {name: document[name] for name in ("paths", "components")}
     serialized = json.dumps(routes, sort_keys=True).encode()
     assert (
         hashlib.sha256(serialized).hexdigest()
-        == "eef3118858670ebbdaeb75ddb7ef25a7ff01878d6d9d9732992de252d03d96ec"
+        == "975391f110c2f05b3e6ada0f3103720a7483499916930b83e36a83381a03dd89"
     )
 
 

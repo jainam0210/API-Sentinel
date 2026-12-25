@@ -200,6 +200,7 @@ td .actions { min-width: max-content; }
 .comparison-row { border-top: 1px solid var(--line); padding: 10px 0 0; }
 .comparison-row summary .badge { margin-left: 8px; }
 .comparison-row .plain-list { margin: 10px 0 0; }
+.volatile-source { margin: 12px 0; }
 .diff-change p { margin: 6px 0; }
 .diff-change .two-column { margin-top: 10px; }
 summary { font-weight: 640; font-size: .9rem; color: var(--summary-ink); }

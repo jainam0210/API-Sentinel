@@ -12,9 +12,16 @@ from typing import Any, Literal
 from jinja2 import Environment, PackageLoader, select_autoescape
 
 from api_sentinel.analysis.coverage import documented_status_hits
+from api_sentinel.analysis.regression import UNKNOWN_VOLATILE, hidden_changes
 from api_sentinel.contracts.api import Export
 from api_sentinel.contracts.config import AuthConfig
-from api_sentinel.contracts.results import Failure, RegressionReport, Report, SpecDiffReport
+from api_sentinel.contracts.results import (
+    Failure,
+    RegressionReport,
+    Report,
+    SpecDiffReport,
+    VolatilePath,
+)
 from api_sentinel.security.redact import clean_text, redact, redact_record
 from api_sentinel.store.capture import run_scope
 from api_sentinel.store.spec_data import spec_data
@@ -147,6 +154,14 @@ def phase_facts(phase: dict[str, Any]) -> list[tuple[str, str]]:
     return facts
 
 
+def volatile_rows(comparison: dict[str, Any]) -> list[tuple[str, str, str]] | None:
+    """Path, source and hidden changes of each ignored path. None when they were not recorded."""
+    if comparison["volatile_paths"] is None:
+        return None
+    paths = [VolatilePath.model_validate(item) for item in comparison["volatile_paths"]]
+    return [(p.path or "(whole body)", p.source, hidden_changes([p])) for p in paths]
+
+
 def markdown(data: dict[str, Any]) -> str:
     run = data["run"]
     config = run["config"]
@@ -233,6 +248,13 @@ def markdown(data: dict[str, Any]) -> str:
                 for change in changes:
                     fields = markdown_text(json.dumps(change["fields"], ensure_ascii=False))
                     lines.append(f"  - {markdown_text(change['operation_id'])} · {fields}")
+            rows = volatile_rows(comparison)
+            total = UNKNOWN_VOLATILE if rows is None else f"({len(rows)})"
+            lines.extend(["", f"- Ignored as volatile {total}"])
+            lines.extend(
+                f"  - {markdown_text(path)} · {source} · hid {hidden}"
+                for path, source, hidden in rows or []
+            )
     if data.get("spec_diffs"):
         lines.extend(["", "## Specification changes"])
         for diff in data["spec_diffs"]:
@@ -493,7 +515,11 @@ def _report_export(
             content = metadata + notes + unavailable + "".join(scripts)
     elif format == "html":
         content = _ENV.get_template("report.html").render(
-            data, regression_sections=REGRESSION_SECTIONS, phase_facts=phase_facts
+            data,
+            regression_sections=REGRESSION_SECTIONS,
+            phase_facts=phase_facts,
+            volatile_rows=volatile_rows,
+            unknown_volatile=UNKNOWN_VOLATILE,
         )
     else:
         renderers = {

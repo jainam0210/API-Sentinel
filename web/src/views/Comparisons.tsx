@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowRight, GitCompareArrows } from 'lucide-react'
 import { api, projectQuery, useRuns, useVersions, value } from '../api/client'
 import type { Data } from '../api/client'
-import { Badge, Code, Empty, ErrorText, Field, list, Page, Panel, QueryState } from '../components/dashboard'
+import { Badge, Code, Empty, ErrorText, Field, InfoTip, list, Page, Panel, QueryState } from '../components/dashboard'
 import { endpointOf } from '../components/groups'
 import { newestFirst, runName, runOption, runUrl } from '../components/runs'
 import { ProjectSelect, SpecSelect } from '../components/selectors'
@@ -67,6 +67,37 @@ function Finding({ change, resolved }: { change: Data['Change']; resolved: boole
   </li>
 }
 
+type Volatile = Data['VolatilePath']
+
+const volatileSources = [
+  ['configured', 'volatileConfigured'], ['detected', 'volatileDetected'], ['heuristic', 'volatileHeuristic'],
+] as const
+
+/** How many changes some ignored paths hid, such as "3 changes hidden (2 value, 1 type)". */
+function hiddenChanges(paths: Volatile[]) {
+  const kinds = (['value', 'type', 'presence'] as const)
+    .map(kind => [paths.reduce((sum, path) => sum + path[`${kind}_changes`], 0), kind] as const).filter(([count]) => count)
+  const total = kinds.reduce((sum, [count]) => sum + count, 0)
+  return `${total} ${total === 1 ? 'change' : 'changes'} hidden${total ? ` (${kinds.map(kind => kind.join(' ')).join(', ')})` : ''}`
+}
+
+function VolatilePaths({ paths }: { paths?: Volatile[] | null }) {
+  return <details className="comparison-row">
+    <summary>Ignored as volatile <span className="badge neutral">{paths ? paths.length : 'unknown'}</span></summary>
+    {!paths ? <Empty>Unknown. This comparison was stored before the ignored paths were recorded. Compare the runs again to see them.</Empty>
+      : !paths.length ? <Empty>No path was ignored.</Empty>
+      : volatileSources.map(([source, topic]) => {
+        const found = paths.filter(path => path.source === source)
+        return !!found.length && <section key={source} className="volatile-source" aria-label={`${source} volatile paths`}>
+          <div className="legend-row has-tip"><Badge value={source} /><InfoTip topic={topic} label={`${source} volatile paths`} />
+            <small>{hiddenChanges(found)}</small></div>
+          <ul className="plain-list">{found.map(path => <li className="line row" key={path.path}>
+            <code className="wrap">{path.path || '(whole body)'}</code><small>{hiddenChanges([path])}</small></li>)}</ul>
+        </section>
+      })}
+  </details>
+}
+
 function ComparisonResult({ report }: { report: Data['RegressionReport'] }) {
   const runs = useRuns(report.project_id)
   const side = (title: string, id: string) => {
@@ -83,6 +114,7 @@ function ComparisonResult({ report }: { report: Data['RegressionReport'] }) {
       {report[key].length ? <ul className="plain-list">{report[key].map((change, index) =>
         <Finding key={`${change.operation_id}/${change.case_id}/${index}`} change={change} resolved={key === 'resolved'} />)}</ul> : <Empty>No changes in this category.</Empty>}
     </details>)}
+    <VolatilePaths paths={report.volatile_paths} />
     {report.warnings?.map(warning => <p className="notice warn" key={warning}>{warning}</p>)}
     {!!(report.unmatched || report.no_response) && <p className="notice warn">Not compared: {report.unmatched} baseline requests the current run did not send, {report.no_response} without a usable response.</p>}
     {!!report.replay_omitted && <p className="notice warn">{report.replay_omitted} cases omitted by replay limits.</p>}

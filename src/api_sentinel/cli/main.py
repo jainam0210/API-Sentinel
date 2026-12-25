@@ -62,6 +62,7 @@ from .output import (
     POLICIES,
     artifact_json,
     compare_archive,
+    comparison_text,
     exit_code,
     formats,
     incomplete,
@@ -661,6 +662,7 @@ def compare(
             help="Replay the baseline corpus on both targets. Needs --stored. Example: --replay"
         ),
     ] = False,
+    json_output: JsonOutput = False,
 ) -> None:
     """Compare archived reports or two runs in the local database."""
     if replay and not stored:
@@ -680,7 +682,7 @@ def compare(
                     kind="replay" if replay else "compare",
                 )
             )
-            typer.echo(artifact_json(result), nl=False)
+            typer.echo(artifact_json(result) if json_output else comparison_text(result), nl=False)
         except Missing:
             abort("Both stored runs must exist in the same project", 2)
         except (Conflict, WeakCredential) as exc:
@@ -706,7 +708,7 @@ def compare(
     except (OSError, ValueError, TypeError):
         abort("Invalid run report or missing replay corpus file", 2)
     with run_scope(old_report.run.config.auth), run_scope(new.run.config.auth):
-        typer.echo(artifact_json(result), nl=False)
+        typer.echo(artifact_json(result) if json_output else comparison_text(result), nl=False)
 
 
 @app.command()

@@ -134,5 +134,7 @@ def test_machine_exports_stay_valid_and_captures_masked(target, saved):
         again = read_report(root / "stored.json")
         assert again.run.id == report.run.id and again.run.started_at == report.run.started_at
         assert {f.id for f in again.failures} == {f.id for f in report.failures}
-        compared = cli("compare", report.run.id, report.run.id, "--stored", expected=0).stdout
+        compared = cli(
+            "compare", report.run.id, report.run.id, "--stored", "--json", expected=0
+        ).stdout
         assert {c["case_id"] for c in json.loads(compared)["persistent"]} <= set(by_id)

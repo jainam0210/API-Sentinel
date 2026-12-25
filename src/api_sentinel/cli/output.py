@@ -246,6 +246,16 @@ def run_json(report: Report, comparison: RegressionReport | None) -> str:
     return canonical(data)
 
 
+def comparison_text(comparison: RegressionReport) -> str:
+    """The short default result of a comparison. The JSON holds the detail."""
+    lines = [
+        f"Baseline {comparison.run_a}, current {comparison.run_b} ({comparison.kind})",
+        *map(clean_text, comparison_lines(comparison)),
+        "Every change and ignored path: add --json",
+    ]
+    return "\n".join(lines) + "\n"
+
+
 def summary(
     report: Report,
     cases: list[CaseRecord],

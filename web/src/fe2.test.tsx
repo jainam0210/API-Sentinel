@@ -1,4 +1,4 @@
-// Step 5 lane FE2: I-06, I-07, I-10, I-12, I-13, I-14, I-15, I-17, I-19, I-20, I-21, I-22, I-23, I-25, I-28, I-32.
+// Step 5 lane FE2: I-06, I-07, I-10, I-12, I-13, I-14, I-15, I-17, I-19, I-20, I-21, I-22, I-23, I-25, I-28, I-32. R-35 was added after Step 9.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -13,6 +13,7 @@ import { endpoint, server } from './test/setup'
 import {
   baseline, comparison, config, exportResponse, failure, group, live, operation, report, run, runGroups, settings, spec, target, version,
 } from './test/fixtures'
+import { fieldHelp } from './fieldHelp'
 import { fileSize } from './views/Settings'
 
 function open(path: string) {
@@ -550,6 +551,40 @@ describe('I-22 comparison evidence', () => {
     expect(await section('Persistent failures')).toHaveAttribute('open')
     expect(await section('Status changes')).toHaveAttribute('open')
     expect(await section('Behaviour changes')).not.toHaveAttribute('open')
+  })
+
+  test('R-35: lists what was ignored as volatile, by source, with the hidden changes', async () => {
+    const path = { value_changes: 0, type_changes: 0, presence_changes: 0 }
+    const { user } = show({ volatile_paths: [
+      { ...path, path: '/meta', source: 'configured', value_changes: 2, type_changes: 1 },
+      { ...path, path: '/unused', source: 'configured' },
+      { ...path, path: '/items/*/id', source: 'heuristic', value_changes: 1 },
+    ] })
+    const summary = await screen.findByText('Ignored as volatile', { selector: 'summary' })
+    const section = summary.closest('details')!
+    expect(section).not.toHaveAttribute('open')
+    expect(summary).toHaveTextContent('Ignored as volatile 3')
+    await user.click(summary)
+    const configured = within(section).getByRole('region', { name: 'configured volatile paths' })
+    expect(within(configured).getByText('configured', { selector: '.badge' })).toBeVisible()
+    expect(within(configured).getAllByText('3 changes hidden (2 value, 1 type)')).toHaveLength(2)
+    expect(within(configured).getByText('/unused').closest('li')).toHaveTextContent('/unused0 changes hidden')
+    const heuristic = within(section).getByRole('region', { name: 'heuristic volatile paths' })
+    expect(within(heuristic).getByText('/items/*/id').closest('li')).toHaveTextContent('1 change hidden (1 value)')
+    expect(within(section).queryByRole('region', { name: 'detected volatile paths' })).toBeNull()
+    await user.hover(within(heuristic).getByRole('button', { name: 'About heuristic volatile paths' }))
+    expect(within(heuristic).getByRole('tooltip')).toHaveTextContent(fieldHelp.volatileHeuristic.meaning)
+  })
+
+  test('R-35: a comparison stored before the paths were recorded shows them as unknown', async () => {
+    const view = show({ volatile_paths: null })
+    const summary = await screen.findByText('Ignored as volatile', { selector: 'summary' })
+    expect(summary).toHaveTextContent('Ignored as volatile unknown')
+    expect(summary.closest('details')).toHaveTextContent('This comparison was stored before')
+    view.unmount()
+    show({ volatile_paths: [] })
+    const none = await screen.findByText('Ignored as volatile', { selector: 'summary' })
+    expect(none).toHaveTextContent('Ignored as volatile 0')
   })
 
   test('names the compared runs', async () => {

@@ -7,6 +7,7 @@ import re
 from collections import Counter, defaultdict, deque
 from collections.abc import Iterable, Sequence
 from statistics import median
+from typing import Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
@@ -20,6 +21,7 @@ from api_sentinel.contracts.results import (
     Evidence,
     Failure,
     RegressionReport,
+    VolatilePath,
 )
 
 from .classify import RULES, TRANSPORT, Finding, temporary_response
@@ -128,6 +130,10 @@ def path_parts(path: str) -> tuple[str, ...]:
 
 
 type Path = tuple[str, ...]
+type Source = Literal["configured", "detected", "heuristic"]
+type Kind = Literal["value", "type", "presence"]
+SOURCES: tuple[Source, ...] = ("configured", "detected", "heuristic")
+KINDS: tuple[Kind, ...] = ("value", "type", "presence")
 _HEURISTIC = re.compile(
     r"^(?:timestamp|created_?at|updated_?at|uuid|id|request[-_]?id|trace[-_]?id|(?:.*[-_])?token)$",
     re.IGNORECASE,
@@ -175,8 +181,8 @@ def volatile_paths(
     first: CaseRecord,
     second: CaseRecord,
     configured: Iterable[str] = (),
-) -> dict[str, str]:
-    result = {pointer(path_parts(path)): "configured" for path in configured}
+) -> dict[str, Source]:
+    result: dict[str, Source] = {pointer(path_parts(path)): "configured" for path in configured}
     if any(
         case.response is None
         or case.response.body_truncated
@@ -344,18 +350,73 @@ def shown_path(value: JsonValue, path: Path, keys: Sequence[DynamicKeys]) -> Pat
 
 
 def scalar_changes(
-    old: JsonValue, new: JsonValue, ignored: set[Path], keys: Sequence[DynamicKeys] = ()
-) -> dict[str, JsonValue]:
+    old: JsonValue, new: JsonValue, ignored: Iterable[Path], keys: Sequence[DynamicKeys] = ()
+) -> tuple[dict[str, JsonValue], dict[str, Path]]:
+    """The changed values by location, and the ignored ones with the path that hid each."""
     left, right = leaves(old), leaves(new)
+    ignored = tuple(ignored)
     changes: dict[str, JsonValue] = {}
+    hidden: dict[str, Path] = {}
     for path in sorted(left.keys() & right.keys()):
-        if left[path] == right[path] or covered(path, ignored):
+        if left[path] == right[path]:
             continue
         before, after = json.loads(left[path]), json.loads(right[path])
         if type(before) is type(after) and not isinstance(before, (dict, list)):
             where = pointer(("body", *shown_path(old, path, keys)))
-            changes.setdefault(where, {"old": before, "new": after})
-    return changes
+            rule = next((item for item in ignored if covered(path, [item])), None)
+            if rule is None:
+                changes.setdefault(where, {"old": before, "new": after})
+            else:
+                hidden.setdefault(where, rule)
+    return changes, hidden
+
+
+def general_path(path: Path, bodies: Iterable[JsonValue], names: dict[str, set[str]]) -> Path:
+    """A volatile path with list positions and keys that are data written as *."""
+    nodes = list(bodies)
+    result: Path = ()
+    for token in path:
+        at = pointer(result)
+        is_data = at in names and token not in names[at]
+        listed = any(isinstance(node, list) for node in nodes)
+        result = (*result, "*" if listed or is_data else token)
+        inner: list[JsonValue] = []
+        for node in nodes:
+            if isinstance(node, list):
+                inner.extend(item for i, item in enumerate(node) if token in ("*", str(i)))
+            elif isinstance(node, dict):
+                inner.extend(item for key, item in node.items() if token in ("*", key))
+        nodes = inner
+    return result
+
+
+def hiding_path(location: str, configured: Sequence[Path]) -> Path:
+    """The configured path behind a hidden type or presence change. Its location may hold *."""
+    path = path_parts(location)[1:]
+    matches = [
+        rule
+        for rule in configured
+        if all("*" in (part, actual) or part == actual for part, actual in zip(rule, path))
+    ]
+    covering = (rule for rule in matches if len(rule) <= len(path))
+    return next(covering, (matches or configured)[0])
+
+
+def volatile_summary(hidden: dict[tuple[Source, str], Counter[Kind]]) -> list[VolatilePath]:
+    """Every ignored path: by source, and within a source those that hid the most first."""
+    return [
+        VolatilePath(
+            path=path,
+            source=source,
+            value_changes=counts["value"],
+            type_changes=counts["type"],
+            presence_changes=counts["presence"],
+        )
+        for (source, path), counts in sorted(
+            hidden.items(),
+            key=lambda item: (SOURCES.index(item[0][0]), -item[1].total(), item[0][1]),
+        )
+    ]
 
 
 def mann_whitney(left: Sequence[float], right: Sequence[float]) -> float:
@@ -469,6 +530,9 @@ def compare(
     )
     configured = tuple(ignore_volatile)
     configured_paths = [path_parts(path) for path in configured]
+    hidden: dict[tuple[Source, str], Counter[Kind]] = {
+        ("configured", pointer(path)): Counter() for path in configured_paths
+    }
     baseline_replays = baseline_replays or {}
     matched: dict[str, deque[CaseRecord]] = defaultdict(deque)
     for case in current:
@@ -514,7 +578,13 @@ def compare(
             report.resolved.append(change)
         first, second = baseline_replays.get(old.id, (old, old))
         volatile = volatile_paths(first, second, configured)
-        ignored = {path_parts(path) if path else () for path in volatile}
+        bodies = body(first), body(second)
+        volatile_names = declared_names(map_keys(first, second, old, new))
+        rules: dict[Path, Counter[Kind]] = {}
+        for location, source in volatile.items():
+            path = path_parts(location) if location else ()
+            shown = path if source == "configured" else general_path(path, bodies, volatile_names)
+            rules[path] = hidden.setdefault((source, pointer(shown)), Counter())
         keys = map_keys(old, new)
         names = declared_names(keys)
         old_sig, new_sig = [signature(case, names, configured_paths) for case in (old, new)]
@@ -527,11 +597,27 @@ def compare(
                 )
             )
         fields = field_diff(old_sig, new_sig, configured=configured_paths)
+        # A change counts as hidden only if this comparison would otherwise have reported it.
+        suppressed: dict[str, tuple[Kind, Path]] = {}
+        if configured_paths:
+            unfiltered = field_diff(signature(old, names), signature(new, names))
+            for location, detail in unfiltered.items():
+                if location not in fields:
+                    changed = isinstance(detail, dict) and "old" in detail
+                    kind: Kind = "type" if changed else "presence"
+                    suppressed[location] = kind, hiding_path(location, configured_paths)
         if not old.response.body_truncated and not new.response.body_truncated:
-            fields.update(scalar_changes(body(old), body(new), ignored, keys))
+            values, quiet = scalar_changes(body(old), body(new), rules, keys)
+            fields.update(values)
+            for location, path in quiet.items():
+                suppressed.setdefault(location, ("value", path))
+        for location, (kind, path) in suppressed.items():
+            if location not in fields:
+                rules[path][kind] += 1
         if fields:
             report.behaviour_changed.append(change.model_copy(update={"fields": fields}))
 
+    report.volatile_paths = volatile_summary(hidden)
     if baseline and compared < len(baseline) / 2:
         report.warnings.append(
             f"Only {compared} of {len(baseline)} baseline requests were compared, so this "
@@ -564,12 +650,38 @@ def compare(
     return report
 
 
+def count(number: int, one: str, many: str) -> str:
+    return f"{number} {one if number == 1 else many}"
+
+
+def hidden_changes(paths: Iterable[VolatilePath]) -> str:
+    """How many changes the paths hid, such as "3 changes (2 value, 1 type)"."""
+    counts: Counter[Kind] = Counter()
+    for item in paths:
+        counts["value"] += item.value_changes
+        counts["type"] += item.type_changes
+        counts["presence"] += item.presence_changes
+    kinds = ", ".join(f"{counts[kind]} {kind}" for kind in KINDS if counts[kind])
+    return count(counts.total(), "change", "changes") + (f" ({kinds})" if kinds else "")
+
+
+UNKNOWN_VOLATILE = "unknown (this comparison was stored before the ignored paths were recorded)"
+
+
+def volatile_lines(report: RegressionReport) -> list[str]:
+    """One line for each source of volatile paths. The full list is in the reports."""
+    if report.volatile_paths is None:
+        return [f"Ignored as volatile: {UNKNOWN_VOLATILE}"]
+    return [
+        f"Ignored as volatile, {source}: {count(len(paths), 'path', 'paths')} "
+        f"hid {hidden_changes(paths)}"
+        for source in SOURCES
+        if (paths := [item for item in report.volatile_paths if item.source == source])
+    ]
+
+
 def comparison_lines(report: RegressionReport) -> list[str]:
     """The summary a terminal prints, with every kind of change and what was not compared."""
-
-    def count(number: int, one: str, many: str) -> str:
-        return f"{number} {one if number == 1 else many}"
-
     counts = [
         f"{len(report.newly_failing)} newly failing",
         f"{len(report.resolved)} resolved",
@@ -584,4 +696,4 @@ def comparison_lines(report: RegressionReport) -> list[str]:
             f"Not compared: {count(report.unmatched, 'baseline request', 'baseline requests')} "
             f"not sent again, {report.no_response} without a usable response"
         )
-    return [*lines, *report.warnings]
+    return [*lines, *volatile_lines(report), *report.warnings]

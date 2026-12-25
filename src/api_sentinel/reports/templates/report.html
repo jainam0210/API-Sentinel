@@ -54,6 +54,12 @@ details { margin: .5rem 0; }
 </details>
 {% else %}{{ title }} (0){% endif %}</li>
 {% endfor %}
+{% set rows = volatile_rows(comparison) %}
+<li>{% if rows %}
+<details><summary>Ignored as volatile ({{ rows|length }})</summary>
+<ul>{% for path, source, hidden in rows %}<li><code>{{ path }}</code> · {{ source }} · hid {{ hidden }}</li>{% endfor %}</ul>
+</details>
+{% else %}Ignored as volatile {{ unknown_volatile if rows is none else '(0)' }}{% endif %}</li>
 </ul>
 {% endfor %}
 {% endif %}

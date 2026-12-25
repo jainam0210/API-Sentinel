@@ -4,11 +4,12 @@ import runpy
 import shlex
 import xml.etree.ElementTree as xml
 
+import jsonschema
 import pytest
 from pydantic import ValidationError
 
 from api_sentinel.contracts.config import AuthConfig
-from api_sentinel.contracts.results import PhaseSummary
+from api_sentinel.contracts.results import PhaseSummary, RegressionReport, VolatilePath
 from api_sentinel.reports.render import failure_export, report_export
 from api_sentinel.reports.reproduction import ReplayCase, build
 from api_sentinel.security.redact import credential_scope
@@ -401,3 +402,69 @@ def test_exported_specification_keeps_secret_named_schemas():
     item.specification = document
     content = failure_export(item, "json").content
     assert ReplayCase.model_validate_json(content).specification == document
+
+
+def test_reports_show_every_volatile_path_with_its_source_and_hidden_changes():
+    """R-35. The JSON must also satisfy the published schema."""
+    compared = comparison.model_copy(
+        update={
+            "volatile_paths": [
+                VolatilePath(
+                    path="/own",
+                    source="configured",
+                    value_changes=2,
+                    type_changes=1,
+                    presence_changes=1,
+                ),
+                VolatilePath(path="/nonce", source="detected"),
+                VolatilePath(path=f"/{SCRIPT}/*/id", source="heuristic", value_changes=1),
+                VolatilePath(path="", source="heuristic", value_changes=1),
+            ]
+        }
+    )
+    exported = {
+        fmt: report_export(report, fmt, comparisons=[compared]).content
+        for fmt in ("json", "md", "html")
+    }
+    (data,) = json.loads(exported["json"])["comparisons"]
+    jsonschema.validate(data, RegressionReport.model_json_schema())
+    assert data["volatile_paths"][:2] == [
+        {
+            "path": "/own",
+            "source": "configured",
+            "value_changes": 2,
+            "type_changes": 1,
+            "presence_changes": 1,
+        },
+        {
+            "path": "/nonce",
+            "source": "detected",
+            "value_changes": 0,
+            "type_changes": 0,
+            "presence_changes": 0,
+        },
+    ]
+    start = exported["md"].index("- Ignored as volatile")
+    lines = exported["md"][start:].splitlines()
+    assert lines[:3] == [
+        "- Ignored as volatile (4)",
+        "  - /own · configured · hid 4 changes (2 value, 1 type, 1 presence)",
+        "  - /nonce · detected · hid 0 changes",
+    ]
+    assert lines[4] == "  - (whole body) · heuristic · hid 1 change (1 value)"
+    assert "<summary>Ignored as volatile (4)</summary>" in exported["html"]
+    assert (
+        "<li><code>/own</code> · configured · hid 4 changes (2 value, 1 type, 1 presence)</li>"
+        in exported["html"]
+    )
+    assert all("<script" not in exported[fmt] for fmt in ("md", "html"))
+
+
+def test_an_older_comparison_reports_its_volatile_paths_as_unknown():
+    """R-35. The fixture has no recorded paths, like a comparison stored before the change."""
+    assert comparison.volatile_paths is None
+    for fmt in ("md", "html"):
+        content = report_export(report, fmt, comparisons=[comparison]).content
+        assert "Ignored as volatile unknown (this comparison was stored before" in content
+    data = json.loads(report_export(report, "json", comparisons=[comparison]).content)
+    assert data["comparisons"][0]["volatile_paths"] is None
