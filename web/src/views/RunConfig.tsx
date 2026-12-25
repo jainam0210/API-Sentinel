@@ -9,7 +9,7 @@ import { Badge, Empty, ErrorText, Field, formData, list, methods, Page, Panel, Q
 import { fullUrl, RunWarnings } from '../components/runs'
 import { ProjectSelect, SpecSelect, VersionSelect } from '../components/selectors'
 import { Button } from '../components/ui/button'
-import type { HelpTopic } from '../fieldHelp'
+import { headerExample, type HelpTopic } from '../fieldHelp'
 import { lastPart, splitErrors, useFocusRefused } from '../serverErrors'
 
 const strategies = [
@@ -70,6 +70,31 @@ export function invalidHeaderLines(text: string) {
   })
 }
 
+// The TOML file writes a header as Name = { ref = "env:X", secret = false }. This field does not.
+function tomlLineMessage(line: string, number: number) {
+  const table = /^([^=]*)=\s*\{(.*)$/.exec(line)
+  if (!table) return undefined
+  const [, key = '', body = ''] = table
+  const name = key.trim().replace(/^["']|["']$/g, '')
+  const ref = /\bref\s*=\s*["']([^"']*)["']/.exec(body)?.[1] ?? ''
+  // Only a header name and a reference are repeated. Anything else may be a pasted secret.
+  const accepted = `${/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(name) ? name : 'Name'}=${isReference.test(ref) ? ref : 'env:VARIABLE'}`
+    + (/\bsecret\s*=\s*false\b/.test(body) ? ' secret:false' : '')
+  return `Line ${number}: that is the TOML file syntax; in this field write the line as ${accepted}`
+}
+
+const tomlMessages = (text: string) => text.split('\n').flatMap((line, index) => tomlLineMessage(line, index + 1) ?? [])
+
+/** What to correct in the header references, or nothing when every line is accepted. */
+function headerError(text: string) {
+  const lines = text.split('\n')
+  const plain = invalidHeaderLines(text).filter(number => !tomlLineMessage(lines[number - 1] ?? '', number))
+  return [
+    ...tomlMessages(text),
+    ...(plain.length ? [`${referenceMessage} after Name= (check line ${plain.join(', ')}).`] : []),
+  ].join('\n') || undefined
+}
+
 const headerLine = ([name, value]: [string, AuthValue]) =>
   `${name}=${referenceOf(value)}${typeof value === 'object' && !value.secret ? ' secret:false' : ''}`
 
@@ -78,7 +103,8 @@ function authConfig(form: FormData, kind: Data['AuthConfig']['kind']): Data['Aut
     ? String(form.get('headerRefs') ?? '').split('\n').filter(line => line.trim()).map(headerEntry)
     : authFields[kind].map(([id]) => [id, String(form.get(id) ?? '')])
   if (kind !== 'none' && (!entries.length || entries.some(([key, value]) => !key || !isReference.test(referenceOf(value) ?? '')))) {
-    throw new Error('Use env:VARIABLE or session:ID credential references.')
+    const toml = kind === 'headers' ? tomlMessages(String(form.get('headerRefs') ?? '')).join('\n') : ''
+    throw new Error(toml || 'Use env:VARIABLE or session:ID credential references.')
   }
   const auth: Data['AuthConfig'] = { kind, values: Object.fromEntries(entries), scopes: [] }
   if (kind === 'api_key') {
@@ -166,10 +192,9 @@ function KeyFields({ initial, declared, refused }: {
 function HeaderReferences({ initial, refused }: { initial?: Data['AuthConfig']; refused?: string }) {
   const [text, setText] = useState(() => Object.entries(initial?.values ?? {}).map(headerLine).join('\n'))
   const [checked, setChecked] = useState(false)
-  const bad = invalidHeaderLines(text)
   return <Field label="Header references" info="headerRefs"
-    hint="One header per line, for example X-Service-Key=env:SERVICE_KEY. End a line with secret:false for an identifier such as a tenant ID."
-    error={checked && bad.length ? `${referenceMessage} after Name= (check line ${bad.join(', ')}).` : refused}>
+    hint={`One header per line. End a line with secret:false for an identifier such as a tenant ID. For example:\n${headerExample}`}
+    error={(checked && headerError(text)) || refused}>
     <textarea name="headerRefs" required rows={3} spellCheck={false} autoComplete="off" value={text}
       onChange={event => setText(event.target.value)} onBlur={() => setChecked(true)} onInvalid={() => setChecked(true)} />
   </Field>

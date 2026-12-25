@@ -71,6 +71,7 @@ index say where that happened.
 - [22](#d-log-22--local-import-authorization-and-replay) Local import authorization and replay
 - [48](#d-log-48--exports-and-stored-records-are-masked-field-by-field) Exports and stored records are masked field by field
 - [54](#d-log-54--secrets-are-at-least-eight-characters-identifiers-are-not-secrets) Secrets are at least eight characters; identifiers are not secrets
+- [88](#d-log-88--the-header-field-names-the-line-form-instead-of-reading-toml) The header field names the line form instead of reading TOML
 - [58](#d-log-58--local-and-test-targets-are-written-to-by-default) Local and test targets are written to by default
 - [64](#d-log-64--specifications-are-masked-by-their-structure) Specifications are masked by their structure
 - [69](#d-log-69--writes-from-other-origins-are-refused) Writes from other origins are refused
@@ -1568,3 +1569,13 @@ called `token`, gets `_CREDENTIAL` added: `API_SENTINEL_TOKEN_CREDENTIAL`.
   the cURL export.
 - The trade-off is that someone who set `API_SENTINEL_TOKEN` to run an earlier export has to set the new name
   after exporting again. Earlier export files are unchanged and still read the old name.
+
+## D-log-88 — The header field names the line form instead of reading TOML
+
+This fixes I-34. A line such as `X-Tenant-ID = { ref = "env:TENANT_ID", secret = false }` is still refused, and
+the message now gives the line to write: `X-Tenant-ID=env:TENANT_ID secret:false`. The help text and the
+tooltip show one secret header and one identifier header. The message repeats only a header name and a
+credential reference, never other text from the line, which may be a pasted value.
+
+The alternative was to accept the TOML form too. That is a second syntax to keep in step with the file parser,
+and a saved configuration would reopen in the other form. The trade-off is one retyped line.

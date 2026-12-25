@@ -13,6 +13,7 @@ import { fieldHelp, type HelpTopic } from './fieldHelp'
 import { endpoint, server } from './test/setup'
 import { failure, group, report, settings, target } from './test/fixtures'
 import { themeKey } from './theme'
+import { invalidHeaderLines } from './views/RunConfig'
 
 function open(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
@@ -308,6 +309,43 @@ describe('I-12 and I-13 credential fields', () => {
     await user.type(screen.getByLabelText('Header references'), 'X-Tenant=env:TENANT{Enter}X-Key=SERVICE_KEY')
     await user.tab()
     expect(screen.getByText(/Use env:VARIABLE or session:ID after Name= \(check line 2\)/)).toBeVisible()
+  })
+
+  test('I-34: a TOML header line is refused with the line to write instead', async () => {
+    const start = vi.fn()
+    server.use(http.post(endpoint('/runs'), async ({ request }) => { start(await request.json()); return HttpResponse.json({}) }))
+    const { user } = open('/runs/new?project=p&spec=s&version=v')
+    await user.selectOptions(await screen.findByLabelText('Target'), 't')
+    await user.selectOptions(screen.getByLabelText('Authentication type'), 'headers')
+    const field = screen.getByLabelText('Header references')
+    await user.click(field)
+    await user.paste('X-Tenant-ID = { ref = "env:TENANT_ID", secret = false }\nX-Key=SERVICE_KEY\nX-Raw = { ref = "pasted-value" }')
+    await user.tab()
+    const refusal = field.closest('.field')?.querySelector('.field-error')?.textContent
+    expect(refusal?.split('\n')).toEqual([
+      'Line 1: that is the TOML file syntax; in this field write the line as X-Tenant-ID=env:TENANT_ID secret:false',
+      // Whatever is not a reference is never repeated.
+      'Line 3: that is the TOML file syntax; in this field write the line as X-Raw=env:VARIABLE',
+      'Use env:VARIABLE or session:ID after Name= (check line 2).',
+    ])
+    await user.click(screen.getByRole('button', { name: 'Start run' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('that is the TOML file syntax')
+    expect(start).not.toHaveBeenCalled()
+
+    // The line the message gives is one the field accepts.
+    await user.clear(field)
+    await user.paste('X-Tenant-ID=env:TENANT_ID secret:false')
+    expect(field).not.toHaveAttribute('aria-invalid')
+  })
+
+  test('I-34: the header references help and tooltip show a secret and an identifier header', async () => {
+    const { user } = open('/runs/new?project=p&spec=s&version=v')
+    await user.selectOptions(await screen.findByLabelText('Authentication type'), 'headers')
+    const example = 'X-Service-Key=env:SERVICE_KEY\nX-Tenant-ID=env:TENANT_ID secret:false'
+    expect(screen.getByText(/^One header per line/).textContent).toContain(`For example:\n${example}`)
+    await user.hover(screen.getByRole('button', { name: 'About Header references' }))
+    expect(screen.getByRole('tooltip').textContent).toContain(`Example: ${example}`)
+    expect(invalidHeaderLines(example)).toEqual([])
   })
 
   test('API key name is required, hinted and never sent empty', async () => {

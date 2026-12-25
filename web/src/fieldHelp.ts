@@ -1,6 +1,9 @@
 // Every field help text in the dashboard lives here so it can be edited in one place.
 // Each entry says what the field means, the accepted format, a valid example and the default.
 
+// One secret header and one identifier header, as the Header references field accepts them.
+export const headerExample = 'X-Service-Key=env:SERVICE_KEY\nX-Tenant-ID=env:TENANT_ID secret:false'
+
 export type FieldHelp = { meaning: string; format: string; example: string; default: string }
 
 const reference = (meaning: string, example: string): FieldHelp => ({
@@ -142,7 +145,7 @@ export const fieldHelp = {
   headerRefs: {
     meaning: 'Headers added to every request, each with a credential reference. Add secret:false for a value that is not secret, such as a tenant ID, so it stays readable in captures.',
     format: 'One Name=reference per line, optionally followed by secret:false.',
-    example: 'X-Service-Key=env:SERVICE_KEY', default: 'None. Required for this authentication type.',
+    example: headerExample, default: 'None. Required for this authentication type.',
   },
 
   // Regressions

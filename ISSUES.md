@@ -73,3 +73,5 @@ give the kind. Each entry keeps its original wording, followed by its status, it
 
 - I-33 [ux] cURL, pytest and other exports name the placeholder variable for the Authorization header API_SENTINEL_TOKEN, the same name as the server's access token, so exporting it and then starting `api-sentinel serve` in that shell turns token authentication on by accident · exports · derive the name from the header like the others (API_SENTINEL_AUTHORIZATION), and never emit a name the tool itself reads
   - **Fixed in Step 10.** D-log-87. Tests: `tests/unit/reports/test_exports.py`, "I-33", `tests/integration/server/test_step5_api.py::test_curl_exports_say_what_each_variable_holds`.
+- I-34 [ux] The Header references field does not show how to write an identifier header, and a line in the TOML file syntax from the README is refused without saying what to write instead · Run config → Authentication · two-line example in the help text and tooltip, a message that gives the line form, and one sentence in README "Credentials"
+  - **Fixed in Step 10.** D-log-88. Tests: `web/src/fe1.test.tsx`, "I-34".

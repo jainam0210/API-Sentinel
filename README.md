@@ -190,6 +190,9 @@ X-Service-Key = "env:SERVICE_KEY"
 X-Tenant-ID = { ref = "env:TENANT_ID", secret = false }
 ```
 
+The dashboard's Header references field takes one line per header instead, so the same two headers are written there
+as `X-Service-Key=env:SERVICE_KEY` and `X-Tenant-ID=env:TENANT_ID secret:false`.
+
 Each secret that a reference points to must have at least 8 characters. Shorter values are refused before a request
 is sent. A basic-auth user name, an OAuth client ID and a header marked `secret = false` are identifiers, so they
 have no minimum and are not masked on their own. Headers that are known to carry credentials, such as

@@ -252,6 +252,8 @@ automated accessibility and width checks on the changed views in both themes.
 | I-33 an Authorization export reads `API_SENTINEL_AUTHORIZATION` | `unit/reports/test_exports.py::test_an_authorization_export_reads_its_own_variable`; `api::test_curl_exports_say_what_each_variable_holds` | Restore the old name |
 | I-33 no export names a variable the tool reads | `unit/reports/test_exports.py::test_no_export_names_a_variable_the_tool_reads` | Remove the suffix |
 | I-33 the reserved list matches the reads in the code | `unit/reports/test_exports.py::test_every_variable_the_tool_reads_is_reserved` | Read a new `API_SENTINEL_*` variable |
+| I-34 a TOML header line is refused with the line to write | `web/src/fe1.test.tsx`, "I-34: a TOML header line" | Drop the TOML message |
+| I-34 the help and tooltip show a secret and an identifier header | `web/src/fe1.test.tsx`, "I-34: the header references help" | Restore the one-header example |
 
 ## Step 8 review findings (lane DATA)
 

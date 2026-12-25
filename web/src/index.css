@@ -240,6 +240,8 @@ dialog::backdrop { background: var(--backdrop); }
 .legend-row { padding: 0 4px; }
 .method-defaults { flex-basis: 100%; }
 .field-error { color: var(--danger-ink); font-weight: 600; }
+/* A two-line example keeps its line break in the hint, the error and the tooltip. */
+.field small, .tooltip span { white-space: pre-line; }
 [aria-invalid="true"] { border-color: var(--danger-ink) !important; }
 .filter-list li { padding: 4px 0; }
 .filter-button { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 7px 9px; border-radius: 6px; border: 1px solid transparent; background: transparent; color: var(--ink); text-align: left; font-size: .92rem; }
