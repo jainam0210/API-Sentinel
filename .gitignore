@@ -23,3 +23,5 @@ __pycache__/
 *.tsbuildinfo
 .pnpm-store/
 docker-compose.override.yml
+# Written by the commands in README.md and examples/.
+/reports/

@@ -36,11 +36,11 @@ Use Python 3.12 with uv, Node 22 and pnpm. Run from the root.
 - `make gen-client` regenerates web/src/api/schema.d.ts from FastAPI.
 - `make check` runs lint, formatting checks, strict typing, Python and web tests,
   the web build and client drift detection. Run before reporting done.
-- `make dev` runs the mock API and SPA on loopback. `uv run alembic upgrade head`
+- `make dev` runs the API and SPA on loopback. `uv run alembic upgrade head`
   initializes SQLite. Use API_SENTINEL_DB for a disposable database.
 - `pnpm -C web exec playwright install chromium` prepares `make e2e`.
-  Step 1 covers the shell and local CLI. `make bench-smoke` exercises contract
-  serialization until the evaluation harness lands.
+- `make bench-smoke` runs a short benchmark. See bench/README.md for final runs.
+- `make media` records the README's GIF and screenshots. It needs ffmpeg.
 
 ## Security
 
@@ -66,7 +66,7 @@ canaries. No real secrets in fixtures, reports or version control.
 
 ## Git
 
-Stay on the assigned branch. For Step 1 that is step1/contracts. Never switch
+Stay on the assigned branch, which the owner creates for each step. Never switch
 branches or work on main. Only read-only git commands are allowed in this repo.
 If a state change is needed, print the following and wait for the owner.
 

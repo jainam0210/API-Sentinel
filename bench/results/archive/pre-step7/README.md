@@ -10,4 +10,6 @@
   record a commit or the state of the worktree.
 
 Paths recorded inside the files still name `bench/results/raw/`, where the runs were written.
+In Step 9 the home directory in the `commands.jsonl` files was replaced with `~`. Nothing else
+in the runs was changed.
 The final runs come from `scripts/bench_final.sh`. See [bench/README.md](../../../README.md).

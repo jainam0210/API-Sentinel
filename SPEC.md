@@ -86,7 +86,7 @@ API-Sentinel/
   scripts/          # install_oasdiff.sh, dev.sh, bench.sh, gen_client.sh
   .github/workflows/ ci.yml  sentinel-demo.yml
   .github/actions/api-sentinel/action.yml   # reusable composite action
-  docs/ ARCHITECTURE.md DESIGN_DECISIONS.md LEARNING_GUIDE.md INTERVIEW_GUIDE.md BENCHMARK_RESULTS.md COMPATIBILITY.md
+  docs/ ARCHITECTURE.md DESIGN_DECISIONS.md LEARNING_GUIDE.md TECHNICAL_QA.md BENCHMARK_RESULTS.md COMPATIBILITY.md
 ```
 
 `.gitignore` includes `.handoff/`, `.venv/`, `node_modules/`, `web/dist/`, `test-results/`,
@@ -344,7 +344,7 @@ Python, package versions, git sha).
 ## 11. Documentation (Step 9; written against the final code)
 
 README, ARCHITECTURE, DESIGN_DECISIONS, LEARNING_GUIDE (first principles plus a reading order of real
-files and the execution path of `api-sentinel test`), INTERVIEW_GUIDE (40+ questions, including what
+files and the execution path of `api-sentinel test`), TECHNICAL_QA (40+ questions, including what
 went wrong), BENCHMARK_RESULTS (measured only), COMPATIBILITY (measured spec support matrix),
 `tests/README.md`. The README covers install in at most 5 commands, a GIF, the benchmark table, the
 limitations and "License: not yet chosen". CLAUDE.md and AGENTS.md are **identical** apart from the title.

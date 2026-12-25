@@ -11,7 +11,7 @@ const webRoot = fileURLToPath(new URL('..', import.meta.url))
 const root = resolve(webRoot, '..')
 export const bookKey = 'bookstore-demo-key'
 
-async function uvicorn(app: string, env: NodeJS.ProcessEnv) {
+export async function uvicorn(app: string, env: NodeJS.ProcessEnv) {
   const child = spawn(join(root, '.venv/bin/python'), [
     '-m', 'uvicorn', app, '--host', '127.0.0.1', '--port', '0', '--no-access-log',
   ], { cwd: root, env: { ...process.env, ...env }, stdio: ['ignore', 'ignore', 'pipe'] })

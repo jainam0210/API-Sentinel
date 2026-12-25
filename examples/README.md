@@ -1,12 +1,24 @@
 # API Sentinel examples
 
+| File | Purpose | Command | Expected exit |
+|---|---|---|---|
+| [`demo.toml`](demo.toml) | Both demo credentials and every strategy | `api-sentinel test demo/specs/v1.yaml --base-url http://127.0.0.1:8081 --config examples/demo.toml` | 1 on the defective bookstore, 0 on the correct one |
+| [`bookstore.toml`](bookstore.toml) | One API key, for a CI gate on response contracts | `api-sentinel test demo/specs/v1.yaml --base-url http://127.0.0.1:8081 --config examples/bookstore.toml` | 1 on the defective bookstore, 0 on the correct one |
+| [`sentinel.toml`](sentinel.toml) | Read-only starting point for your own API | `api-sentinel test path/to/openapi.yaml --config examples/sentinel.toml` | Depends on your API |
+| [`github-actions.yml`](github-actions.yml) | Workflow that starts an API and runs the composite action | Copy it to `.github/workflows/` | The job passes on the correct bookstore |
+
+The demo commands need the bookstore from the [quick start](../README.md#quick-start), and `BOOK_KEY` and
+`BOOK_BEARER` set as shown there.
+
+## Details
+
 Copy `sentinel.toml` to the repository root or pass `--config examples/sentinel.toml`. It targets a loopback fixture, limits requests to GET, HEAD and OPTIONS, and writes JSON, HTML, JUnit and SARIF to `reports/`. Edit the volatile paths to match fields whose scalar values vary by design. The comparator still reports type and presence changes at those paths.
 
 ```bash
 uv run api-sentinel test path/to/openapi.yaml --config examples/sentinel.toml
 ```
 
-`demo.toml` is for the local demo bookstore only: it sends both of the demo's public credentials, skips the reset operation and allows a larger request budget, so every strategy gets to run. The quick start in the root README uses it.
+`demo.toml` is for the local demo bookstore only: it sends both of the demo's public credentials, skips the reset operation and allows a larger request budget, so every strategy gets to run. The root README uses it.
 
 `github-actions.yml` starts the local bookstore, runs the composite action and uploads its reports. Copy the workflow under `.github/workflows/` in this repository. It uses `bookstore.toml` because the fixture needs an API key from `BOOK_KEY`. Both configurations can be passed through the action's `config` input.
 

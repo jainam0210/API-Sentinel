@@ -1,3 +1,139 @@
+# Design decisions
+
+D1–D17 are the decisions made before the build. The D-log records every later choice in the order it was
+made, with its alternatives and trade-offs. A later entry can correct an earlier one. The notes in this
+index say where that happened.
+
+## Index
+
+- [Decisions D1–D17](#decisions-d1d17)
+- [Attribution](#attribution)
+
+**Engine, specification and generation**
+
+- [01](#d-log-01--python-integration) Python integration
+- [02](#d-log-02--coverage-and-sequences) Coverage and sequences
+- [07](#d-log-07-superseded-by-d-log-09--step-2a-transport-and-imports) Step 2A transport and imports — *superseded by 09*
+- [08](#d-log-08-superseded-by-d-log-09--step-2a-integration-boundary) Step 2A integration boundary — *superseded by 09*
+- [09](#d-log-09--lane-a-audit-decisions) Lane A audit decisions
+- [35](#d-log-35--lifecycle-create-body-and-engine-failure-messages) Lifecycle create body and engine failure messages
+- [47](#d-log-47--generated-deletes-run-after-all-other-fuzzing) Generated deletes run after all other fuzzing
+- [49](#d-log-49--unsupported-constructs-come-from-keywords-and-input-errors-are-located) Unsupported constructs come from keywords, and input errors are located
+- [72](#d-log-72--the-compatibility-matrix-is-generated-from-its-tests) The compatibility matrix is generated from its tests
+
+**Checks, classification and grouping**
+
+- [19](#d-log-19--classification-evidence-and-coverage-exports) Classification evidence and coverage exports
+- [36](#d-log-36--input-acceptance-verdicts-follow-what-was-sent) Input acceptance verdicts follow what was sent
+- [44](#d-log-44--a-stored-group-shows-the-latest-runs-first-observation) A stored group shows the latest run's first observation
+- [60](#d-log-60--what-a-run-cannot-test-is-said-from-the-specification-and-configuration) What a run cannot test is said from the specification and configuration
+- [65](#d-log-65--a-failure-names-each-violation-and-the-keyword-that-failed) A failure names each violation and the keyword that failed
+- [70](#d-log-70--an-unsupported-construct-excuses-only-the-checks-it-affects) An unsupported construct excuses only the checks it affects
+
+**Stateful testing and cleanup**
+
+- [24](#d-log-24--stateful-cleanup-and-replay) Stateful cleanup and replay
+- [27](#d-log-27--inferred-sequences-and-reproduction-labels) Inferred sequences and reproduction labels — *corrected by 73*
+- [42](#d-log-42--a-delete-is-confirmed-by-reading-it-back) A delete is confirmed by reading it back
+- [43](#d-log-43--fuzzing-keeps-the-data-that-reads-depend-on) Fuzzing keeps the data that reads depend on — *partly replaced by 47*
+- [67](#d-log-67--ownership-reads-are-evidence-not-replay-steps) Ownership reads are evidence, not replay steps
+- [73](#d-log-73--cleanup-proves-ownership-with-a-run-unique-value) Cleanup proves ownership with a run-unique value
+
+**Replay and minimization**
+
+- [45](#d-log-45--replay-does-not-judge-input-refused-only-as-missing) Replay does not judge input refused only as missing
+- [46](#d-log-46--a-shrink-counts-when-the-input-is-smaller-and-fails-the-same-way) A shrink counts when the input is smaller and fails the same way — *extended by 77*
+- [62](#d-log-62--replayed-responses-give-evidence-but-no-stored-case) Replayed responses give evidence but no stored case
+- [77](#d-log-77--replay-confirms-the-same-violation) Replay confirms the same violation
+- [82](#d-log-82--a-replayed-check-has-the-identity-of-the-failure-it-repeats) A replayed check has the identity of the failure it repeats
+
+**Regression and performance**
+
+- [11](#d-log-11--comparison-and-performance-statistics) Comparison and performance statistics
+- [15](#d-log-15--regression-settings-and-replay-evidence) Regression settings and replay evidence
+- [17](#d-log-17--controlled-performance-failures) Controlled performance failures
+- [25](#d-log-25--bounded-comparisons-and-performance-thresholds) Bounded comparisons and performance thresholds
+- [50](#d-log-50--the-corpus-keeps-repeats-by-send-time) The corpus keeps repeats by send time
+- [66](#d-log-66--object-keys-that-are-data-compare-as-one) Object keys that are data compare as one
+- [75](#d-log-75--a-threshold-needs-samples) A threshold needs samples
+- [79](#d-log-79--a-baseline-supplies-the-default-seed) A baseline supplies the default seed
+
+**Specification diff**
+
+- [03](#d-log-03--diff) Diff
+- [16](#d-log-16--diff-explanations-and-verification) Diff explanations and verification
+
+**Security and redaction**
+
+- [05](#d-log-05--credential-persistence-boundary) Credential persistence boundary
+- [14](#d-log-14--run-credential-scope-at-output-boundaries) Run credential scope at output boundaries
+- [22](#d-log-22--local-import-authorization-and-replay) Local import authorization and replay
+- [48](#d-log-48--exports-and-stored-records-are-masked-field-by-field) Exports and stored records are masked field by field
+- [54](#d-log-54--secrets-are-at-least-eight-characters-identifiers-are-not-secrets) Secrets are at least eight characters; identifiers are not secrets
+- [58](#d-log-58--local-and-test-targets-are-written-to-by-default) Local and test targets are written to by default
+- [64](#d-log-64--specifications-are-masked-by-their-structure) Specifications are masked by their structure
+- [69](#d-log-69--writes-from-other-origins-are-refused) Writes from other origins are refused
+- [76](#d-log-76--localhost-must-resolve-to-loopback) `localhost` must resolve to loopback
+
+**Storage, workers and deployment**
+
+- [10](#d-log-10--run-history-and-retention) Run history and retention
+- [13](#d-log-13--execution-integration) Execution integration
+- [37](#d-log-37--the-server-serves-the-built-dashboard) The server serves the built dashboard — *token paragraph replaced by 40*
+- [41](#d-log-41--container-credentials-come-from-a-local-override) Container credentials come from a local override
+- [68](#d-log-68--a-run-belongs-to-a-process-and-ending-one-does-not-block-writers) A run belongs to a process, and ending one does not block writers
+
+**Contracts and API**
+
+- [04](#d-log-04--scaffold-choices) Scaffold choices
+- [20](#d-log-20--integration-and-contracts-200) Integration and contracts 2.0.0
+- [21](#d-log-21--shared-observations-and-live-updates) Shared observations and live updates — *shrink rule widened by 46*
+- [23](#d-log-23--step-2m-audit-and-contract-300) Step 2M audit and contract 3.0.0
+- [34](#d-log-34--step-3m-contracts-400) Step 3M contracts 4.0.0
+- [38](#d-log-38--contracts-500-failure-times-and-per-part-request-sizes) Contracts 5.0.0: failure times and per-part request sizes — *corrected by 46*
+- [57](#d-log-57--contracts-800-carries-the-step-5-api-data) Contracts 8.0.0 carries the Step 5 API data
+- [71](#d-log-71--contracts-900) Contracts 9.0.0
+- [83](#d-log-83--contracts-1000-request-bodies-keep-their-bytes) Contracts 10.0.0: request bodies keep their bytes
+
+**CLI, reports and CI**
+
+- [12](#d-log-12--imports-exports-and-cli-files) Imports, exports and CLI files
+- [18](#d-log-18--confirmed-curl-and-generated-pytest) Confirmed cURL and generated pytest
+- [26](#d-log-26--reproducible-local-and-hosted-checks) Reproducible local and hosted checks
+- [28](#d-log-28--comparing-stored-runs-from-the-cli-lane-b-proposal-d-log-27) Comparing stored runs from the CLI
+- [29](#d-log-29--a-separate-breaking-diff-job-lane-b-proposal-d-log-28) A separate breaking-diff job
+- [30](#d-log-30--comparison-evidence-in-exports-lane-b-proposal-d-log-29) Comparison evidence in exports
+- [39](#d-log-39--stateful-and-invariant-exit-policies) `stateful` and `invariant` exit policies
+- [53](#d-log-53--report-artifacts-stand-in-for-a-sarif-upload-while-private) Report artifacts stand in for a SARIF upload while private
+- [59](#d-log-59--a-target-is-unreachable-when-the-first-connection-fails) A target is unreachable when the first connection fails — *corrected by 74*
+- [61](#d-log-61--test-and-perf-print-a-summary-unless-asked-for-a-report) `test` and `perf` print a summary unless asked for a report
+- [74](#d-log-74--an-outage-makes-a-run-incomplete) An outage makes a run incomplete
+- [78](#d-log-78--only-typed-settings-errors-exit-2) Only typed settings errors exit 2
+
+**Web app and accessibility**
+
+- [31](#d-log-31--isolated-browser-tests-and-stored-live-events-lane-c-proposal-d-log-27) Isolated browser tests and stored live events
+- [40](#d-log-40--dashboard-files-load-without-the-token) Dashboard files load without the token
+- [51](#d-log-51--focus-follows-in-app-navigation-not-the-first-page-load) Focus follows in-app navigation, not the first page load
+- [55](#d-log-55-superseded-by-d-log-56--the-screen-reader-review-is-manual-in-step-4) The screen reader review is manual, in Step 4 — *superseded by 56*
+- [56](#d-log-56--no-manual-screen-reader-review-is-in-scope) No manual screen reader review is in scope
+- [63](#d-log-63--the-step-5-dashboard-explains-fields-and-starts-from-the-environment) The Step 5 dashboard explains fields and starts from the environment
+
+**Benchmarks**
+
+- [32](#d-log-32--benchmarking-through-public-outputs-lane-d-proposal-d-log-27) Benchmarking through public outputs
+- [33](#d-log-33--discovery-timing-and-candidate-review-lane-d-proposal-d-log-28) Discovery timing and candidate review
+- [52](#d-log-52--benchmark-evidence-is-committed-compact) Benchmark evidence is committed compact — *archive rule replaced by 80*
+- [80](#d-log-80--final-benchmarks-are-published-once-from-a-clean-commit) Final benchmarks are published once, from a clean commit
+- [81](#d-log-81--unmarked-findings-that-are-correct-are-not-false-positives) Unmarked findings that are correct are not false positives
+
+**Project organisation**
+
+- [06](#d-log-06--lane-d-ownership-2026-12-19) Lane D ownership (2026-12-19)
+- [84](#d-log-84--documents-are-checked-offline-and-archived-paths-lose-the-home-directory) Documents are checked offline, and archived paths lose the home directory
+
+## Decisions D1–D17
+
 | # | Decision | Choice | Why |
 |---|---|---|---|
 | D1 | Shape | Modular monolith: one Python package, one FastAPI server, one React SPA. No brokers or microservices. | Speed; Pulse covers distributed execution. |
@@ -1358,3 +1494,18 @@ The alternatives were storing every body as base64, which makes ordinary capture
 hides secret field names from masking, and marking such cases as not replayable, which loses the
 finding's evidence. The version is major because a consumer that reads `body` as text would misread
 a base64 body.
+
+## D-log-84 — Documents are checked offline, and archived paths lose the home directory
+
+`tests/unit/test_docs.py` checks local links and anchors, the code references in the three guides, the
+attribution tables, this index and the example files. It does not open external links, because
+`make check` must work offline. They were opened once by hand in Step 9. The alternative was a link
+checker in CI, which fails when another site is down. The trade-off is that an external link can die
+unnoticed.
+
+The archived runs from before Step 7 recorded the owner's home directory in `commands.jsonl`. It was
+replaced with `~`, as in the published evidence, and the folder's README says so. The alternative was to
+exempt the folder from the check. The trade-off is that archived files were edited after the run.
+
+The README's GIF and screenshots come from `make media`, which drives the demo bookstore with its own
+database. It is not part of `make e2e`, because it paces itself for a viewer and needs ffmpeg.

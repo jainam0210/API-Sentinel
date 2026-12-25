@@ -322,3 +322,20 @@ Each fault was observed failing in a temporary copy.
 | R-33 a check that the replay did not run is not reported as repaired | `integration/cli/test_replay_recurrence.py::test_a_check_that_the_replay_did_not_run_is_not_reported_as_repaired` | Exit 0 |
 | R-34 a minimized undecodable body is stored, exported and replayed byte for byte | `integration/cli/test_raw_bodies.py::test_a_minimized_undecodable_body_is_stored_exported_and_replayed_exactly` | Store replacement characters, or drop the bytes from either export |
 | R-34 malformed JSON, NUL and UTF-16 bodies; masking; cap; sizes; older rows | `unit/engine/test_body_encoding.py` | Store malformed JSON without its flag, or skip masking in storage |
+
+## Step 9, documentation
+
+All in `unit/test_docs.py`. Each fault was observed failing in a temporary copy.
+
+| Requirement | Test | Fault that must fail |
+|---|---|---|
+| Local links and heading anchors resolve | `::test_local_links_and_anchors_exist` | Link to a missing file or a missing heading |
+| Code references in the three guides name real files and functions | `::test_code_references_name_real_files_and_functions` | Rename a function in a reference |
+| No open work markers in documents | `::test_documents_leave_nothing_to_do` | Add one |
+| No personal home directory in any text file | `::test_no_file_names_a_personal_home_directory` | Add one to an archived run |
+| CLAUDE.md and AGENTS.md are identical | `::test_agent_instructions_are_identical` | Change one of them |
+| The attribution tables match | `::test_attribution_tables_match` | Reword a row in the README |
+| The decision index lists every entry once | `::test_every_decision_is_in_the_index_once` | Remove an index line |
+| Every example is linked | `::test_every_example_is_linked_from_the_readme_and_the_index` | Add an unlisted example |
+| Media is used, and the GIF is under 5 MB | `::test_media_is_used_and_the_recording_is_under_5_mb` | Pad the GIF, or add an unused image |
+| Every hands-on issue has a status | `::test_every_hands_on_issue_has_a_status` | Remove a status |

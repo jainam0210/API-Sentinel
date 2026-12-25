@@ -34,8 +34,8 @@ export async function importBookstore(page: Page, label: 'v1' | 'v2') {
   return version
 }
 
-export async function addTarget(page: Page, origin: string, production = false) {
-  const name = production ? 'Production-labelled bookstore' : 'Local bookstore'
+export async function addTarget(page: Page, origin: string, production = false,
+  name = production ? 'Production-labelled bookstore' : 'Local bookstore') {
   await page.getByRole('button', { name: 'Add target' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Target name').fill(name)

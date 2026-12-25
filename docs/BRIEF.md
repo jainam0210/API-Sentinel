@@ -1633,7 +1633,7 @@ The final repository should contain appropriate versions of:
         ARCHITECTURE.md
         DESIGN_DECISIONS.md
         LEARNING_GUIDE.md
-        INTERVIEW_GUIDE.md
+        TECHNICAL_QA.md
         BENCHMARK_RESULTS.md
     tests/
     benchmarks/
@@ -1729,7 +1729,7 @@ Explain from first principles:
 
 Include a recommended source-code reading order and explanations of important execution paths.
 
-### INTERVIEW_GUIDE.md
+### TECHNICAL_QA.md
 
 Provide project-specific interview questions and accurate answers covering:
 
