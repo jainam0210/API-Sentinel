@@ -16,7 +16,8 @@ or an AI model.
   them. Failures from valid and invalid input are reduced to a smaller request where possible. A finding can be
   exported as cURL, pytest or JSON.
 - **Regression checks.** Two runs are compared by the requests they recorded. Values that look like IDs,
-  timestamps or tokens may change without being reported.
+  timestamps or tokens may change without being reported. The result lists each ignored field, why it was ignored
+  and how many changes that hid.
 - **Breaking-change checks.** Two versions of a specification are compared, with an explanation of who is
   affected.
 - **Safety controls.** Explicit authorization, rate limits, production targets that are read-only by default, and
@@ -150,6 +151,7 @@ api-sentinel replay reports/failure.json --config examples/demo.toml
 api-sentinel replay-sequence "$RUN_ID" "$SEQUENCE_ID"
 
 # regression between the two runs, from the report files or from the database
+# (a summary; add --json for every change and every ignored field)
 api-sentinel compare reports/baseline/run.json reports/defective/run.json
 api-sentinel compare --stored "$BASELINE_ID" "$RUN_ID"
 
@@ -330,7 +332,8 @@ defective one fails.
 ## Benchmark
 
 The headline is the **held-out** set: a library API with eight seeded defects. The engine was never tuned on it,
-and it was tested once. Each figure is the mean ± standard deviation of five seeds.
+and it was tested once. `scripts/bench_final.sh` refuses a second run unless it is given a reason, which is then
+recorded with the results. Each figure is the mean ± standard deviation of five seeds.
 
 | Approach | Recall | Requests used | Recall at a common request count |
 |---|---|---|---|

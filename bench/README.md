@@ -35,9 +35,25 @@ perf suite is not repeated there: it measures the tool on `GET /health`, not the
 
 Before the first step, the script prints the git SHA and the five busiest processes. It stops if
 the worktree has changed or untracked files, if a process uses more than 50% of one core, if a
-tool or the Petstore image is missing, or if a `final-*/held-out` directory already exists. It
+tool or the Petstore image is missing. It
 ignores `API_SENTINEL_*` and `BENCH_*` variables from the shell. Each suite starts and stops its
 own demo app, and the script starts and removes the Petstore container.
+
+The held-out set runs once, because results from a second look could be tuned to it. The script
+exits 2 and names what it found if any of these exists:
+
+- `results/raw/final-*/held-out`, the unpacked results
+- `results/raw/final-*.tar.zst`, the committed evidence archive, which every clone has
+- `results/release/final-*.tar.zst`, the full archive of the release
+
+They are checked for existence only. `scripts/bench_final.sh --check` applies this rule and stops
+before anything is started or sent.
+
+A second run needs `--allow-second-held-out "<reason>"` with a reason that is not empty. The script
+prints a warning and records the reason, time, commit and earlier evidence in
+`second-held-out.json` before the first step, and again in `index.json` as `second_held_out`. Each
+held-out `summary.json` has the reason too. Publish the reason with any figure from such a run. The
+rule belongs to this script: `run_bench.py --dataset held-out` does not check it.
 
 A failed step does not stop the dev steps after it. The held-out set and Petstore are then
 skipped, so that the single held-out run is not spent on a broken setup. The script exits nonzero
@@ -45,7 +61,7 @@ if any step failed. `logs/` has one log per step, `steps.tsv` the exit codes, an
 written last, the size and sha256 of every other file.
 
 `BENCH_FINAL_DRY_RUN=1 scripts/bench_final.sh` checks the plumbing on the dev set with one seed
-and small budgets. It accepts a dirty worktree, and its results are never publishable. Delete its
+and small budgets. The one-run rule does not block it. It accepts a dirty worktree, and its results are never publishable. Delete its
 `final-dry-run-*` directory afterwards.
 
 ### Publishable results
@@ -277,6 +293,7 @@ emit empty lists when its tests pass.
 | SPEC §§7–8, held-out contract and every defect witness | `tests/demo/test_library.py` |
 | SPEC §8, absolute budget, representative joins, seed summaries, schema-valid generation | `tests/demo/test_benchmark_harness.py` |
 | R-28 and R-31, recall at a common request count, publishable results, the final script's order, refusals and index | `tests/demo/test_bench_final.py` |
+| R-36, the one-run rule for the held-out set and its recorded override | `tests/demo/test_bench_final.py` |
 | SPEC §8, raw evidence and all six scenario drivers | `make bench-smoke` |
 | SPEC §§7–8, complete dev spec-pair corpus and importer-compatible YAML | `tests/demo/test_spec_pairs.py` and `bench/run_bench.py --suite diff --seeds 1` |
 | SPEC §7, local service startup and Petstore digest | `make demo-library PORT=8082` and `make petstore`, then fetch the local OpenAPI documents |

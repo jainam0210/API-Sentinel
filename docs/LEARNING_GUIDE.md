@@ -183,7 +183,8 @@ response contains a fresh UUID. A literal comparison flagged all 25 every time, 
 
 **Here:** `analysis/regression.py:volatile_paths` decides what is noise. A field that it recognises by itself may change
 its value, but a change of type or presence is still reported. A path that the user configured is ignored completely,
-so a wrong entry there can hide a regression.
+so a wrong entry there can hide a regression. The result therefore lists every ignored path with its source and the
+number of changes it hid.
 
 ### 9. Breaking API changes
 

@@ -33,6 +33,8 @@ sampled rows per label, owner accepted); 0 true false positives.
 
 - **Command.** `scripts/bench_final.sh`, once, from a clean commit. All 15 steps exited 0
   (`steps.tsv`), and `index.json` records `publishable: true`. The held-out set ran once.
+  Since then the script also refuses when it finds the committed evidence archive. A second run
+  needs a reason, which `index.json` would show as `second_held_out` (D-log-86).
 - **Budget.** 2,000 requests per approach is a ceiling, not the number sent. An approach can finish
   early, so each recall figure stands beside the requests used.
 - **Common request count.** Recall is also scored at the smallest number of requests that any

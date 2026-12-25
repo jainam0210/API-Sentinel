@@ -15,7 +15,7 @@ are what these commands returned when they were tested. Another seed or limit ca
 
 Copy `sentinel.toml` to the repository root or pass `--config examples/sentinel.toml`. It targets a loopback fixture, limits requests to GET, HEAD and OPTIONS, and writes JSON, HTML, JUnit and SARIF to `reports/`.
 
-**Volatile paths hide everything.** A path under `ignore_volatile` is ignored completely: a comparison reports no change of its value, its type or its presence. List only fields that you never want compared, and replace the two sample paths. Values that API Sentinel recognises as volatile by itself are different: for those it still reports a change of type or presence.
+**Volatile paths hide everything.** A path under `ignore_volatile` is ignored completely: a comparison reports no change of its value, its type or its presence. List only fields that you never want compared, and replace the two sample paths. Values that API Sentinel recognises as volatile by itself are different: for those it still reports a change of type or presence. The result of a comparison lists every ignored path with its source and the number of changes it hid.
 
 ```bash
 uv run api-sentinel test path/to/openapi.yaml --config examples/sentinel.toml
@@ -48,6 +48,6 @@ api-sentinel report CURRENT_RUN_ID --format html > report.html
 api-sentinel gc
 ```
 
-`--replay` uses the targets, specification versions, authorization and limits recorded for the two runs. Environment-backed credentials must be available in the CLI process. Session references are available in the server process that created them. The baseline is sampled twice to detect volatile values. The response's `replay_omitted` counts cases left out by the replay budget. One retention count is stored. `gc` applies it to each project: that many of the newest finished runs keep all their cases. It keeps the replay corpus, failure evidence and summaries for older runs.
+`--replay` uses the targets, specification versions, authorization and limits recorded for the two runs. Environment-backed credentials must be available in the CLI process. Session references are available in the server process that created them. The baseline is sampled twice to detect volatile values. `compare` prints a summary. Add `--json` for every change and every ignored path. There, `replay_omitted` counts cases left out by the replay budget. One retention count is stored. `gc` applies it to each project: that many of the newest finished runs keep all their cases. It keeps the replay corpus, failure evidence and summaries for older runs.
 
 For an offline comparison, keep each `run.corpus.json` next to its `run.json` and run `api-sentinel compare baseline/run.json current/run.json`. The same applies to the report that you pass to `test --baseline`.

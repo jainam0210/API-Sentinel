@@ -277,8 +277,14 @@ that change by themselves:
 - **heuristic**: the field name or value looks like a timestamp, a UUID, an identifier or a token.
 
 A configured path hides changes of value, type and presence. Detected and heuristic paths hide changes of value only.
-They are not looked for in negative, failed, truncated or missing responses, or in 5xx ones. The source labels are
-internal to this function. The report does not show them. Keys that the response schema describes as data, such as
+They are not looked for in negative, failed, truncated or missing responses, or in 5xx ones.
+
+`RegressionReport.volatile_paths` lists each ignored path with its source and the value, type and presence changes it
+hid. A change counts as hidden only if the comparison would have reported it without that path. List positions and keys
+that are data are written as `*`, so one row covers a whole list. The JSON, Markdown and HTML reports and the
+dashboard show the list. A comparison stored before the field existed has null there, shown as "unknown".
+
+Keys that the response schema describes as data, such as
 identifiers used as map keys, are compared as `*` (`analysis/response_keys.py:dynamic_keys`).
 
 A latency change needs at least 20 matched and answered pairs for one operation, a median increase of 25% by default,

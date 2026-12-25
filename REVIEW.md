@@ -14,7 +14,8 @@ Step 8 fixed 30 findings. Jainam deferred R-28 and R-31 to Step 7, which fixed t
 and made the final run from commit `a57ee7f`. **FIXED** names the test that
 covers the failure scenario, under `tests/` unless it says `web/`. The sections below describe the
 code as reviewed, before the fixes. R-33 and R-34 were found in Step 7 and fixed after
-the final benchmark, which was not repeated.
+the final benchmark, which was not repeated. R-35 and R-36 come from the documentation audit in Step 9
+(`.handoff/audit-step9.md`, not committed). None of these four belongs to the 32 findings of the Step 6 review.
 
 | ID | Severity | Source | Finding | Evidence | Status |
 |---|---|---|---|---|---|
@@ -52,6 +53,8 @@ the final benchmark, which was not repeated.
 | R-32 | Low | X-17 | The run URL fallback can break unnoticed | Reproduced | FIXED: `web/src/fe2.test.tsx`, "R-32: runs that carry only their target configuration are still told apart by URL" |
 | R-33 | High | Step 7 | Replay reports a recurring acceptance failure as "did not recur" | Read from raw files and code | FIXED: `integration/cli/test_replay_recurrence.py::test_a_recurring_acceptance_failure_is_recognised_everywhere`, `integration/cli/test_replay_recurrence.py::test_every_check_replays_to_the_same_identity`, `integration/cli/test_replay_recurrence.py::test_a_user_case_answered_with_a_redirect_is_not_a_refusal`, `integration/cli/test_replay_recurrence.py::test_a_check_that_the_replay_did_not_run_is_not_reported_as_repaired`; benchmark not rerun (D-log-82) |
 | R-34 | Medium | Step 7 | A request body that is not UTF-8 is stored with replacement characters | Read from raw files and code | FIXED: `integration/cli/test_raw_bodies.py::test_a_minimized_undecodable_body_is_stored_exported_and_replayed_exactly`, `unit/engine/test_body_encoding.py::test_every_kind_of_body_survives_storage_replay_and_curl`, `unit/engine/test_body_encoding.py::test_credentials_are_masked_inside_raw_bodies`, `unit/engine/test_body_encoding.py::test_a_large_raw_body_is_truncated_after_encoding`, `unit/engine/test_body_encoding.py::test_raw_bodies_are_measured_in_bytes_sent`, `unit/engine/test_body_encoding.py::test_a_row_stored_before_the_encoding_flag_still_loads`; benchmark not rerun (D-log-83) |
+| R-35 | Medium | Step 9 docs audit | A comparison does not say which paths it ignored as volatile | Read | FIXED in `4506f86`: `unit/analysis/test_regression.py::test_each_volatile_path_says_where_it_came_from_and_what_it_hid`, `unit/analysis/test_regression.py::test_a_configured_object_counts_each_change_under_it`, `unit/analysis/test_regression.py::test_a_change_that_is_reported_anyway_is_not_counted_as_hidden`, `unit/reports/test_exports.py::test_reports_show_every_volatile_path_with_its_source_and_hidden_changes`, `unit/reports/test_exports.py::test_an_older_comparison_reports_its_volatile_paths_as_unknown`, `integration/cli/test_step8_lane_data.py::test_compare_summarises_volatile_paths_and_lists_them_with_json`, `integration/cli/test_step8_lane_data.py::test_a_comparison_stored_before_the_change_still_loads`, `web/src/fe2.test.tsx`, "R-35: lists what was ignored as volatile, by source, with the hidden changes" (D-log-85) |
+| R-36 | Low | Step 9 docs audit | The held-out guard misses the committed evidence archive | Read | FIXED in `578405a`: `demo/test_bench_final.py::test_earlier_held_out_evidence_refuses_a_second_run`, `demo/test_bench_final.py::test_a_second_held_out_run_is_recorded_with_its_reason`, `demo/test_bench_final.py::test_a_second_held_out_run_needs_a_reason`, `demo/test_bench_final.py::test_a_dry_run_is_not_blocked_by_held_out_evidence` (D-log-86) |
 
 ## High
 
@@ -411,6 +414,18 @@ different 400 and did not reproduce the failure.
 **Fix:** store such a body in a form that keeps its bytes, such as base64 with a flag, after
 redaction. Otherwise mark the case as not replayable.
 
+### R-35 (Step 9 docs audit) A comparison does not say which paths it ignored as volatile
+
+`src/api_sentinel/analysis/regression.py:174,516` · `src/api_sentinel/contracts/results.py:359`
+
+**Failure scenario:** a path under `ignore_volatile` covers a field that changes from integer to string.
+The change is hidden, and nothing in the comparison says so. `volatile_paths` labels each path as
+configured, detected or heuristic, but the labels were dropped after use. A reader could not tell an
+unchanged API from one whose changes were ignored, or a user's rule from a guess by name.
+
+**Fix:** store each path with its source and the number of value, type and presence changes it hid. Show
+them in the reports, in `compare` and in the dashboard. Show older comparisons as unknown.
+
 ## Low
 
 ### R-29 (C-14) A web page can trigger cleanup on a tokenless loopback server
@@ -454,6 +469,17 @@ committed raw output, which the README discloses.
 **Failure scenario:** Replacing the fallback URL with a fixed invalid label left all 37 FE2 tests green. The listing fixtures always supply the convenience field. Testing the URL formatter directly misses a view that fails to use it when the field is absent.
 
 **Fix:** Render two runs with only the nested target URLs and assert that the picker and list distinguish their ports.
+
+### R-36 (Step 9 docs audit) The held-out guard misses the committed evidence archive
+
+`scripts/bench_final.sh:51`
+
+**Failure scenario:** in a fresh clone, `bench/results/raw/` holds only the packed evidence of the final
+run, because run directories are ignored by git. The guard matched `final-*/held-out` directories, found
+none, and would have allowed a second held-out run without a warning or a record.
+
+**Fix:** also refuse when the evidence archive exists. Allow a second run only with a stated reason that
+is recorded with its results.
 
 ## Checked and found sound
 

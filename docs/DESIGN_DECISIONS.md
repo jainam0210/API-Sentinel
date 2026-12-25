@@ -57,6 +57,7 @@ index say where that happened.
 - [66](#d-log-66--object-keys-that-are-data-compare-as-one) Object keys that are data compare as one
 - [75](#d-log-75--a-threshold-needs-samples) A threshold needs samples
 - [79](#d-log-79--a-baseline-supplies-the-default-seed) A baseline supplies the default seed
+- [85](#d-log-85--a-comparison-shows-what-it-ignored-as-volatile) A comparison shows what it ignored as volatile
 
 **Specification diff**
 
@@ -124,8 +125,9 @@ index say where that happened.
 - [32](#d-log-32--benchmarking-through-public-outputs-lane-d-proposal-d-log-27) Benchmarking through public outputs
 - [33](#d-log-33--discovery-timing-and-candidate-review-lane-d-proposal-d-log-28) Discovery timing and candidate review
 - [52](#d-log-52--benchmark-evidence-is-committed-compact) Benchmark evidence is committed compact — *archive rule replaced by 80*
-- [80](#d-log-80--final-benchmarks-are-published-once-from-a-clean-commit) Final benchmarks are published once, from a clean commit
+- [80](#d-log-80--final-benchmarks-are-published-once-from-a-clean-commit) Final benchmarks are published once, from a clean commit — *held-out guard extended by 86*
 - [81](#d-log-81--unmarked-findings-that-are-correct-are-not-false-positives) Unmarked findings that are correct are not false positives
+- [86](#d-log-86--the-held-out-guard-recognises-archived-evidence) The held-out guard recognises archived evidence
 
 **Project organisation**
 
@@ -1513,3 +1515,40 @@ exempt the folder from the check. The trade-off is that archived files were edit
 
 The README's GIF and screenshots come from `make media`, which drives the demo bookstore with its own
 database. It is not part of `make e2e`, because it paces itself for a viewer and needs ffmpeg.
+
+## D-log-85 — A comparison shows what it ignored as volatile
+
+This fixes R-35. `RegressionReport.volatile_paths` lists each ignored path with its source (configured,
+detected or heuristic) and the value, type and presence changes it hid. Which changes are reported does
+not change.
+
+- A change counts as hidden only if the comparison would have reported it without the path. The hidden
+  type and presence changes are the difference between comparing with and without the configured paths.
+  The alternative, counting every difference under a path, would include renamed map keys, which are never
+  reported. The trade-off is that a map entry hidden by one path is not counted when another entry causes
+  a reported change at the same place.
+- If two paths cover one change, it counts once, and a configured path comes first.
+- List positions and keys that are data are written as `*`. One row for each position would bury the rest.
+- Paths that hid nothing are listed with 0, which also shows a configured path that no longer matches.
+- `api-sentinel compare` now prints a summary, with one line for each source, and needs `--json` for the
+  JSON it used to print. This matches `test` (D-log-61). The alternative was to keep JSON as the default
+  and put the summary on stderr. The trade-off is that a script that parses the output must add `--json`.
+- Contracts are 10.1.0. The field is an addition. It is null, shown as "unknown", for a comparison stored
+  earlier, because an empty list would claim that nothing was ignored. There is no migration. Comparing
+  the runs again records the paths.
+
+## D-log-86 — The held-out guard recognises archived evidence
+
+This fixes R-36 and extends D-log-80. `scripts/bench_final.sh` looked only for the unpacked results, which
+are not committed, so a fresh clone could spend the held-out set again. It now also refuses when
+`bench/results/raw/final-*.tar.zst` or `bench/results/release/final-*.tar.zst` exists. It exits 2, names
+what it found and does so before any other check. The archives are never opened.
+
+- `--allow-second-held-out "<reason>"` permits a second run. The reason, time, commit and earlier evidence
+  are written before the first step, so a run cut short has them too, and are repeated in `index.json`. Each
+  held-out summary has the reason. The alternative was to require deleting the evidence, which leaves no
+  trace of the second run.
+- `--check` applies the rule and stops. It starts nothing and sends nothing.
+- A dry run is never blocked, because it uses the dev set only.
+- The rule stays in this script. `run_bench.py --dataset held-out` is unguarded, because the script calls it
+  once for each suite. The trade-off is that a deliberate direct call leaves no record.

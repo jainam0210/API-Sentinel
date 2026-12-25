@@ -323,6 +323,22 @@ Each fault was observed failing in a temporary copy.
 | R-34 a minimized undecodable body is stored, exported and replayed byte for byte | `integration/cli/test_raw_bodies.py::test_a_minimized_undecodable_body_is_stored_exported_and_replayed_exactly` | Store replacement characters, or drop the bytes from either export |
 | R-34 malformed JSON, NUL and UTF-16 bodies; masking; cap; sizes; older rows | `unit/engine/test_body_encoding.py` | Store malformed JSON without its flag, or skip masking in storage |
 
+## R-35 and R-36, volatile paths and the held-out guard
+
+Each fault was observed failing in a temporary copy.
+
+| Requirement | Test | Fault that must fail |
+|---|---|---|
+| R-35 each path has its source and the changes it hid, and a type change at a detected or heuristic path is still reported | `unit/analysis/test_regression.py::test_each_volatile_path_says_where_it_came_from_and_what_it_hid`, `::test_a_configured_object_counts_each_change_under_it`, `::test_a_change_that_is_reported_anyway_is_not_counted_as_hidden` | Do not count value changes, do not count type and presence changes, or let every source hide types |
+| R-35 one row for a list or map, and one count for a path with two sources | `unit/analysis/test_regression.py::test_list_positions_and_data_keys_share_one_volatile_path`, `::test_a_path_that_is_configured_and_recognised_counts_once_as_configured` | Do not count value changes |
+| R-35 JSON (against its schema), Markdown and HTML reports | `unit/reports/test_exports.py::test_reports_show_every_volatile_path_with_its_source_and_hidden_changes` | |
+| R-35 `compare` summary and `--json`, from files and from the database | `integration/cli/test_step8_lane_data.py::test_compare_summarises_volatile_paths_and_lists_them_with_json` | |
+| R-35 older comparisons load and show "unknown" | `integration/cli/test_step8_lane_data.py::test_a_comparison_stored_before_the_change_still_loads`, `unit/reports/test_exports.py::test_an_older_comparison_reports_its_volatile_paths_as_unknown` | |
+| R-35 dashboard section | `web/src/fe2.test.tsx`, the two tests named R-35 | |
+| R-36 any earlier evidence refuses a second run with exit 2, before anything starts | `demo/test_bench_final.py::test_earlier_held_out_evidence_refuses_a_second_run`, `::test_the_guard_check_sends_nothing` | Look only for the unpacked folder |
+| R-36 a second run needs a reason and records it | `demo/test_bench_final.py::test_a_second_held_out_run_is_recorded_with_its_reason`, `::test_a_second_held_out_run_needs_a_reason`, `::test_a_suite_summary_shows_that_the_held_out_set_ran_before` | Skip the record |
+| R-36 a dry run is not blocked | `demo/test_bench_final.py::test_a_dry_run_is_not_blocked_by_held_out_evidence` | |
+
 ## Step 9, documentation
 
 All in `unit/test_docs.py`. Each fault was observed failing in a temporary copy.

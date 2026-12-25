@@ -246,7 +246,12 @@ There are three sources (`analysis/regression.py:volatile_paths`):
 - **Heuristic:** names or values that look like timestamps, UUIDs, identifiers or tokens.
 
 For the last two, a change of type or presence is still reported. They are not looked for in negative, failed,
-truncated or 5xx responses. The function labels each path with its source, but the report does not show the labels.
+truncated or 5xx responses.
+
+Every ignored path is shown with its source and the number of changes it hid, split into value, type and presence. A
+change counts as hidden only if the comparison would have reported it without that path. The dashboard, the JSON,
+Markdown and HTML reports and `compare --json` list the paths. `compare` alone prints one line for each source. A
+comparison stored before this existed shows "unknown" (`analysis/regression.py:volatile_summary`).
 
 ### 28. Which data structures matter most? [Ours]
 
@@ -389,9 +394,11 @@ consequence of a sixth defect, which gets no credit (question 48).
 
 The engine was developed against the bookstore, so its dev scores are tuned: 0.614 ± 0.039 of 14 defects with 1,871 ± 83
 requests. The library API was reserved as held-out. It ran once, from a clean commit. That is a rule of the project. As a
-guard, `scripts/bench_final.sh` refuses to run if a folder with held-out results exists locally. A fresh clone has only
-the packed evidence, so there the guard does not help. Only the held-out figure says anything about an API that the
-project had not been adjusted to.
+guard, `scripts/bench_final.sh` refuses to run if it finds held-out results: the unpacked folder, the full release archive
+or the committed evidence archive, which every fresh clone has. A second run needs `--allow-second-held-out` with a
+reason, and the reason, time and commit are recorded with the results. The guard covers that script only. Somebody who
+deletes the evidence, or calls the harness directly, can still get around it. Only the held-out figure says anything
+about an API that the project had not been adjusted to.
 
 ### 46. Why report recall at a common request count? [Ours]
 
