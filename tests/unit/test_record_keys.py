@@ -1,4 +1,4 @@
-"""I-35: the reserved header names are the keys the tool's records use."""
+"""I-35: the reserved credential names are the keys the tool's records use."""
 
 import re
 from pathlib import Path

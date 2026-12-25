@@ -1,4 +1,4 @@
-// Header names that cannot carry a credential. The same names as
+// Credential names that are refused. The same names as
 // src/api_sentinel/contracts/record_keys.py, which a Python test compares with this list.
 export const recordKeys = new Set(`
 allow_private_network allow_unsafe_production allowed_methods api-sentinel assert assertion auth
@@ -29,7 +29,11 @@ total ts type type_changes unconfirmed unevaluated_thresholds unidentified uniqu
 unmatched unverified value_changes values volatile_paths warning warnings
 `.trim().split(/\s+/))
 
-/** Why a header of this name is refused, or nothing when it is accepted. */
-export const headerNameRefusal = (name: string) => recordKeys.has(name.toLowerCase())
-  ? `Header ${name} cannot carry a credential: API Sentinel's records use a field of that name, and masking the header would mask the field too`
-  : undefined
+const places = { header: ['Header', 'header'], query: ['Query parameter', 'parameter'], cookie: ['Cookie', 'cookie'] }
+
+/** Why a credential of this name is refused, or nothing when it is accepted. */
+export const nameRefusal = (name: string, place: keyof typeof places = 'header') => {
+  if (!recordKeys.has(name.toLowerCase())) return undefined
+  const [label, noun] = places[place]
+  return `${label} ${name} cannot carry a credential: API Sentinel's records use a field of that name, and masking the ${noun} would mask the field too`
+}

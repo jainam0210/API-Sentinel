@@ -1,7 +1,7 @@
 # Step 4 hands-on issues
 
-Found by using the product by hand in Step 4. All 32 were fixed in Step 5. `[bug]`, `[ux]`, `[ui]` and `[docs]`
-give the kind. Each entry keeps its original wording, followed by its status, its decision and its main tests.
+Found by using the product by hand in Step 4. All 32 were fixed in Step 5. `[bug]`, `[ux]`, `[ui]`, `[docs]` and
+`[test]` give the kind. Each entry keeps its original wording, followed by its status, its decision and its main tests.
 [tests/README.md](tests/README.md) lists every test.
 
 - I-01 [bug] `api-sentinel test` against an unreachable target (nothing on :8081) hangs silently instead of exiting 3 · CLI/engine · fail within the request timeout, exit 3, "target unreachable: <url>"
@@ -75,7 +75,16 @@ give the kind. Each entry keeps its original wording, followed by its status, it
   - **Fixed in Step 10.** D-log-87. Tests: `tests/unit/reports/test_exports.py`, "I-33", `tests/integration/server/test_step5_api.py::test_curl_exports_say_what_each_variable_holds`.
 - I-34 [ux] The Header references field does not show how to write an identifier header, and a line in the TOML file syntax from the README is refused without saying what to write instead · Run config → Authentication · two-line example in the help text and tooltip, a message that gives the line form, and one sentence in README "Credentials"
   - **Fixed in Step 10.** D-log-88. Tests: `web/src/fe1.test.tsx`, "I-34".
-- I-35 [bug] A custom header named exactly Seed, in any case, breaks building an export; so do other names that match a field of a record, such as Method, Status or Total · custom headers and API keys sent in a header · refuse such a name, naming the header and saying why, and leave masking unchanged
-  - **Fixed in Step 10.** D-log-89. Tests: `web/src/fe1.test.tsx`, "I-35", `tests/integration/server/test_step5_api.py::test_a_credential_header_named_like_a_record_field_is_refused`, `tests/integration/cli/test_step5_cli.py::test_a_reserved_header_name_is_refused_before_any_request`, `tests/unit/test_record_keys.py`.
+- I-35 [bug] A custom header named exactly Seed, in any case, breaks building an export; so do other names that match a field of a record, such as Method, Status or Total · custom headers and API keys sent in a header, query parameter or cookie · refuse such a name, naming the header and saying why, and leave masking unchanged
+  - **Fixed in Step 10.** D-log-89. Tests: `web/src/fe1.test.tsx`, "I-35", `tests/integration/server/test_step5_api.py::test_a_credential_header_named_like_a_record_field_is_refused`, `tests/integration/cli/test_step5_cli.py::test_a_reserved_credential_name_is_refused_before_any_request`, `tests/unit/test_record_keys.py`.
 - I-36 [bug] The Header references field drops everything after a second = without saying so, so X=env:A=junk is accepted as X=env:A · dashboard, server and TOML [auth.values] · refuse the line with a field message that names it, and refuse it in validation too
   - **Fixed in Step 10.** D-log-90. Tests: `web/src/fe1.test.tsx`, "I-36", `tests/integration/server/test_step5_api.py::test_a_header_reference_with_a_second_equals_sign_is_refused`, `tests/integration/cli/test_step5_cli.py::test_a_toml_header_reference_with_a_second_equals_sign_is_refused`. The name of an API key sent in a header is refused too (`test_an_api_key_header_name_with_an_equals_sign_is_refused`, in both files).
+
+## Deferred after the Step 10 audit
+
+The Codex audit of I-35 found these. Both are on `main` too, so neither comes from this branch.
+
+- I-37 [bug] A number that equals a credential is not masked when stored data is compared or written out again, unless a configured header name matches its key. Capture masks it when first recorded, so this needs a number stored before it became the credential, for example before a rotation · stored-run comparisons and their exports · match numbers at every serialization boundary and keep typed counts and measurements
+  - **Open, deferred.** Predates this branch. Deferred with the owner's approval: the fix changes masking, which this branch leaves as it was after the audit withdrew its first I-35 fix.
+- I-38 [test] No test binds valid request, response and check rows that still hold a credential. The canary writes either reach the row types already cleaned or use invalid records, which exercise only the fallback · `tests/security/test_store.py`, `tests/integration/test_round1.py` and Q51 in `docs/TECHNICAL_QA.md` · bind valid, separately seeded records under credential scope, read them back in a fresh session, and cover events, statistics and comparisons
+  - **Open, deferred.** Predates this branch. Deferred with the owner's approval: it tests the same masking boundaries as I-37 and belongs with that work.

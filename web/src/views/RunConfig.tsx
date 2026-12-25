@@ -10,7 +10,7 @@ import { fullUrl, RunWarnings } from '../components/runs'
 import { ProjectSelect, SpecSelect, VersionSelect } from '../components/selectors'
 import { Button } from '../components/ui/button'
 import { headerExample, type HelpTopic } from '../fieldHelp'
-import { headerNameRefusal } from '../recordKeys'
+import { nameRefusal } from '../recordKeys'
 import { lastPart, splitErrors, useFocusRefused } from '../serverErrors'
 
 const strategies = [
@@ -51,8 +51,9 @@ const authFields = {
 export const referenceMessage = 'Use env:VARIABLE or session:ID'
 export const keyNameMessage = 'Enter the key name, for example X-API-Key.'
 export const keyEqualsMessage = 'The API key header name has an extra =. Enter the header name alone, for example X-API-Key'
-/** Why the name of an API key sent in a header is refused, or nothing when it is accepted. */
-const keyHeaderRefusal = (name: string) => name.includes('=') ? keyEqualsMessage : headerNameRefusal(name)
+/** Why the name of an API key is refused, or nothing when it is accepted. */
+const keyRefusal = (name: string, location: (typeof keyLocations)[number]) =>
+  location === 'header' && name.includes('=') ? keyEqualsMessage : nameRefusal(name, location)
 
 type AuthValue = Data['AuthConfig']['values'][string]
 const referenceOf = (value?: AuthValue) => typeof value === 'object' ? value.ref : value
@@ -72,7 +73,7 @@ export function invalidHeaderLines(text: string) {
   return text.split('\n').flatMap((line, index) => {
     if (!line.trim()) return []
     const [name, value] = headerEntry(line)
-    return name && !headerNameRefusal(name) && isReference.test(referenceOf(value) ?? '') ? [] : [index + 1]
+    return name && !nameRefusal(name) && isReference.test(referenceOf(value) ?? '') ? [] : [index + 1]
   })
 }
 
@@ -97,7 +98,7 @@ function lineMessage(line: string, number: number) {
   if (parts.length > 1) {
     return `Line ${number}: only one = is allowed. Write it as Name=env:VARIABLE or Name=session:ID, then secret:false for an identifier.`
   }
-  const reserved = headerNameRefusal(name.trim())
+  const reserved = nameRefusal(name.trim())
   return reserved && `Line ${number}: ${reserved}`
 }
 
@@ -121,7 +122,7 @@ function authConfig(form: FormData, kind: Data['AuthConfig']['kind']): Data['Aut
     ? String(form.get('headerRefs') ?? '').split('\n').filter(line => line.trim()).map(headerEntry)
     : authFields[kind].map(([id]) => [id, String(form.get(id) ?? '')])
   const refusedLine = ([key, value]: [string, AuthValue]) =>
-    !key || !isReference.test(referenceOf(value) ?? '') || (kind === 'headers' && !!headerNameRefusal(key))
+    !key || !isReference.test(referenceOf(value) ?? '') || (kind === 'headers' && !!nameRefusal(key))
   if (kind !== 'none' && (!entries.length || entries.some(refusedLine))) {
     const specific = kind === 'headers' ? lineMessages(String(form.get('headerRefs') ?? '')).join('\n') : ''
     throw new Error(specific || 'Use env:VARIABLE or session:ID credential references.')
@@ -132,7 +133,7 @@ function authConfig(form: FormData, kind: Data['AuthConfig']['kind']): Data['Aut
     auth.name = String(form.get('keyName') ?? '').trim()
     // Without a name the key would silently not be sent.
     if (!auth.name) throw new Error(keyNameMessage)
-    const refusal = auth.location === 'header' && keyHeaderRefusal(auth.name)
+    const refusal = keyRefusal(auth.name, auth.location ?? 'header')
     if (refusal) throw new Error(refusal)
   }
   if (kind === 'oauth2_cc') {
@@ -199,7 +200,7 @@ function KeyFields({ initial, declared, refused }: {
   const [checked, setChecked] = useState(false)
   const text = typed ?? declared[0]?.name ?? ''
   const location = chosen ?? keyLocations.find(item => item === declared[0]?.location) ?? 'header'
-  const refusal = location === 'header' ? keyHeaderRefusal(text.trim()) : undefined
+  const refusal = keyRefusal(text.trim(), location)
   return <>
     <Field label="Key location" info="keyLocation" error={refused.location}><select name="location" value={location}
       onChange={event => setChosen(keyLocations.find(item => item === event.target.value))}>

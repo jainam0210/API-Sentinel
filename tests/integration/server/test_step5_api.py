@@ -196,9 +196,40 @@ def test_a_credential_header_named_like_a_record_field_is_refused(client, versio
     assert client.get("/api/v1/runs").json() == []
 
 
+@pytest.mark.parametrize(
+    "location,label,noun",
+    [("query", "Query parameter", "parameter"), ("cookie", "Cookie", "cookie")],
+)
+@pytest.mark.parametrize("name", ["Seed", "status", "CODE"])
+def test_a_query_or_cookie_key_named_like_a_record_field_is_refused(
+    client, version, location, label, noun, name
+):
+    auth = {"kind": "api_key", "location": location, "name": name, "values": {"key": "env:KEY"}}
+    message = (
+        f"{label} {name} cannot carry a credential: API Sentinel's records use a field of that "
+        f"name, and masking the {noun} would mask the field too"
+    )
+    for path, body, loc in (
+        ("/api/v1/runs", run_config(version, auth=auth), ["body", "auth"]),
+        ("/api/v1/runs/validate", run_config(version, auth=auth), ["body", "auth"]),
+        (
+            "/api/v1/configs",
+            {"name": "n", "config": run_config(version, auth=auth)},
+            ["body", "config", "auth"],
+        ),
+    ):
+        response = client.post(path, json=body)
+        assert response.status_code == 422, path
+        assert response.json()["detail"] == [
+            {"type": "invalid_request", "loc": loc, "msg": message}
+        ]
+    assert client.get("/api/v1/configs").json() == []
+    assert client.get("/api/v1/runs").json() == []
+
+
 @pytest.mark.parametrize("location", ["query", "cookie"])
-def test_an_api_key_outside_a_header_may_have_such_a_name(client, version, location):
-    auth = {"kind": "api_key", "location": location, "name": "status", "values": {"key": "env:KEY"}}
+def test_another_query_or_cookie_key_name_is_accepted(client, version, location):
+    auth = {"kind": "api_key", "location": location, "name": "x-seed", "values": {"key": "env:KEY"}}
     response = client.post("/api/v1/runs/validate", json=run_config(version, auth=auth))
     assert response.status_code == 200, response.text
 

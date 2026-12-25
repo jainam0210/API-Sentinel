@@ -739,9 +739,27 @@ def test_saved_runs_show_the_target_with_its_port(shop, workspace):
             "Method",
         ),
         ("", ["--auth", "api_key:header:Total:env:STEP5_KEY"], "Total"),
+        (
+            (
+                'kind = "api_key"\nlocation = "query"\nname = "Seed"\n'
+                '[auth.values]\nkey = "env:STEP5_KEY"'
+            ),
+            [],
+            "Seed",
+        ),
+        (
+            (
+                'kind = "api_key"\nlocation = "cookie"\nname = "status"\n'
+                '[auth.values]\nkey = "env:STEP5_KEY"'
+            ),
+            [],
+            "status",
+        ),
+        ("", ["--auth", "api_key:query:code:env:STEP5_KEY"], "code"),
+        ("", ["--auth", "api_key:cookie:Method:env:STEP5_KEY"], "Method"),
     ],
 )
-def test_a_reserved_header_name_is_refused_before_any_request(
+def test_a_reserved_credential_name_is_refused_before_any_request(
     shop, workspace, monkeypatch, auth, flags, name
 ):
     url, calls = shop
@@ -751,7 +769,7 @@ def test_a_reserved_header_name_is_refused_before_any_request(
             settings.write(f"[auth]\n{auth}\n")
     result = invoke("test", "spec.json", "--base-url", url, *flags)
     assert result.exit_code == 2, result.output
-    assert f"Header {name} cannot carry a credential" in result.stderr
+    assert f" {name} cannot carry a credential" in result.stderr
     assert "canary" not in result.output
     assert calls == []
 

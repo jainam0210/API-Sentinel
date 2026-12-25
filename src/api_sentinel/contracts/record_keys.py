@@ -1,6 +1,6 @@
-"""Header names that cannot carry a credential, because the tool's records use them (D-log-89).
+"""Credential names that are refused, because the tool's records use them (D-log-89).
 
-A configured header name is masked wherever a key has that name, in the tool's own records too.
+A configured header, query or cookie name is masked wherever a key has that name, in the tool's own records too.
 """
 
 from .config import AuthConfig
@@ -38,10 +38,16 @@ RECORD_KEYS = frozenset(
     """.split()  # noqa: SIM905
 )
 
-RESERVED_HEADER = (
-    "Header {} cannot carry a credential: API Sentinel's records use a field of that name, "
-    "and masking the header would mask the field too"
+RESERVED_NAME = (
+    "{label} {name} cannot carry a credential: API Sentinel's records use a field of that name, "
+    "and masking the {noun} would mask the field too"
 )
+# How a name is called, by where it is sent.
+PLACES = {
+    "header": ("Header", "header"),
+    "query": ("Query parameter", "parameter"),
+    "cookie": ("Cookie", "cookie"),
+}
 KEY_NAME_EQUALS = (
     "The API key header name has an extra =. Enter the header name alone, for example X-API-Key"
 )
@@ -49,11 +55,12 @@ KEY_NAME_EQUALS = (
 
 def refused_name(auth: AuthConfig) -> str | None:
     """Why a new configuration is refused. Stored configurations are not checked again."""
-    key_header = auth.kind == "api_key" and auth.location == "header"
+    place = auth.location if auth.kind == "api_key" else "header"
     # Custom header names with = are refused by the contract. This name is not one of its values.
-    if key_header and "=" in (auth.name or ""):
+    if auth.kind == "api_key" and place == "header" and "=" in (auth.name or ""):
         return KEY_NAME_EQUALS
-    for name in auth.credential_names() if auth.kind == "headers" or key_header else []:
+    label, noun = PLACES[place or "header"]
+    for name in auth.credential_names() if auth.kind in ("headers", "api_key") else []:
         if name.casefold() in RECORD_KEYS:
-            return RESERVED_HEADER.format(name)
+            return RESERVED_NAME.format(label=label, name=name, noun=noun)
     return None

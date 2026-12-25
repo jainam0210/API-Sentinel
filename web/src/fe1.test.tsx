@@ -403,8 +403,26 @@ describe('I-12 and I-13 credential fields', () => {
     await user.click(screen.getByRole('button', { name: 'Start run' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Header Method cannot carry a credential')
     expect(start).not.toHaveBeenCalled()
-    // Only a key sent in a header is refused.
-    await user.selectOptions(screen.getByLabelText('Key location'), 'query')
+  })
+
+  test.each([['query', 'Query parameter', 'parameter'], ['cookie', 'Cookie', 'cookie']])('I-35: a %s API key named like a record field is refused', async (location, label, noun) => {
+    const start = vi.fn()
+    server.use(http.post(endpoint('/runs'), async ({ request }) => { start(await request.json()); return HttpResponse.json({}) }))
+    const { user } = open('/runs/new?project=p&spec=s&version=v')
+    await user.selectOptions(await screen.findByLabelText('Target'), 't')
+    await user.selectOptions(screen.getByLabelText('Authentication type'), 'api_key')
+    await user.selectOptions(screen.getByLabelText('Key location'), location)
+    await user.type(screen.getByLabelText('Key reference'), 'env:BOOK_KEY')
+    const name = screen.getByLabelText('Key name')
+    await user.type(name, 'Seed')
+    await user.tab()
+    const message = `${label} Seed cannot carry a credential: API Sentinel's records use a field of that name, and masking the ${noun} would mask the field too`
+    expect(name).toHaveAccessibleDescription(expect.stringContaining(message))
+    await user.click(screen.getByRole('button', { name: 'Start run' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(start).not.toHaveBeenCalled()
+    await user.clear(name)
+    await user.type(name, 'x-seed')
     expect(name).not.toHaveAttribute('aria-invalid')
   })
 
