@@ -149,5 +149,5 @@ def test_media_is_used_and_the_recording_is_under_5_mb():
 def test_every_hands_on_issue_has_a_status():
     lines = (ROOT / "ISSUES.md").read_text(encoding="utf-8").splitlines()
     issues = [i for i, line in enumerate(lines) if re.match(r"- I-\d\d ", line)]
-    assert len(issues) == 34
+    assert len(issues) == 35
     assert [lines[i] for i in issues if not lines[i + 1].startswith("  - **Fixed in ")] == []

@@ -254,6 +254,10 @@ automated accessibility and width checks on the changed views in both themes.
 | I-33 the reserved list matches the reads in the code | `unit/reports/test_exports.py::test_every_variable_the_tool_reads_is_reserved` | Read a new `API_SENTINEL_*` variable |
 | I-34 a TOML header line is refused with the line to write | `web/src/fe1.test.tsx`, "I-34: a TOML header line" | Drop the TOML message |
 | I-34 the help and tooltip show a secret and an identifier header | `web/src/fe1.test.tsx`, "I-34: the header references help" | Restore the one-header example |
+| I-35 a header called `Seed` or `seed` masks its value and nothing else | `unit/reports/test_exports.py::test_a_header_named_like_the_seed_masks_only_its_value` | Match record fields against header names again |
+| I-35 no record field is masked by a header name | `unit/reports/test_exports.py::test_no_record_field_is_masked_by_a_header_name` | Mask the counts |
+| I-35 stored records keep their fields and saving twice is not a conflict | `unit/store/test_repository.py::test_a_header_name_never_masks_a_stored_record_field` | Store rows as free data, or compare as free data |
+| I-35 a saved run exports from the CLI and the server | `integration/cli/test_step10_header_names.py` | Match event or capture fields against header names |
 
 ## Step 8 review findings (lane DATA)
 

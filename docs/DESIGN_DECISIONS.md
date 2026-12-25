@@ -72,6 +72,7 @@ index say where that happened.
 - [48](#d-log-48--exports-and-stored-records-are-masked-field-by-field) Exports and stored records are masked field by field
 - [54](#d-log-54--secrets-are-at-least-eight-characters-identifiers-are-not-secrets) Secrets are at least eight characters; identifiers are not secrets
 - [88](#d-log-88--the-header-field-names-the-line-form-instead-of-reading-toml) The header field names the line form instead of reading TOML
+- [89](#d-log-89--a-header-name-masks-a-key-in-data-never-a-field-of-a-record) A header name masks a key in data, never a field of a record
 - [58](#d-log-58--local-and-test-targets-are-written-to-by-default) Local and test targets are written to by default
 - [64](#d-log-64--specifications-are-masked-by-their-structure) Specifications are masked by their structure
 - [69](#d-log-69--writes-from-other-origins-are-refused) Writes from other origins are refused
@@ -1579,3 +1580,20 @@ credential reference, never other text from the line, which may be a pasted valu
 
 The alternative was to accept the TOML form too. That is a second syntax to keep in step with the file parser,
 and a saved configuration would reopen in the other form. The trade-off is one retyped line.
+
+## D-log-89 — A header name masks a key in data, never a field of a record
+
+This fixes I-35. The names of configured secret headers were also compared with the field names of the tool's own
+records. A header called `Seed` turned the number in `seed` into the mask, so building an export failed. `Method`,
+`Status` or `Total` broke saved runs in the same way.
+
+- A field the tool wrote is now masked only by the fixed rules: the known credential headers and names that
+  contain password, secret, token or API key. This covers report and export records, event payloads, run
+  statistics and the stored request, response and checks. Stored rows are masked through their contracts.
+- A configured header name still masks that key in headers, cookies, queries, paths and bodies, also where an
+  event payload carries one of those maps, and the value of a credential is masked wherever it is spelled. A
+  payload key outside those maps is treated as a field.
+- Renaming or refusing such headers was the alternative. The names belong to the target's API, so the tool has
+  to accept them.
+- The trade-off is two kinds of masking to keep apart. A test compares every record field name with the mask.
+- Rows stored before this fix are not rewritten.

@@ -5,10 +5,11 @@ import runpy
 import shlex
 import xml.etree.ElementTree as xml
 from pathlib import Path
+from typing import get_args
 
 import jsonschema
 import pytest
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from api_sentinel.contracts.config import AuthConfig
 from api_sentinel.contracts.results import PhaseSummary, RegressionReport, VolatilePath
@@ -18,7 +19,7 @@ from api_sentinel.reports.reproduction import (
     ReplayCase,
     build,
 )
-from api_sentinel.security.redact import credential_scope
+from api_sentinel.security.redact import credential_scope, redact_record
 from tests.fixtures.mock_data import case, comparison, diff, failure, report
 
 SECRET = "export-secret-needle-941"
@@ -570,3 +571,63 @@ def test_an_authorization_export_reads_its_own_variable(auth, scheme, tmp_path, 
         "Authorization", request["headers"]["Authorization"], request["authorization_scheme"]
     )
     assert header == scheme + "placeholder-value"
+
+
+# I-35: a header name masks that key in captured data, never a field of a record.
+
+URL = "http://127.0.0.1:8750"
+
+
+@pytest.mark.parametrize("name", ["Seed", "seed"])
+def test_a_header_named_like_the_seed_masks_only_its_value(name):
+    original = case.model_copy(deep=True)
+    original.request.headers = {name: CUSTOM}
+    auth = AuthConfig(kind="headers", values={name: "session:local"})
+    item = build(failure, original, None, URL, auth, {"responses": {"200": {}}})
+    assert item.case.request.headers == {name: "[REDACTED]"}
+
+    whole = report.model_copy(deep=True)
+    whole.run.config.auth = auth
+    exports = {fmt: failure_export(item, fmt, auth).content for fmt in ("json", "curl", "pytest")}
+    for fmt in ("json", "md", "html", "junit", "sarif", "csv", "curl", "pytest"):
+        exports[f"report {fmt}"] = report_export(whole, fmt, cases=[item]).content
+    assert not [fmt for fmt, content in exports.items() if CUSTOM in content]
+    assert json.loads(exports["json"])["failure"]["seed"] == failure.seed
+    assert json.loads(exports["report json"])["run"]["config"]["seed"] == whole.run.config.seed
+
+
+def record_field_names(model, found=None, seen=None):
+    """Every field name of a contract and of the contracts inside it."""
+    found, seen = (set(), set()) if found is None else (found, seen)
+    if model in seen:
+        return found
+    seen.add(model)
+    for name, field in model.model_fields.items():
+        found.add(field.alias or name)
+        pending = [field.annotation]
+        while pending:
+            annotation = pending.pop()
+            pending.extend(get_args(annotation))
+            if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+                record_field_names(annotation, found, seen)
+    return found
+
+
+def test_no_record_field_is_masked_by_a_header_name():
+    records = [report, failure, case, comparison, diff]
+    names = set().union(*(record_field_names(type(record)) for record in records))
+    # Names under which a record keeps its own counts.
+    names |= {"complete", "incomplete", "created", "deleted", "failed", "unconfirmed"}
+    counted = report.model_copy(deep=True)
+    counted.phases = [
+        PhaseSummary(
+            phase="stateful",
+            reproduction={"complete": 2, "incomplete": 1},
+            cleanup={"created": 3, "deleted": 3},
+        )
+    ]
+    records[0] = counted
+    plain = [redact_record(record) for record in records]
+    with credential_scope(headers=names):
+        assert [redact_record(record) for record in records] == plain
+    assert {"seed", "status", "method", "total", "explanation"} <= names

@@ -53,6 +53,8 @@ WRITTEN = frozenset(
         "created_at",
     ]
 )
+# The parts of a captured request or response, where a key is a name the target or the sender chose.
+DATA = frozenset({"headers", "cookies", "query", "path", "body"})
 # Marks a contract field that holds a piece of a specification, masked by its structure.
 SPECIFICATION = "specification"
 # A URL has to stay a URL for the record that holds it to load.
@@ -84,6 +86,7 @@ def always_sensitive(name: str) -> bool:
 
 
 def sensitive(name: str) -> bool:
+    """Whether a key in data names a secret. A field the tool wrote uses always_sensitive."""
     return name.casefold() in _headers.get() or bool(SECRET.search(name))
 
 
@@ -201,6 +204,7 @@ def redact_record(value: Any) -> Any:
 
     Field names, times, numbers, enumerated values and the identifiers in WRITTEN are kept,
     so the result still satisfies the contract. Free-form data is masked as redact does.
+    A configured header name masks that key in free-form data, never a field of the record.
     """
     if isinstance(value, (list, tuple)):
         return [redact_record(item) for item in value]
@@ -213,7 +217,12 @@ def redact_record(value: Any) -> Any:
         if key not in dumped:
             continue
         item, original = dumped[key], getattr(value, name)
-        if item is None or name in WRITTEN or _enumerated(field.annotation):
+        if (
+            item is None
+            or name in WRITTEN
+            or _enumerated(field.annotation)
+            or field.annotation == dict[str, int]  # Counts, under names the tool chose.
+        ):
             result[key] = item
         elif HttpUrl in _kinds(field.annotation):
             result[key] = item if clean_text(item) == item else HIDDEN_URL
@@ -221,7 +230,7 @@ def redact_record(value: Any) -> Any:
             from .spec_data import spec_data
 
             result[key] = spec_data(item, omit=False)
-        elif sensitive(name):
+        elif always_sensitive(name):
             result[key] = redact(item, private=True)
         elif isinstance(original, BaseModel) or (
             isinstance(original, list) and original and isinstance(original[0], BaseModel)
@@ -241,7 +250,9 @@ def redact_fields(value: Any) -> Any:
             key: item
             if key in WRITTEN
             else redact(item, private=True)
-            if sensitive(str(key))
+            if always_sensitive(str(key))
+            else redact(item)
+            if key in DATA
             else redact_fields(item)
             for key, item in value.items()
         }

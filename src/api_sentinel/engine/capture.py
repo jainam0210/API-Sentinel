@@ -6,7 +6,14 @@ from collections.abc import Mapping
 from typing import Any, Literal
 
 from api_sentinel.contracts.results import CaseRecord, RequestRecord, RequestSize, SizeMetrics
-from api_sentinel.security.redact import MASK, raw_body, raw_text, redact, sensitive
+from api_sentinel.security.redact import (
+    MASK,
+    always_sensitive,
+    raw_body,
+    raw_text,
+    redact,
+    sensitive,
+)
 
 CAP = 65536
 
@@ -98,7 +105,7 @@ def bounded(data: dict[str, Any]) -> dict[str, Any]:
     clean = {
         key: value
         if key in MEASURED
-        else redact(value, private=sensitive(key), numbers=key in ("path", "query", "body"))
+        else redact(value, private=always_sensitive(key), numbers=key in ("path", "query", "body"))
         for key, value in data.items()
     }
     if raw:
