@@ -1,11 +1,12 @@
 """Convert wire observations to bounded, redacted contracts before any sink call."""
 
 import json
+from base64 import b64decode, b64encode
 from collections.abc import Mapping
 from typing import Any, Literal
 
 from api_sentinel.contracts.results import CaseRecord, RequestRecord, RequestSize, SizeMetrics
-from api_sentinel.security.redact import MASK, redact, sensitive
+from api_sentinel.security.redact import MASK, raw_body, raw_text, redact, sensitive
 
 CAP = 65536
 
@@ -48,7 +49,7 @@ def is_json(content_type: str | None) -> bool:
 
 
 def decode_request(body: bytes, content_type: str | None) -> Any:
-    """Read a request body so that it can be sent again as the same bytes.
+    """The request body as checks and plugins see it.
 
     Text such as 1.50 or "a" is not a JSON scalar under another media type. Objects and arrays
     are always parsed, because their secret fields are masked by name.
@@ -59,21 +60,64 @@ def decode_request(body: bytes, content_type: str | None) -> Any:
     return body.decode(errors="replace") if body else None
 
 
-# Request and response fields the tool measured itself.
-MEASURED = frozenset({"status", "size", "body_size", "body_truncated"})
+def recorded_body(body: bytes, content_type: str | None) -> dict[str, Any]:
+    """The fields that record a request body so that it can be sent again as the same bytes."""
+    try:
+        text = body.decode()
+    except UnicodeDecodeError:
+        text = "\0"
+    # A NUL is valid UTF-8, but no shell argument can hold one.
+    if "\0" in text:
+        return {"body": b64encode(body).decode(), "body_encoding": "base64"}
+    if is_json(content_type) and body:
+        try:
+            json.loads(text)
+        except (ValueError, RecursionError):
+            # Sent again as a JSON string, this text would gain quotes.
+            return {"body": text, "body_encoding": "text"}
+    return {"body": decode_request(body, content_type), "body_encoding": None}
+
+
+def sent_bytes(request: RequestRecord) -> bytes | None:
+    """The exact bytes of a body recorded with an encoding, or None for any other body."""
+    if request.body_encoding is None or not isinstance(request.body, str):
+        return None
+    if request.body_encoding == "text":
+        return request.body.encode()
+    return b64decode(request.body, validate=True)
+
+
+# Request and response fields the tool wrote itself.
+MEASURED = frozenset({"status", "size", "body_size", "body_encoding", "body_truncated"})
 
 
 def bounded(data: dict[str, Any]) -> dict[str, Any]:
+    raw = data.get("body_encoding") == "base64"
+    if raw:
+        data = {**data, "body": raw_text(data["body"])}
     clean = {
         key: value
         if key in MEASURED
         else redact(value, private=sensitive(key), numbers=key in ("path", "query", "body"))
         for key, value in data.items()
     }
+    if raw:
+        clean["body"] = raw_body(clean["body"])
     if clean.get("body_truncated") or len(encoded(clean["body"])) > CAP:
         # Partial JSON could expose a fragment of a secret or be mistaken for replay data.
         clean.update(body=None, body_truncated=True)
+        if "body_encoding" in clean:
+            clean["body_encoding"] = None
     return clean
+
+
+def body_metrics(request: RequestRecord) -> dict[str, int]:
+    """A body recorded with an encoding is one value, measured in the bytes sent."""
+    raw = sent_bytes(request)
+    if raw is None:
+        return metrics(request.body)
+    length = len(str(request.body)) if request.body_encoding == "text" else len(raw)
+    return {"json_bytes": len(raw), "nodes": 1, "string_length": length}
 
 
 def captured_metrics(request: RequestRecord) -> dict[str, int] | Literal["unavailable"]:
@@ -83,7 +127,7 @@ def captured_metrics(request: RequestRecord) -> dict[str, int] | Literal["unavai
         or (request.body is None and request.body_size == "unavailable")
     ):
         return "unavailable"
-    return metrics(request.body)
+    return body_metrics(request)
 
 
 def sent_body(request: RequestRecord) -> bool:
@@ -114,7 +158,7 @@ def shrunk(first: RequestRecord, final: RequestRecord) -> bool:
     """
     if first.body_truncated or final.body_truncated:
         return False
-    before, after = [len(encoded(r.body)) if sent_body(r) else 0 for r in (first, final)]
+    before, after = [body_metrics(r)["json_bytes"] if sent_body(r) else 0 for r in (first, final)]
     if before != after:
         return after < before
     one = two = 0

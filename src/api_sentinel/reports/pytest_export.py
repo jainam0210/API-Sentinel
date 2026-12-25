@@ -59,7 +59,7 @@ def test_api_regression(case):
     with httpx.Client(follow_redirects=False, trust_env=False, timeout=10, cookies=cookies) as client:
         response = client.request(
             case["method"], base + case["path"], headers=headers, params=query,
-            content=case["body"],
+            content=case["body"] if case["body_base64"] is None else base64.b64decode(case["body_base64"]),
         )
 
     status = response.status_code
@@ -136,7 +136,7 @@ def render(cases: list[ReplayCase]) -> str:
     source = json.dumps(requests, ensure_ascii=True, sort_keys=True)
     return (
         '"""API regressions. Requires pytest, httpx, and OpenAPI schema validators."""\n'
-        "import json\nimport os\nimport re\nfrom urllib.parse import urlsplit\n\n"
+        "import base64\nimport json\nimport os\nimport re\nfrom urllib.parse import urlsplit\n\n"
         "import httpx\nimport pytest\n\n"
         f"SPECS = [json.loads(spec) for spec in {specs!r}]\n"
         f"CASES = json.loads({source!r})\n" + _TEST

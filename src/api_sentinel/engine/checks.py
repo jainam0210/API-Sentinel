@@ -161,7 +161,7 @@ def check(
                 )
         if name == "negative_data_rejection" and 400 <= status < 500:
             result.result = "pass"
-        elif (name == "negative_data_rejection" and 200 <= status < 300) or (
+        elif (name == "negative_data_rejection" and 200 <= status < 400) or (
             name == "positive_data_acceptance" and 400 <= status < 500
         ):
             # A case rebuilt for replay has no generation metadata, so the status decides.
@@ -170,7 +170,9 @@ def check(
                 if result.result == "pass":
                     result.result = "skip"
             elif name == "negative_data_rejection" or status not in REFUSALS:
-                result.result = "fail"
+                # The same words as the library's own failure above, so that a replay has the
+                # identity of the failure it repeats.
+                result.result, result.message = "fail", name
         if name == "positive_data_acceptance" and status == 401 and authenticated:
             # The library allows 401 because generated credentials may not exist. These are
             # the user's own, sent to an operation that requires them.

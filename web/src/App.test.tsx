@@ -524,7 +524,9 @@ test('Results charts p95 alongside the median for an operation', async () => {
 test('Failure inspector compares captures and supports replay, export, and history', async () => {
   const exportCalled = vi.fn()
   server.use(
-    http.post(endpoint('/failures/f/replay'), () => HttpResponse.json(minimized)),
+    http.post(endpoint('/failures/f/replay'), () => HttpResponse.json({
+      ...minimized, request: { ...minimized.request, body: 'gA==', body_encoding: 'base64' },
+    })),
     http.get(endpoint('/failures/f/export'), ({ request }) => {
       exportCalled(new URL(request.url).searchParams.get('format'))
       return HttpResponse.json(exportResponse)
@@ -549,6 +551,8 @@ test('Failure inspector compares captures and supports replay, export, and histo
   expect(screen.getByRole('link', { name: 'Group history' })).toHaveAttribute('href', '/failures/groups/g')
   await user.click(screen.getByRole('button', { name: 'Replay case' }))
   expect(await screen.findByRole('heading', { name: 'Replay result' })).toBeVisible()
+  // Only the replayed body is raw bytes.
+  expect(screen.getByText(/shown as base64/)).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Export JSON' }))
   await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:test'), { timeout: 2000 })
   expect(screen.getByText('Export downloaded.')).toBeVisible()

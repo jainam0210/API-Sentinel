@@ -35,6 +35,12 @@ class RequestRecord(Contract):
     headers: dict[str, str] = Field(default_factory=dict)
     cookies: dict[str, str] = Field(default_factory=dict)
     body: JsonValue = None
+    body_encoding: Literal["text", "base64"] | None = Field(
+        default=None,
+        description="How to read a body that is not the JSON value or plain text sent. text: the "
+        "exact characters, which are not valid JSON. base64: the exact bytes, which are not "
+        "UTF-8 or include a NUL.",
+    )
     body_truncated: bool = False
     content_type: str | None = None
 

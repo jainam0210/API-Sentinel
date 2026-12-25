@@ -310,3 +310,15 @@ Each fault was observed failing in a temporary copy. All tests are in `demo/test
 | Final script: order, seeds, index, one held-out run, unset variables | `::test_the_final_script_runs_every_step_once_and_indexes_it` | Allow a second held-out run, or keep the variables |
 | Final script: a failed dev step skips the held-out set | `::test_a_failed_dev_suite_keeps_the_held_out_set_unspent` | Continue after the failure |
 | Final script: preflight refusals, busy machine, dry run | `::test_the_final_script_stops_before_any_run`, `::test_a_busy_process_stops_the_final_run`, `::test_a_dry_run_is_small_dev_only_and_never_publishable` | Lose the preflight exit code |
+
+## R-33 and R-34, replay fidelity
+
+Each fault was observed failing in a temporary copy.
+
+| Requirement | Test | Fault that must fail |
+|---|---|---|
+| R-33 the label, `replay` and the dashboard replay recognise a recurring acceptance failure, also from an older export | `integration/cli/test_replay_recurrence.py::test_a_recurring_acceptance_failure_is_recognised_everywhere` | Leave the replayed message empty, or compare it with an older capture as is |
+| R-33 every built-in check has the same identity when replayed | `integration/cli/test_replay_recurrence.py::test_every_check_replays_to_the_same_identity`, `::test_a_user_case_answered_with_a_redirect_is_not_a_refusal` | Judge a 3xx on one path only |
+| R-33 a check that the replay did not run is not reported as repaired | `integration/cli/test_replay_recurrence.py::test_a_check_that_the_replay_did_not_run_is_not_reported_as_repaired` | Exit 0 |
+| R-34 a minimized undecodable body is stored, exported and replayed byte for byte | `integration/cli/test_raw_bodies.py::test_a_minimized_undecodable_body_is_stored_exported_and_replayed_exactly` | Store replacement characters, or drop the bytes from either export |
+| R-34 malformed JSON, NUL and UTF-16 bodies; masking; cap; sizes; older rows | `unit/engine/test_body_encoding.py` | Store malformed JSON without its flag, or skip masking in storage |

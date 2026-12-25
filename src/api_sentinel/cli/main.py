@@ -581,6 +581,14 @@ def replay(
     if result.response is None:
         raise typer.Exit(3)
     name = item.failure.check_name
+    ran = {check.name for check in result.checks}
+    if name not in ran and "environment" not in ran:
+        # An export does not carry plugins or invariants, so nothing was learned about them.
+        abort(
+            f"The replay did not run the check {clean_text(name)}. Pass --config with the settings "
+            "of the run, or run test again for a plugin",
+            2,
+        )
     observed = {found for found in violations(result) if found[0] == name}
     # The exported case shows what failed. Without a failed check, only its name is known.
     recorded = {found for found in violations(case) if found[0] == name}

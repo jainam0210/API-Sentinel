@@ -462,11 +462,15 @@ Unexpected findings. Nothing was rerun or changed because of them.
    records an empty message (`src/api_sentinel/engine/checks.py:173`). The comparison includes the
    message, so it never matches. In this run 93 failure groups were labelled `not_reproduced` for
    these two checks. `api-sentinel replay` also exited 0 with "did not recur" for 12 minimized cases
-   that failed the same check again. Recall is not affected. R-33 is open and will be fixed separately.
+   that failed the same check again. Recall is not affected.
+   Fixed after the benchmark (R-33); the run was not repeated,
+   so the figures above reflect the tool before the fix.
    (`seed-*/*/run.json`, and `seed-*/replay-*/` in both minimization folders)
 5. **R-34: one minimized held-out case does not replay.** Its body is stored with a Unicode replacement
    character, so the original bytes are lost, and the replay got a different 400. This accounts for all 3 failed replays
    of 12. (`held-out/minimization-20261225T134606.430105Z/minimization.jsonl`, seed 1)
+   Fixed after the benchmark (R-34); the run was not repeated,
+   so the figures above reflect the tool before the fix.
 6. **Persistence is expensive.** Saving a run added 8.21 ± 1.52 s per 2,000 requests, about 4 ms
    each. (`dev/perf-20261225T132952.180433Z/summary.json`)
 7. **Petstore needed retries at start-up.** The first requests for its spec were reset while the

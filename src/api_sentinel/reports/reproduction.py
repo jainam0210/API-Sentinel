@@ -3,7 +3,7 @@
 import json
 import re
 import shlex
-from base64 import b64encode
+from base64 import b64decode, b64encode
 from typing import Any, Literal
 from urllib.parse import quote, unquote, urlencode
 
@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from api_sentinel.contracts.config import SAFE, AuthConfig
 from api_sentinel.contracts.results import CaseRecord, Data, Failure, RequestSize
-from api_sentinel.engine.capture import is_json, request_size, sent_body
+from api_sentinel.engine.capture import is_json, request_size, sent_body, sent_bytes
 from api_sentinel.security.redact import MASK, clean_text, redact_record, sensitive
 from api_sentinel.store.capture import env_credentials, run_scope, safe_case
 from api_sentinel.store.spec_data import spec_data
@@ -166,7 +166,15 @@ def payload(item: ReplayCase) -> dict[str, Any]:
     ):
         raise ValueError("Case has an invalid request header")
     body = request.body
-    if sent_body(request) and (is_json(request.content_type) or not isinstance(body, str)):
+    # Bytes that are not text travel as base64. Any other body is text.
+    raw = sent_bytes(request) if request.body_encoding == "base64" else None
+    if raw is not None:
+        body = None
+    elif (
+        request.body_encoding is None
+        and sent_body(request)
+        and (is_json(request.content_type) or not isinstance(body, str))
+    ):
         body = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
     return {
         "method": request.method,
@@ -175,6 +183,7 @@ def payload(item: ReplayCase) -> dict[str, Any]:
         "headers": headers,
         "authorization_scheme": item.authorization_scheme,
         "body": body,
+        "body_base64": request.body if raw is not None else None,
         "query": key_value_pairs(request.query),
         "cookies": key_value_pairs(request.cookies),
         "check": item.failure.check_name,
@@ -272,6 +281,7 @@ def _curl(item: ReplayCase, credentials: dict[tuple[str, str], str]) -> str:
     if reason := sequence_step(item.case):
         return f"# {reason}\n"
     request = payload(item)
+    pipe = ""
     parts = ["curl", "--disable", "--globoff", "--request", shlex.quote(request["method"])]
     for name, value in request["headers"].items():
         argument = shlex.quote(f"{name}: {value}")
@@ -317,9 +327,14 @@ def _curl(item: ReplayCase, credentials: dict[tuple[str, str], str]) -> str:
             )
         else:
             parts.extend(("--url-query", shlex.quote("+" + urlencode([(name, value)]))))
-    if request["body"] is not None:
+    if request["body_base64"] is not None:
+        # printf is the portable way to write any byte. Its escapes are octal.
+        octal = "".join(f"\\{byte:03o}" for byte in b64decode(request["body_base64"]))
+        pipe = f"printf '{octal}' | "
+        parts.extend(("--data-binary", "@-"))
+    elif request["body"] is not None:
         if "\x00" in request["body"]:
             raise ValueError("The request body contains a NUL character")
         parts.extend(("--data-raw", shlex.quote(request["body"])))
     parts.extend(("--url", shlex.quote(request["base_url"].rstrip("/") + request["path"])))
-    return " ".join(parts) + "\n"
+    return pipe + " ".join(parts) + "\n"

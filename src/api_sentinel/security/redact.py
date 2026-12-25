@@ -2,6 +2,7 @@
 
 import json
 import re
+from base64 import b64decode, b64encode
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -161,6 +162,19 @@ def redact(value: Any, *, private: bool = False, numbers: bool = False) -> Any:
                     return json.dumps(cleaned, ensure_ascii=False)
         return clean_text(value)
     return value
+
+
+def raw_text(body: str) -> str:
+    """The text of a base64 body. Bytes that are not UTF-8 become lone surrogates."""
+    return b64decode(body, validate=True).decode(errors="surrogateescape")
+
+
+def raw_body(text: str) -> str:
+    """The base64 form of text from raw_text, with the same bytes wherever it was not masked."""
+    try:
+        return b64encode(text.encode(errors="surrogateescape")).decode()
+    except UnicodeEncodeError:  # Masking rewrote JSON that held an escaped surrogate.
+        return b64encode(text.encode(errors="surrogatepass")).decode()
 
 
 def _kinds(annotation: Any) -> Iterator[Any]:

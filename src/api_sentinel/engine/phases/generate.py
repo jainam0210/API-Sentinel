@@ -115,14 +115,18 @@ def boundary(op: Op, limit: int) -> Iterator[Case]:
 
 
 def identity(record: CaseRecord, check: CheckResult) -> tuple[Any, ...]:
-    """What makes two observations one failure, matching the grouping fingerprint."""
+    """What makes two observations one failure, matching the grouping fingerprint.
+
+    Captures made before R-33 was fixed can hold an empty message where others hold the
+    check name. Neither says more than that the check failed.
+    """
     schema_path, message = violation(check.name, check.message)
     status = record.response.status if record.response else None
     return (
         check.name,
         status // 100 if status else None,
         normalize_path(schema_path),
-        normalize_message(message),
+        normalize_message(message or check.name),
     )
 
 

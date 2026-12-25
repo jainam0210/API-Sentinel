@@ -16,7 +16,7 @@ from api_sentinel.security.redact import credential_scope, redact, redact_record
 from api_sentinel.security.targets import Pin, selected
 
 from .auth import Credentials
-from .capture import bounded, decode, decode_request
+from .capture import bounded, decode, decode_request, recorded_body
 from .checks import check
 from .phases.generate import Case
 from .plugins import Plugin, evaluate
@@ -160,6 +160,7 @@ class Transport:
             "body": None,
         }
         has_body = False
+        body: Any = b""
         authenticated = False
         response = None
         start = monotonic()
@@ -269,7 +270,7 @@ class Transport:
         with credential_scope(values=masks, headers=config.auth.secret_names()):
             if response and not probe:
                 results.extend(evaluate(plugin, request, response) for plugin in self.plugins)
-            captured = bounded(request)
+            captured = bounded({**request, **recorded_body(body, request.get("content_type"))})
             if not has_body and not captured.get("body_truncated"):
                 captured.pop("body")
             return CaseRecord.model_validate(

@@ -1321,3 +1321,40 @@ afterwards would raise held-out recall with a rule chosen from the result. The o
 counting all 60 as false positives, would blame the tool for correct findings. The trade-off is that
 the reported recall is lower than what the tool found, and that `--review-run` still knows only the
 two original labels, so the new categories are in `fp_labels_proposed.csv` and the report.
+
+## D-log-82 — A replayed check has the identity of the failure it repeats
+
+This fixes R-33 and completes D-log-77. The library judges the two acceptance checks from
+generation metadata, which a stored case does not have, so for a replay the status decides. That
+path left the message empty, and the message is part of the identity. It now records the check name,
+as the library path does. Invalid input answered with a 3xx is also judged alike on both paths. A
+test compares a generated case with its replay for the built-in checks over twelve statuses.
+
+- An empty message and the check name count as the same identity, so exports made before the fix
+  replay correctly. The alternative, comparing check names only, would undo D-log-77.
+- `api-sentinel replay` exits 2 when it did not run the failed check. An export carries no plugins,
+  and invariants need `--config`. It exited 0 before, which read as repaired.
+- The trade-off is that an acceptance failure of a user's own case gets a new fingerprint, the one
+  generated cases already had. Such a group stored earlier is not continued. Rewriting stored
+  fingerprints was rejected, because it could merge groups that have separate histories.
+
+## D-log-83 — Contracts 10.0.0: request bodies keep their bytes
+
+This fixes R-34. `RequestRecord.body_encoding` says how to read a body that the JSON value or plain
+text cannot reproduce. `base64` holds bytes that are not UTF-8 or include a NUL, which no shell
+argument can carry. `text` holds text sent as JSON that is not valid JSON, which was replayed with
+added quotes. Every other body is stored as before.
+
+- Masking works on the decoded text, with undecodable bytes kept in place, and the result is encoded
+  again. Multipart bodies are still concealed whole.
+- cURL exports write the bytes with `printf` and a pipe, and pytest exports decode them.
+- Sizes count the bytes sent, not the base64 text. The 64 KiB cap applies to the stored form, so a
+  raw body over about 48 KiB is truncated and not replayed.
+- Checks, invariants and plugins see the same body text as before.
+- There is no migration. The request column holds JSON, and a row without the key loads with no
+  encoding. Bytes already lost in older rows cannot be recovered.
+
+The alternatives were storing every body as base64, which makes ordinary captures unreadable and
+hides secret field names from masking, and marking such cases as not replayable, which loses the
+finding's evidence. The version is major because a consumer that reads `body` as text would misread
+a base64 body.

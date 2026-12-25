@@ -13,7 +13,8 @@ Those that touch the same code or topic but fail differently stay separate and l
 Step 8 fixed 30 findings. Jainam deferred R-28 and R-31 to Step 7, which fixed the reporting (D-log-80)
 and made the final run from commit `a57ee7f`. **FIXED** names the test that
 covers the failure scenario, under `tests/` unless it says `web/`. The sections below describe the
-code as reviewed, before the fixes. R-33 and R-34 were found in Step 7 and are open.
+code as reviewed, before the fixes. R-33 and R-34 were found in Step 7 and fixed after
+the final benchmark, which was not repeated.
 
 | ID | Severity | Source | Finding | Evidence | Status |
 |---|---|---|---|---|---|
@@ -49,8 +50,8 @@ code as reviewed, before the fixes. R-33 and R-34 were found in Step 7 and are o
 | R-30 | Low | C-15 | Two safety rules are untested | Reproduced | FIXED: `security/test_refs.py::test_depth_counts_a_chain_that_was_already_measured`, `unit/store/test_ownership.py::test_a_minimized_case_outside_the_corpus_survives_retention` |
 | R-31 | Low | C-16 | Committed benchmark evidence does not meet the stated rule | Read | FIXED: old runs archived, `demo/test_bench_final.py::test_publishable_results_are_refused_from_a_dirty_tree`; run `final-20261225T130509Z` (`bench/results/raw/final-20261225T130509Z.evidence.tar.zst`), [docs/BENCHMARK_RESULTS.md](docs/BENCHMARK_RESULTS.md) |
 | R-32 | Low | X-17 | The run URL fallback can break unnoticed | Reproduced | FIXED: `web/src/fe2.test.tsx`, "R-32: runs that carry only their target configuration are still told apart by URL" |
-| R-33 | High | Step 7 | Replay reports a recurring acceptance failure as "did not recur" | Read from raw files and code | OPEN: found in Step 7, fixed separately; benchmark not rerun |
-| R-34 | Medium | Step 7 | A request body that is not UTF-8 is stored with replacement characters | Read from raw files and code | OPEN: found in Step 7, fixed separately; benchmark not rerun |
+| R-33 | High | Step 7 | Replay reports a recurring acceptance failure as "did not recur" | Read from raw files and code | FIXED: `integration/cli/test_replay_recurrence.py::test_a_recurring_acceptance_failure_is_recognised_everywhere`, `integration/cli/test_replay_recurrence.py::test_every_check_replays_to_the_same_identity`, `integration/cli/test_replay_recurrence.py::test_a_user_case_answered_with_a_redirect_is_not_a_refusal`, `integration/cli/test_replay_recurrence.py::test_a_check_that_the_replay_did_not_run_is_not_reported_as_repaired`; benchmark not rerun (D-log-82) |
+| R-34 | Medium | Step 7 | A request body that is not UTF-8 is stored with replacement characters | Read from raw files and code | FIXED: `integration/cli/test_raw_bodies.py::test_a_minimized_undecodable_body_is_stored_exported_and_replayed_exactly`, `unit/engine/test_body_encoding.py::test_every_kind_of_body_survives_storage_replay_and_curl`, `unit/engine/test_body_encoding.py::test_credentials_are_masked_inside_raw_bodies`, `unit/engine/test_body_encoding.py::test_a_large_raw_body_is_truncated_after_encoding`, `unit/engine/test_body_encoding.py::test_raw_bodies_are_measured_in_bytes_sent`, `unit/engine/test_body_encoding.py::test_a_row_stored_before_the_encoding_flag_still_loads`; benchmark not rerun (D-log-83) |
 
 ## High
 

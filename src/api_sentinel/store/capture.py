@@ -13,6 +13,8 @@ from api_sentinel.contracts.results import CaseRecord
 from api_sentinel.security.redact import (
     MASK,
     credential_scope,
+    raw_body,
+    raw_text,
     redact,
     redact_record,
     sensitive,
@@ -48,10 +50,20 @@ def run_scope(auth: AuthConfig) -> Iterator[None]:
         yield
 
 
+def conceal(payload: dict[str, Any]) -> None:
+    payload.update(body=MASK, body_truncated=True)
+    if "body_encoding" in payload:
+        payload["body_encoding"] = None
+
+
 def bounded_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    raw = payload.get("body_encoding") == "base64" and isinstance(payload.get("body"), str)
+    if raw:
+        # Mask the text inside. The bytes around it are kept.
+        payload = {**payload, "body": raw_text(payload["body"])}
     cleaned = {
         key: value
-        if key in ("status", "size", "body_size", "body_truncated")
+        if key in ("status", "size", "body_size", "body_encoding", "body_truncated")
         else redact(value, private=sensitive(key), numbers=key in ("path", "query", "body"))
         for key, value in payload.items()
     }
@@ -59,20 +71,27 @@ def bounded_payload(payload: dict[str, Any]) -> dict[str, Any]:
     content_type = (cleaned.get("content_type") or "").partition(";")[0].strip().casefold()
     if isinstance(body, str) and content_type == "application/x-www-form-urlencoded":
         try:
-            fields = parse_qsl(body, keep_blank_values=True, max_num_fields=10_000)
+            fields = parse_qsl(
+                body, keep_blank_values=True, max_num_fields=10_000, errors="surrogateescape"
+            )
         except ValueError:
-            cleaned.update(body=MASK, body_truncated=True)
+            conceal(cleaned)
             return dict(cleaned)
         values = [(redact(key), redact(value, private=sensitive(key))) for key, value in fields]
         if fields != values:
-            body = cleaned["body"] = urlencode(values)
+            body = cleaned["body"] = urlencode(values, errors="surrogateescape")
     elif isinstance(body, str) and content_type == "multipart/form-data":
-        cleaned.update(body=MASK, body_truncated=True)
+        conceal(cleaned)
         return dict(cleaned)
-    raw = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
-    if len(raw.encode()) <= BODY_BYTES:
+    if raw:
+        if len(encoded := raw_body(str(body))) + 2 <= BODY_BYTES:
+            cleaned["body"] = encoded
+            return dict(cleaned)
+        body = str(body).encode(errors="surrogatepass").decode(errors="replace")
+    whole = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+    if not raw and len(whole.encode()) <= BODY_BYTES:
         return dict(cleaned)
-    text = body if isinstance(body, str) else raw
+    text = body if isinstance(body, str) else whole
     lo, hi = 0, min(len(text), BODY_BYTES)
     while lo < hi:
         middle = (lo + hi + 1) // 2
@@ -81,6 +100,8 @@ def bounded_payload(payload: dict[str, Any]) -> dict[str, Any]:
         else:
             hi = middle - 1
     cleaned.update(body=text[:lo], body_truncated=True)
+    if "body_encoding" in cleaned:
+        cleaned["body_encoding"] = None
     return dict(cleaned)
 
 

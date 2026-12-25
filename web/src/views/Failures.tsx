@@ -81,6 +81,7 @@ function CaseCapture({ title, record }: { title: string; record?: Data['CaseReco
         cookies: record.request.cookies, content_type: record.request.content_type,
       }} /></details>
       <h3>Request body</h3><Code value={record.request.body} body />
+      {record.request.body_encoding === 'base64' && <p className="muted">These bytes are not plain text, so they are shown as base64. Replay and exports send the original bytes.</p>}
       {record.request.body_truncated && <p className="notice warn">Request body truncated.</p>}
       <h3>Response</h3>
       {record.response ? <>

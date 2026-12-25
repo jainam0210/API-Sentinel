@@ -8,14 +8,14 @@ from tests.fixtures import mock_data as data
 from tests.unit.store.test_repository import repository  # noqa: F401
 
 
-def test_contracts_v9_openapi():
+def test_contracts_v10_openapi():
     document = app.openapi()
-    assert document["info"]["version"] == "9.0.0"
+    assert document["info"]["version"] == "10.0.0"
     routes = {name: document[name] for name in ("paths", "components")}
     serialized = json.dumps(routes, sort_keys=True).encode()
     assert (
         hashlib.sha256(serialized).hexdigest()
-        == "40c12611b59a570ac4c018f0e9e57794c282c541d502e746ced33d73aea66d98"
+        == "eef3118858670ebbdaeb75ddb7ef25a7ff01878d6d9d9732992de252d03d96ec"
     )
 
 

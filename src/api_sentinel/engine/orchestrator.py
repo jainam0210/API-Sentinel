@@ -27,7 +27,7 @@ from api_sentinel.spec.validate import load
 
 from .auth import Credentials
 from .budget import Budget, InvalidRun, StopRun
-from .capture import is_step, request_size, sent_body, shrunk
+from .capture import is_step, request_size, sent_body, sent_bytes, shrunk
 from .checks import ACCEPTANCE
 from .events import Events, Sink
 from .invariants import parse
@@ -525,7 +525,8 @@ def restore(schema: Any, op: Operation, record: CaseRecord) -> Case:
         "cookies": {k: v for k, v in request.cookies.items() if v != MASK},
     }
     if sent_body(request):
-        fields.update(body=request.body, media_type=request.content_type)
+        raw = sent_bytes(request)
+        fields.update(body=request.body if raw is None else raw, media_type=request.content_type)
     elif request.content_type is not None:
         # A boundary case can send a malformed type without a body. Repeat the header as sent.
         fields["headers"]["Content-Type"] = request.content_type
