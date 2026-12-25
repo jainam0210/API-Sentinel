@@ -5,13 +5,7 @@ from sqlalchemy import Connection, ForeignKey, Table, UniqueConstraint, event
 from sqlalchemy.orm import DeclarativeBase, Mapped, Mapper, mapped_column
 
 from api_sentinel.contracts import config
-from api_sentinel.contracts.results import (
-    CheckResult,
-    RegressionReport,
-    RequestRecord,
-    ResponseRecord,
-    SpecDiffReport,
-)
+from api_sentinel.contracts.results import RegressionReport, SpecDiffReport
 
 from .migrations.guards_0005 import TABLES, guards
 from .types import (
@@ -19,7 +13,6 @@ from .types import (
     CompressedSpec,
     FieldJSON,
     RecordJSON,
-    RowJSON,
     RunJSON,
     SafeJSON,
     SafeText,
@@ -156,10 +149,10 @@ class CaseRecord(Base):
     operation_id: Mapped[str] = mapped_column(SafeText())
     phase: Mapped[str]
     kind: Mapped[str]
-    request_json: Mapped[Any] = mapped_column(RowJSON(RequestRecord), nullable=False)
-    response_json: Mapped[Any | None] = mapped_column(RowJSON(ResponseRecord), nullable=True)
+    request_json: Mapped[Any] = mapped_column(SafeJSON(), nullable=False)
+    response_json: Mapped[Any | None] = mapped_column(SafeJSON(), nullable=True)
     elapsed_ms: Mapped[float]
-    checks_json: Mapped[Any] = mapped_column(RowJSON(CheckResult), nullable=False)
+    checks_json: Mapped[Any] = mapped_column(SafeJSON(), nullable=False)
     sequence_id: Mapped[str | None]
     step_index: Mapped[int | None]
     in_corpus: Mapped[bool]

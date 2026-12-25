@@ -673,9 +673,8 @@ class Repository:
                         raise Conflict("Failure case does not belong to the run and operation")
                 if existing := db.get(m.Failure, failure.id):
                     persisted = r.Failure.model_validate(existing, from_attributes=True)
-                    offered = r.Failure.model_validate(redact_record(failure))
-                    if persisted.model_dump(exclude={"group_id"}) != offered.model_dump(
-                        exclude={"group_id"}
+                    if persisted.model_dump(exclude={"group_id"}) != redact(
+                        failure.model_dump(exclude={"group_id"})
                     ):
                         raise Conflict("Failure ID is already in use")
                     return persisted

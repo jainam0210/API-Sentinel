@@ -6,7 +6,6 @@ from sqlalchemy import select
 from api_sentinel.analysis.classify import classify
 from api_sentinel.analysis.grouping import failure_record
 from api_sentinel.contracts.api import Settings, SpecImport
-from api_sentinel.contracts.config import AuthConfig
 from api_sentinel.contracts.results import CheckResult
 from api_sentinel.security.redact import MASK, credential_scope
 from api_sentinel.server.ingestion import registry
@@ -224,28 +223,6 @@ def test_case_and_failure_keep_their_time_in_utc(repo):
     assert repo.save_failure(saved) == saved
     untimed = repo.save_case(record(run.id, "untimed"))
     assert repo.cases(run.id)[-1].timestamp is None is untimed.timestamp
-
-
-def test_a_header_name_never_masks_a_stored_record_field(repo):
-    """I-35. The header's value is masked. Fields of the same name are not."""
-    _, _, run_config = configured(repo)
-    names = ["Method", "Status", "Total", "Name", "Explanation", "Seed"]
-    run_config.auth = AuthConfig(kind="headers", values=dict.fromkeys(names, "session:local"))
-    run = repo.create_run(run_config)
-    original = record(run.id, "named", response_status=500, failing=True)
-    original.request.headers = dict.fromkeys(names, "header-value-canary")
-    stored = repo.save_case(original)
-    assert stored.request.headers == dict.fromkeys(names, MASK)
-    assert stored == repo.cases(run.id)[0]
-    assert stored.request.method == original.request.method
-    assert stored.response.status == 500
-    assert stored.checks == original.checks
-    finding = classify(stored, "not_a_server_error")
-    failed = failure_record(stored, finding, "not_a_server_error", 42)
-    saved = repo.save_failure(failed)
-    assert (saved.seed, saved.explanation) == (42, failed.explanation)
-    # Saving the same failure again is not a conflict.
-    assert repo.save_failure(failed) == saved
 
 
 def test_schema_redaction_preserves_field_types(repo):

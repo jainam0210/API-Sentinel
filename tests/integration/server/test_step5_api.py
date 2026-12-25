@@ -152,6 +152,69 @@ def test_a_bad_credential_reference_says_how_to_write_it_without_echoing(
         assert "canary" not in response.text.lower()
 
 
+# I-35
+
+
+def refused(name):
+    return (
+        f"Header {name} cannot carry a credential: API Sentinel's records use a field of that name, "
+        "and masking the header would mask the field too"
+    )
+
+
+def credential_header(kind, name):
+    if kind == "api_key":
+        return {
+            "kind": kind,
+            "location": "header",
+            "name": name,
+            "values": {"key": "env:STEP5_KEY"},
+        }
+    value = "env:STEP5_KEY" if kind == "headers" else {"ref": "env:STEP5_KEY", "secret": False}
+    return {"kind": "headers", "values": {"X-First": "env:STEP5_KEY", name: value}}
+
+
+@pytest.mark.parametrize("kind", ["headers", "identifier", "api_key"])
+@pytest.mark.parametrize("name", ["Seed", "seed", "STATUS", "Method", "total", "Body", "fields"])
+def test_a_credential_header_named_like_a_record_field_is_refused(client, version, kind, name):
+    auth = credential_header(kind, name)
+    for path, body, loc in (
+        ("/api/v1/runs", run_config(version, auth=auth), ["body", "auth"]),
+        ("/api/v1/runs/validate", run_config(version, auth=auth), ["body", "auth"]),
+        (
+            "/api/v1/configs",
+            {"name": "n", "config": run_config(version, auth=auth)},
+            ["body", "config", "auth"],
+        ),
+    ):
+        response = client.post(path, json=body)
+        assert response.status_code == 422, path
+        assert response.json()["detail"] == [
+            {"type": "invalid_request", "loc": loc, "msg": refused(name)}
+        ]
+    assert client.get("/api/v1/configs").json() == []
+    assert client.get("/api/v1/runs").json() == []
+
+
+@pytest.mark.parametrize("location", ["query", "cookie"])
+def test_an_api_key_outside_a_header_may_have_such_a_name(client, version, location):
+    auth = {"kind": "api_key", "location": location, "name": "status", "values": {"key": "env:KEY"}}
+    response = client.post("/api/v1/runs/validate", json=run_config(version, auth=auth))
+    assert response.status_code == 200, response.text
+
+
+def test_a_stored_run_with_a_reserved_header_still_loads(client, repo, version):
+    """A run the original failure left behind must not stop the run list from loading."""
+    stored = RunConfig.model_validate(
+        run_config(version, auth=credential_header("headers", "Seed"))
+    )
+    run = repo.create_run(stored)
+    listed = client.get("/api/v1/runs")
+    assert listed.status_code == 200
+    assert [item["id"] for item in listed.json()] == [run.id]
+    assert client.get(f"/api/v1/runs/{run.id}").status_code == 200
+
+
 # I-36
 
 

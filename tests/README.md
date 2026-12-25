@@ -254,10 +254,11 @@ automated accessibility and width checks on the changed views in both themes.
 | I-33 the reserved list matches the reads in the code | `unit/reports/test_exports.py::test_every_variable_the_tool_reads_is_reserved` | Read a new `API_SENTINEL_*` variable |
 | I-34 a TOML header line is refused with the line to write | `web/src/fe1.test.tsx`, "I-34: a TOML header line" | Drop the TOML message |
 | I-34 the help and tooltip show a secret and an identifier header | `web/src/fe1.test.tsx`, "I-34: the header references help" | Restore the one-header example |
-| I-35 a header called `Seed` or `seed` masks its value and nothing else | `unit/reports/test_exports.py::test_a_header_named_like_the_seed_masks_only_its_value` | Match record fields against header names again |
-| I-35 no record field is masked by a header name | `unit/reports/test_exports.py::test_no_record_field_is_masked_by_a_header_name` | Mask the counts |
-| I-35 stored records keep their fields and saving twice is not a conflict | `unit/store/test_repository.py::test_a_header_name_never_masks_a_stored_record_field` | Store rows as free data, or compare as free data |
-| I-35 a saved run exports from the CLI and the server | `integration/cli/test_step10_header_names.py` | Match event or capture fields against header names |
+| I-35 the dashboard refuses a header named like a record field | `web/src/fe1.test.tsx`, "I-35" | Accept the name |
+| I-35 the server refuses it with 422 | `api::test_a_credential_header_named_like_a_record_field_is_refused` | Accept the name |
+| I-35 a stored run with such a header still loads | `api::test_a_stored_run_with_a_reserved_header_still_loads` | Check the name in the configuration contract |
+| I-35 the CLI refuses it from TOML and `--auth` before any request | `cli::test_a_reserved_header_name_is_refused_before_any_request` | Accept the name |
+| I-35 the list matches the record contracts, a saved run and the dashboard | `unit/test_record_keys.py`; `cli::test_every_key_a_saved_run_writes_is_reserved` | Drop a name from either list |
 | I-36 the field refuses a second `=` and names the line | `web/src/fe1.test.tsx`, "I-36" | Drop the parts after the second `=`, or the line message |
 | I-36 the server refuses it in names and references | `api::test_a_header_reference_with_a_second_equals_sign_is_refused` | Accept it, or show the generic message |
 | I-36 TOML `[auth.values]` refuses it | `cli::test_a_toml_header_reference_with_a_second_equals_sign_is_refused` | Accept it |

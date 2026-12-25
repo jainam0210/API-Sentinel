@@ -72,7 +72,7 @@ index say where that happened.
 - [48](#d-log-48--exports-and-stored-records-are-masked-field-by-field) Exports and stored records are masked field by field
 - [54](#d-log-54--secrets-are-at-least-eight-characters-identifiers-are-not-secrets) Secrets are at least eight characters; identifiers are not secrets
 - [88](#d-log-88--the-header-field-names-the-line-form-instead-of-reading-toml) The header field names the line form instead of reading TOML
-- [89](#d-log-89--a-header-name-masks-a-key-in-data-never-a-field-of-a-record) A header name masks a key in data, never a field of a record
+- [89](#d-log-89--a-credential-header-may-not-be-named-like-a-record-field) A credential header may not be named like a record field
 - [90](#d-log-90--a-header-reference-has-one-equals-sign) A header reference has one equals sign
 - [58](#d-log-58--local-and-test-targets-are-written-to-by-default) Local and test targets are written to by default
 - [64](#d-log-64--specifications-are-masked-by-their-structure) Specifications are masked by their structure
@@ -1582,22 +1582,31 @@ credential reference, never other text from the line, which may be a pasted valu
 The alternative was to accept the TOML form too. That is a second syntax to keep in step with the file parser,
 and a saved configuration would reopen in the other form. The trade-off is one retyped line.
 
-## D-log-89 — A header name masks a key in data, never a field of a record
+## D-log-89 — A credential header may not be named like a record field
 
-This fixes I-35. The names of configured secret headers were also compared with the field names of the tool's own
-records. A header called `Seed` turned the number in `seed` into the mask, so building an export failed. `Method`,
-`Status` or `Total` broke saved runs in the same way.
+This fixes I-35. The names of configured secret headers are compared with every key that is masked, including the
+field names of the tool's own records. A header called `Seed` therefore turned the number in `seed` into the mask,
+and building an export failed.
 
-- A field the tool wrote is now masked only by the fixed rules: the known credential headers and names that
-  contain password, secret, token or API key. This covers report and export records, event payloads, run
-  statistics and the stored request, response and checks. Stored rows are masked through their contracts.
-- A configured header name still masks that key in headers, cookies, queries, paths and bodies, also where an
-  event payload carries one of those maps, and the value of a credential is masked wherever it is spelled. A
-  payload key outside those maps is treated as a field.
-- Renaming or refusing such headers was the alternative. The names belong to the target's API, so the tool has
-  to accept them.
-- The trade-off is two kinds of masking to keep apart. A test compares every record field name with the mask.
-- Rows stored before this fix are not rewritten.
+The first fix changed masking so that record fields no longer matched header names. An audit before the merge
+found that it weakened masking: a numeric credential survived a stored comparison, nested event and statistics
+data inherited trusted names, and map keys and stored rows were masked less than before. That change was
+withdrawn. The masking, store and capture code is what it was before it.
+
+The rule now: a custom header, or an API key sent in a header, cannot be named like a key that the tool's records
+use, in any case. The message names the header and says why. The dashboard, the server (422) and the CLI with a
+TOML file apply it.
+
+- The list is in `contracts/record_keys.py`. Tests compare it with the record contracts, with the keys a saved
+  run writes and with the dashboard's copy.
+- Only new configurations are checked. A stored configuration is validated again each time it is read, so a rule
+  in the contract would stop the whole run list from loading, including for runs the original failure left
+  behind. Those stored runs behave as they did.
+- A header marked `secret = false` is refused too, although its name alone would not be masked.
+- The trade-off is that an API which reads a credential from such a header cannot be tested with it. Changing what
+  is masked was the alternative, and it cost more safety than the names are worth.
+- API keys sent as a query parameter or a cookie are not covered. Their names are masked in the same way, so a
+  key named `seed` there still breaks an export.
 
 ## D-log-90 — A header reference has one equals sign
 

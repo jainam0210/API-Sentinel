@@ -112,21 +112,6 @@ class RecordJSON(TypeDecorator[Any]):
         return redact_record(record)
 
 
-class RowJSON(RecordJSON):
-    """One captured record, or a list of them, masked through its contract."""
-
-    cache_ok = True
-
-    def process_bind_param(self, value: Any, dialect: Dialect) -> Any:
-        if value is None:
-            return None
-        if isinstance(value, list):
-            return [self.process_bind_param(item, dialect) for item in value]
-        safe = super().process_bind_param(value, dialect)
-        # Store the fields that were given. An absent body differs from a null one.
-        return {key: safe[key] for key in value if key in safe}
-
-
 class CompressedSpec(TypeDecorator[bytes]):
     impl = LargeBinary
     cache_ok = True

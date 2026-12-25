@@ -10,6 +10,7 @@ import { fullUrl, RunWarnings } from '../components/runs'
 import { ProjectSelect, SpecSelect, VersionSelect } from '../components/selectors'
 import { Button } from '../components/ui/button'
 import { headerExample, type HelpTopic } from '../fieldHelp'
+import { headerNameRefusal } from '../recordKeys'
 import { lastPart, splitErrors, useFocusRefused } from '../serverErrors'
 
 const strategies = [
@@ -63,12 +64,12 @@ function headerEntry(line: string): [string, AuthValue] {
   return [name, flag === 'secret:false' && !extra.length ? { ref, secret: false } : '']
 }
 
-/** Line numbers of header references that are not Name=env:VARIABLE or Name=session:ID. */
+/** Line numbers of header references that are refused. */
 export function invalidHeaderLines(text: string) {
   return text.split('\n').flatMap((line, index) => {
     if (!line.trim()) return []
     const [name, value] = headerEntry(line)
-    return name && isReference.test(referenceOf(value) ?? '') ? [] : [index + 1]
+    return name && !headerNameRefusal(name) && isReference.test(referenceOf(value) ?? '') ? [] : [index + 1]
   })
 }
 
@@ -87,9 +88,14 @@ function tomlLineMessage(line: string, number: number) {
 
 /** What is particular about a refused line, when more can be said than that it needs a reference. */
 function lineMessage(line: string, number: number) {
-  return tomlLineMessage(line, number) ?? (line.split('=').length > 2
-    ? `Line ${number}: only one = is allowed. Write it as Name=env:VARIABLE or Name=session:ID, then secret:false for an identifier.`
-    : undefined)
+  const toml = tomlLineMessage(line, number)
+  if (toml) return toml
+  const [name = '', ...parts] = line.split('=')
+  if (parts.length > 1) {
+    return `Line ${number}: only one = is allowed. Write it as Name=env:VARIABLE or Name=session:ID, then secret:false for an identifier.`
+  }
+  const reserved = headerNameRefusal(name.trim())
+  return reserved && `Line ${number}: ${reserved}`
 }
 
 const lineMessages = (text: string) => text.split('\n').flatMap((line, index) => lineMessage(line, index + 1) ?? [])
@@ -111,7 +117,9 @@ function authConfig(form: FormData, kind: Data['AuthConfig']['kind']): Data['Aut
   const entries: [string, AuthValue][] = kind === 'headers'
     ? String(form.get('headerRefs') ?? '').split('\n').filter(line => line.trim()).map(headerEntry)
     : authFields[kind].map(([id]) => [id, String(form.get(id) ?? '')])
-  if (kind !== 'none' && (!entries.length || entries.some(([key, value]) => !key || !isReference.test(referenceOf(value) ?? '')))) {
+  const refusedLine = ([key, value]: [string, AuthValue]) =>
+    !key || !isReference.test(referenceOf(value) ?? '') || (kind === 'headers' && !!headerNameRefusal(key))
+  if (kind !== 'none' && (!entries.length || entries.some(refusedLine))) {
     const specific = kind === 'headers' ? lineMessages(String(form.get('headerRefs') ?? '')).join('\n') : ''
     throw new Error(specific || 'Use env:VARIABLE or session:ID credential references.')
   }
@@ -121,6 +129,8 @@ function authConfig(form: FormData, kind: Data['AuthConfig']['kind']): Data['Aut
     auth.name = String(form.get('keyName') ?? '').trim()
     // Without a name the key would silently not be sent.
     if (!auth.name) throw new Error(keyNameMessage)
+    const refusal = auth.location === 'header' && headerNameRefusal(auth.name)
+    if (refusal) throw new Error(refusal)
   }
   if (kind === 'oauth2_cc') {
     auth.token_url = String(form.get('tokenUrl'))
@@ -186,11 +196,12 @@ function KeyFields({ initial, declared, refused }: {
   const [checked, setChecked] = useState(false)
   const text = typed ?? declared[0]?.name ?? ''
   const location = chosen ?? keyLocations.find(item => item === declared[0]?.location) ?? 'header'
+  const refusal = location === 'header' ? headerNameRefusal(text.trim()) : undefined
   return <>
     <Field label="Key location" info="keyLocation" error={refused.location}><select name="location" value={location}
       onChange={event => setChosen(keyLocations.find(item => item === event.target.value))}>
       <option value="header">Header</option><option value="query">Query</option><option value="cookie">Cookie</option></select></Field>
-    <Field label="Key name" info="keyName" error={checked && !text.trim() ? keyNameMessage : refused.keyName}
+    <Field label="Key name" info="keyName" error={checked && !text.trim() ? keyNameMessage : (checked && refusal) || refused.keyName}
       hint={declared.length ? `Declared by the specification: ${declared.map(item => `${item.name} (${item.location ?? 'header'})`).join(', ')}` : undefined}>
       <input name="keyName" required placeholder="X-API-Key" value={text} onChange={event => setTyped(event.target.value)}
         onBlur={() => setChecked(true)} onInvalid={() => setChecked(true)} autoComplete="off" />

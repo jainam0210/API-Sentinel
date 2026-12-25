@@ -12,7 +12,6 @@ from api_sentinel.contracts.config import AuthConfig
 from api_sentinel.contracts.results import CaseRecord
 from api_sentinel.security.redact import (
     MASK,
-    always_sensitive,
     credential_scope,
     raw_body,
     raw_text,
@@ -65,7 +64,7 @@ def bounded_payload(payload: dict[str, Any]) -> dict[str, Any]:
     cleaned = {
         key: value
         if key in ("status", "size", "body_size", "body_encoding", "body_truncated")
-        else redact(value, private=always_sensitive(key), numbers=key in ("path", "query", "body"))
+        else redact(value, private=sensitive(key), numbers=key in ("path", "query", "body"))
         for key, value in payload.items()
     }
     body = cleaned.get("body")

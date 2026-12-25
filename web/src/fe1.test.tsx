@@ -368,6 +368,46 @@ describe('I-12 and I-13 credential fields', () => {
     expect(invalidHeaderLines('X=env:A=\nX==env:A\nX=env:A secret:false=1\nX = env:A')).toEqual([1, 2, 3])
   })
 
+  test('I-35: a header named like a record field is refused and named', async () => {
+    const start = vi.fn()
+    server.use(http.post(endpoint('/runs'), async ({ request }) => { start(await request.json()); return HttpResponse.json({}) }))
+    const { user } = open('/runs/new?project=p&spec=s&version=v')
+    await user.selectOptions(await screen.findByLabelText('Target'), 't')
+    await user.selectOptions(screen.getByLabelText('Authentication type'), 'headers')
+    const field = screen.getByLabelText('Header references')
+    await user.click(field)
+    await user.paste('X-Key=env:KEY\nSeed=env:SEED\nstatus=env:STATUS secret:false')
+    await user.tab()
+    const message = (name: string) => `Header ${name} cannot carry a credential: API Sentinel's records use a field of that name, and masking the header would mask the field too`
+    const refusal = field.closest('.field')?.querySelector('.field-error')?.textContent
+    expect(refusal?.split('\n')).toEqual([`Line 2: ${message('Seed')}`, `Line 3: ${message('status')}`])
+    await user.click(screen.getByRole('button', { name: 'Start run' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Header Seed cannot carry a credential')
+    expect(start).not.toHaveBeenCalled()
+    await user.clear(field)
+    await user.paste('X-Seed=env:SEED')
+    expect(field).not.toHaveAttribute('aria-invalid')
+  })
+
+  test('I-35: an API key header named like a record field is refused', async () => {
+    const start = vi.fn()
+    server.use(http.post(endpoint('/runs'), async ({ request }) => { start(await request.json()); return HttpResponse.json({}) }))
+    const { user } = open('/runs/new?project=p&spec=s&version=v')
+    await user.selectOptions(await screen.findByLabelText('Target'), 't')
+    await user.selectOptions(screen.getByLabelText('Authentication type'), 'api_key')
+    await user.type(screen.getByLabelText('Key reference'), 'env:BOOK_KEY')
+    const name = screen.getByLabelText('Key name')
+    await user.type(name, 'Method')
+    await user.tab()
+    expect(name).toHaveAccessibleDescription(expect.stringContaining('Header Method cannot carry a credential'))
+    await user.click(screen.getByRole('button', { name: 'Start run' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Header Method cannot carry a credential')
+    expect(start).not.toHaveBeenCalled()
+    // Only a key sent in a header is refused.
+    await user.selectOptions(screen.getByLabelText('Key location'), 'query')
+    expect(name).not.toHaveAttribute('aria-invalid')
+  })
+
   test('API key name is required, hinted and never sent empty', async () => {
     const start = vi.fn()
     server.use(http.post(endpoint('/runs'), async ({ request }) => { start(await request.json()); return HttpResponse.json({}) }))

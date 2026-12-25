@@ -12,6 +12,7 @@ from pydantic import HttpUrl, ValidationError
 from api_sentinel.analysis.perf_stats import thresholds
 from api_sentinel.analysis.regression import options as regression_options
 from api_sentinel.contracts.config import SAFE, RunConfig, explain_invalid, full_url
+from api_sentinel.contracts.record_keys import refused_name
 from api_sentinel.security.credentials import check_credentials
 from api_sentinel.security.targets import is_loopback_host
 from api_sentinel.store.repo import now
@@ -199,6 +200,8 @@ def config_for(
                 "; ".join(f"{'.'.join(loc) or 'configuration'}: {text}" for loc, text in explained)
             ) from None
         raise
+    if refusal := refused_name(run.auth):
+        raise ConfigError(f"auth: {refusal}")
     stored = run.strategies.positive.options
     configured = stored.get("regression", {})
     if not isinstance(configured, dict):

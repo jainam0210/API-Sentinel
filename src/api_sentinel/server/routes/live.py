@@ -1,10 +1,11 @@
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 from api_sentinel.contracts import api as a
 from api_sentinel.contracts import config as c
 from api_sentinel.contracts import results as r
+from api_sentinel.contracts.record_keys import refused_name
 from api_sentinel.diff.oasdiff_runner import run as run_diff
 from api_sentinel.reports import render
 from api_sentinel.security.redact import redact_record
@@ -15,6 +16,13 @@ from api_sentinel.store.repo import Conflict
 from api_sentinel.store.retention import collect
 
 router = APIRouter()
+
+
+def accept_new(auth: c.AuthConfig, *location: str) -> None:
+    """Answer 422 for a new configuration that is refused. Stored ones are read as they are."""
+    if message := refused_name(auth):
+        detail = {"type": "invalid_request", "loc": list(location), "msg": message}
+        raise HTTPException(422, [detail])
 
 
 @router.post("/sessions")
@@ -122,6 +130,7 @@ def configs(repo: Repo, project_id: str | None = None) -> list[a.SavedConfig]:
 
 @router.post("/configs")
 def save_config(body: a.ConfigInput, services: UseCases) -> a.SavedConfig:
+    accept_new(body.config.auth, "body", "config", "auth")
     return services.save_config(body)
 
 
@@ -138,6 +147,7 @@ def runs(repo: Repo, project_id: str | None = None) -> list[r.RunSummary]:
 
 @router.post("/runs/validate")
 def validate_run(body: c.RunConfig, repo: Repo) -> a.ConfigCheck:
+    accept_new(body.auth, "body", "auth")
     with run_scope(body.auth):
         return a.ConfigCheck(
             warnings=[
@@ -149,6 +159,7 @@ def validate_run(body: c.RunConfig, repo: Repo) -> a.ConfigCheck:
 
 @router.post("/runs")
 def create_run(body: c.RunConfig, supervisor: WorkerRuns) -> r.RunSummary:
+    accept_new(body.auth, "body", "auth")
     return supervisor.submit(body)
 
 

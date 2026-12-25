@@ -3,6 +3,7 @@
 import json
 import re
 import socket
+import sqlite3
 import tomllib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
@@ -20,9 +21,10 @@ from api_sentinel.cli.configuration import config_for
 from api_sentinel.cli.output import read_report, summary
 from api_sentinel.cli.progress import Progress
 from api_sentinel.contracts.config import WRITABLE, full_url
+from api_sentinel.contracts.record_keys import RECORD_KEYS
 from api_sentinel.contracts.results import RunSummary
 from api_sentinel.engine.orchestrator import _snapshot
-from api_sentinel.security.redact import credential_scope
+from api_sentinel.security.redact import always_sensitive, credential_scope
 from api_sentinel.server.app import create_app
 from api_sentinel.server.ingestion import registry
 from api_sentinel.store.repo import Repository
@@ -714,6 +716,71 @@ def test_saved_runs_show_the_target_with_its_port(shop, workspace):
     url, _ = shop
     _, report = run(workspace, url, "--strategies", "positive", "--save")
     assert report.run.target_name == url == report.run.base_url
+
+
+# I-35
+
+
+@pytest.mark.parametrize(
+    "auth,flags,name",
+    [
+        ('kind = "headers"\n[auth.values]\nSeed = "env:STEP5_KEY"', [], "Seed"),
+        (
+            'kind = "headers"\n[auth.values]\nstatus = { ref = "env:STEP5_KEY", secret = false }',
+            [],
+            "status",
+        ),
+        (
+            (
+                'kind = "api_key"\nlocation = "header"\nname = "Method"\n'
+                '[auth.values]\nkey = "env:STEP5_KEY"'
+            ),
+            [],
+            "Method",
+        ),
+        ("", ["--auth", "api_key:header:Total:env:STEP5_KEY"], "Total"),
+    ],
+)
+def test_a_reserved_header_name_is_refused_before_any_request(
+    shop, workspace, monkeypatch, auth, flags, name
+):
+    url, calls = shop
+    monkeypatch.setenv("STEP5_KEY", "reserved-name-canary")
+    if auth:
+        with (workspace / "sentinel.toml").open("a") as settings:
+            settings.write(f"[auth]\n{auth}\n")
+    result = invoke("test", "spec.json", "--base-url", url, *flags)
+    assert result.exit_code == 2, result.output
+    assert f"Header {name} cannot carry a credential" in result.stderr
+    assert "canary" not in result.output
+    assert calls == []
+
+
+def test_every_key_a_saved_run_writes_is_reserved(shop, workspace):
+    url, _ = shop
+    run(workspace, url, "--save", "--strategies", "positive,negative,stateful,performance")
+    found = set()
+
+    def collect(value):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                found.add(key)
+                collect(child)
+        elif isinstance(value, list):
+            for child in value:
+                collect(child)
+
+    with sqlite3.connect(workspace / "step5.db") as database:
+        for table, column in (
+            ("event", "payload_json"),
+            ("run", "stats_json"),
+            ("run", "versions_json"),
+            ("run", "env_json"),
+        ):
+            for (stored,) in database.execute(f"SELECT {column} FROM {table}"):
+                collect(json.loads(stored))
+    assert {"seed", "coverage", "performance", "schemathesis", "os"} <= found
+    assert {key for key in found if key not in RECORD_KEYS and not always_sensitive(key)} == set()
 
 
 # I-36

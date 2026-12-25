@@ -193,6 +193,10 @@ X-Tenant-ID = { ref = "env:TENANT_ID", secret = false }
 The dashboard's Header references field takes one line per header instead, so the same two headers are written there
 as `X-Service-Key=env:SERVICE_KEY` and `X-Tenant-ID=env:TENANT_ID secret:false`.
 
+A custom header, or an API key sent in a header, cannot be named like a field of API Sentinel's own records, in
+any case, such as `seed`, `method`, `status` or `total`
+([every reserved name](src/api_sentinel/contracts/record_keys.py)).
+
 Each secret that a reference points to must have at least 8 characters. Shorter values are refused before a request
 is sent. A basic-auth user name, an OAuth client ID and a header marked `secret = false` are identifiers, so they
 have no minimum and are not masked on their own. Headers that are known to carry credentials, such as
@@ -433,6 +437,7 @@ Test only APIs that you are authorized to test.
   each, in three trials on one machine.
 - Masking finds known values and secret-like names. It cannot recognise an unknown secret in a field with an
   ordinary name.
+- An API that reads a credential from a header with a [reserved name](#credentials) cannot be tested with that header.
 - The verified oasdiff download is for Linux on amd64 only.
 - The dashboard has one shared token and no user accounts.
 
