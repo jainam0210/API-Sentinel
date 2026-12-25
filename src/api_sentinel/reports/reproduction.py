@@ -192,10 +192,48 @@ def payload(item: ReplayCase) -> dict[str, Any]:
     }
 
 
+# Every variable the tool itself reads, the exported pytest file included. A test
+# collects the reads from the code and fails when one is missing here.
+RESERVED_VARIABLES = frozenset(
+    {
+        "API_SENTINEL_AUTH",
+        "API_SENTINEL_AUTHORIZED",
+        "API_SENTINEL_BASE_URL",
+        "API_SENTINEL_BASELINE",
+        "API_SENTINEL_CONCURRENCY",
+        "API_SENTINEL_CONFIG",
+        "API_SENTINEL_CORPUS_PER_OP",
+        "API_SENTINEL_DB",
+        "API_SENTINEL_FAIL_ON",
+        "API_SENTINEL_FORMAT",
+        "API_SENTINEL_LABEL",
+        "API_SENTINEL_LOCAL_SPEC_ORIGIN",
+        "API_SENTINEL_MAX_EXAMPLES",
+        "API_SENTINEL_MAX_REQUEST_BYTES",
+        "API_SENTINEL_MAX_REQUESTS_TOTAL",
+        "API_SENTINEL_MAX_RESPONSE_BYTES",
+        "API_SENTINEL_MAX_RUN_SECONDS",
+        "API_SENTINEL_MAX_STATEFUL_STEPS",
+        "API_SENTINEL_OASDIFF",
+        "API_SENTINEL_RATE_LIMIT_RPS",
+        "API_SENTINEL_RELATIVE_LATENCY_THRESHOLD",
+        "API_SENTINEL_REPORT_DIR",
+        "API_SENTINEL_REQUEST_TIMEOUT_S",
+        "API_SENTINEL_SAVE",
+        "API_SENTINEL_SEED",
+        "API_SENTINEL_STRATEGIES",
+        "API_SENTINEL_TOKEN",
+        "API_SENTINEL_WEB_DIR",
+    }
+)
+
+
 def credential_variable(name: str) -> str:
-    if name.casefold() == "authorization":
-        return "API_SENTINEL_TOKEN"
-    return "API_SENTINEL_" + re.sub(r"[^A-Z0-9]", "_", name.upper())
+    """The variable an export reads a masked value from. Setting it never configures the tool."""
+    variable = "API_SENTINEL_" + re.sub(r"[^A-Z0-9]", "_", name.upper())
+    while variable in RESERVED_VARIABLES:
+        variable += "_CREDENTIAL"
+    return variable
 
 
 def reference_for(auth: AuthConfig, location: str, name: str) -> str | None:

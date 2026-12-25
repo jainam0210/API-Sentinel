@@ -110,6 +110,7 @@ index say where that happened.
 - [61](#d-log-61--test-and-perf-print-a-summary-unless-asked-for-a-report) `test` and `perf` print a summary unless asked for a report
 - [74](#d-log-74--an-outage-makes-a-run-incomplete) An outage makes a run incomplete
 - [78](#d-log-78--only-typed-settings-errors-exit-2) Only typed settings errors exit 2
+- [87](#d-log-87--export-placeholders-never-take-the-name-of-a-variable-the-tool-reads) Export placeholders never take the name of a variable the tool reads
 
 **Web app and accessibility**
 
@@ -1552,3 +1553,18 @@ what it found and does so before any other check. The archives are never opened.
 - A dry run is never blocked, because it uses the dev set only.
 - The rule stays in this script. `run_bench.py --dataset held-out` is unguarded, because the script calls it
   once for each suite. The trade-off is that a deliberate direct call leaves no record.
+
+## D-log-87 — Export placeholders never take the name of a variable the tool reads
+
+This fixes I-33. A masked `Authorization` header was exported as `API_SENTINEL_TOKEN`, which is the server's
+access token. The name now comes from the header, as for every other field: `API_SENTINEL_AUTHORIZATION`, for
+each authentication kind. A field whose name would give a variable the tool reads, such as a query parameter
+called `token`, gets `_CREDENTIAL` added: `API_SENTINEL_TOKEN_CREDENTIAL`.
+
+- The reserved names are listed in `reports/reproduction.py`. A test collects the reads from the source and
+  fails when the list differs, so a new setting cannot be forgotten. Collecting them at run time was the
+  alternative. It would make an export depend on which code had been imported.
+- An exported pytest file carries a `VARIABLES` table made by the same function, so it cannot disagree with
+  the cURL export.
+- The trade-off is that someone who set `API_SENTINEL_TOKEN` to run an earlier export has to set the new name
+  after exporting again. Earlier export files are unchanged and still read the old name.

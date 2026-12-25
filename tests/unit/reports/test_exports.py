@@ -1,8 +1,10 @@
 import ast
 import json
+import re
 import runpy
 import shlex
 import xml.etree.ElementTree as xml
+from pathlib import Path
 
 import jsonschema
 import pytest
@@ -11,7 +13,11 @@ from pydantic import ValidationError
 from api_sentinel.contracts.config import AuthConfig
 from api_sentinel.contracts.results import PhaseSummary, RegressionReport, VolatilePath
 from api_sentinel.reports.render import failure_export, report_export
-from api_sentinel.reports.reproduction import ReplayCase, build
+from api_sentinel.reports.reproduction import (
+    RESERVED_VARIABLES,
+    ReplayCase,
+    build,
+)
 from api_sentinel.security.redact import credential_scope
 from tests.fixtures.mock_data import case, comparison, diff, failure, report
 
@@ -86,7 +92,10 @@ def test_failure_formats_redact_standard_custom_and_configured_secrets(fmt):
         assert after.body.json_bytes < before.body.json_bytes
         assert payload.case.request.body["password"] == "[REDACTED]"
     elif fmt == "curl":
-        assert "${API_SENTINEL_TOKEN" in output and "${API_SENTINEL_X_PRIVATE_CUSTOM" in output
+        assert (
+            "${API_SENTINEL_AUTHORIZATION:?" in output
+            and "${API_SENTINEL_X_PRIVATE_CUSTOM" in output
+        )
         assert "/books/item%20%2F%20%23" in output
         assert "--url-query +limit=1" in output
         assert "--data-raw" in shlex.split(output)
@@ -468,3 +477,96 @@ def test_an_older_comparison_reports_its_volatile_paths_as_unknown():
         assert "Ignored as volatile unknown (this comparison was stored before" in content
     data = json.loads(report_export(report, "json", comparisons=[comparison]).content)
     assert data["comparisons"][0]["volatile_paths"] is None
+
+
+# I-33: a placeholder variable must never be one the tool itself reads.
+
+
+def variables_the_tool_reads():
+    """Collected from the source: whole literals, and the keys given to `choose`."""
+    found, built = set(), []
+    for path in (Path(__file__).resolve().parents[3] / "src").rglob("*.py"):
+        source = path.read_text(encoding="utf-8")
+        found |= set(re.findall(r"""["'](API_SENTINEL_[A-Z0-9_]+)["']""", source))
+        nodes = list(ast.walk(ast.parse(source)))
+        loops = {}
+        for node in nodes:
+            if isinstance(node, ast.For) and isinstance(node.iter, ast.Tuple):
+                pair = isinstance(node.target, ast.Tuple)
+                name = node.target.elts[0] if pair else node.target
+                values = [item.elts[0] if pair else item for item in node.iter.elts]
+                # Loops over other things, such as variables, are not lists of keys.
+                if all(isinstance(value, ast.Constant) for value in values):
+                    loops[name.id] = [value.value for value in values]
+        for node in nodes:
+            if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "choose":
+                key = node.args[1]
+                keys = [key.value] if isinstance(key, ast.Constant) else loops[key.id]
+                found |= {f"API_SENTINEL_{key.upper()}" for key in keys}
+            elif isinstance(node, ast.JoinedStr) and "API_SENTINEL_" in ast.unparse(node):
+                built.append(path.name)
+    # A second place that builds a variable name would need collecting here too.
+    assert built == ["configuration.py"]
+    return found
+
+
+def test_every_variable_the_tool_reads_is_reserved():
+    assert variables_the_tool_reads() == RESERVED_VARIABLES
+
+
+def test_no_export_names_a_variable_the_tool_reads():
+    # One masked query parameter per reserved name, then one configured API key called "token".
+    names = [variable.removeprefix("API_SENTINEL_").lower() for variable in RESERVED_VARIABLES]
+    original = case.model_copy(deep=True)
+    original.request.headers = {}
+    original.request.query = dict.fromkeys(names, "[REDACTED]")
+    auth = AuthConfig(kind="api_key", location="query", name="token", values={"key": "session:a"})
+    item = build(failure, original, None, "http://127.0.0.1:8750", auth)
+
+    whole = report.model_copy(deep=True)
+    whole.run.config.auth = auth
+    curl = failure_export(item, "curl", auth)
+    for content in (curl.content, report_export(whole, "curl", cases=[item]).content):
+        used = set(re.findall(r"\$\{(\w+):\?", content))
+        assert len(used) == len(names) and not used & RESERVED_VARIABLES
+        assert "# Set API_SENTINEL_TOKEN_CREDENTIAL to " in content
+    pytest_file = failure_export(item, "pytest", auth)
+    for content in (pytest_file.content, report_export(whole, "pytest", cases=[item]).content):
+        (table,) = re.findall(r"^VARIABLES = (.+)$", content, re.MULTILINE)
+        used = set(ast.literal_eval(table).values())
+        assert len(used) == len(names) and not used & RESERVED_VARIABLES
+    assert list(curl.placeholders) == ["API_SENTINEL_TOKEN_CREDENTIAL"]
+
+
+@pytest.mark.parametrize(
+    "auth,scheme",
+    [
+        ({"kind": "bearer", "values": {"token": "session:a"}}, "Bearer "),
+        ({"kind": "basic", "values": {"username": "session:a", "password": "session:b"}}, "Basic "),
+        ({"kind": "headers", "values": {"Authorization": "session:a"}}, ""),
+        (
+            {"kind": "api_key", "location": "header", "name": "Authorization",
+             "values": {"key": "session:a"}},
+            "",
+        ),
+    ],
+)  # fmt: skip
+def test_an_authorization_export_reads_its_own_variable(auth, scheme, tmp_path, monkeypatch):
+    original = case.model_copy(deep=True)
+    original.request.headers = {}
+    configured = AuthConfig.model_validate(auth)
+    item = build(failure, original, None, "http://127.0.0.1:8750", configured)
+    exported = failure_export(item, "curl", configured)
+    assert "${API_SENTINEL_AUTHORIZATION:?" in exported.content
+    assert list(exported.placeholders) == ["API_SENTINEL_AUTHORIZATION"]
+
+    file = tmp_path / "test_repro.py"
+    file.write_text(failure_export(item, "pytest", configured).content)
+    generated = runpy.run_path(str(file))
+    monkeypatch.delenv("API_SENTINEL_TOKEN", raising=False)
+    monkeypatch.setenv("API_SENTINEL_AUTHORIZATION", "placeholder-value")
+    (request,) = generated["CASES"]
+    header = generated["credential"](
+        "Authorization", request["headers"]["Authorization"], request["authorization_scheme"]
+    )
+    assert header == scheme + "placeholder-value"

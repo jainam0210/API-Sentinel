@@ -3,19 +3,20 @@
 import json
 from typing import Any
 
+from api_sentinel.security.redact import MASK
 from api_sentinel.store.spec_data import spec_data
 
-from .reproduction import ReplayCase, payload
+from .reproduction import ReplayCase, credential_variable, payload
 
 _TEST = """
 def credential(name, value, authorization_scheme=None):
     if value != "[REDACTED]":
         return value
-    suffix = re.sub(r"[^A-Z0-9]", "_", name.upper())
+    secret = os.environ[VARIABLES[name]]
     if name.lower() == "authorization":
         scheme = "Bearer" if authorization_scheme is None else authorization_scheme
-        return (scheme + " " + os.environ["API_SENTINEL_TOKEN"]).lstrip()
-    return os.environ["API_SENTINEL_" + suffix]
+        return (scheme + " " + secret).lstrip()
+    return secret
 
 
 def validate_schema(value, schema, document):
@@ -134,10 +135,19 @@ def render(cases: list[ReplayCase]) -> str:
             specs.append(reference)
         requests.append({**request, "specification": specs.index(reference)})
     source = json.dumps(requests, ensure_ascii=True, sort_keys=True)
+    masked = {
+        name
+        for request in requests
+        if "skip" not in request
+        for name, value in [*request["headers"].items(), *request["query"], *request["cookies"]]
+        if value == MASK
+    }
+    variables = {name: credential_variable(name) for name in sorted(masked)}
     return (
         '"""API regressions. Requires pytest, httpx, and OpenAPI schema validators."""\n'
-        "import base64\nimport json\nimport os\nimport re\nfrom urllib.parse import urlsplit\n\n"
+        "import base64\nimport json\nimport os\nfrom urllib.parse import urlsplit\n\n"
         "import httpx\nimport pytest\n\n"
         f"SPECS = [json.loads(spec) for spec in {specs!r}]\n"
-        f"CASES = json.loads({source!r})\n" + _TEST
+        f"CASES = json.loads({source!r})\n"
+        f"VARIABLES = {variables!r}\n" + _TEST
     )

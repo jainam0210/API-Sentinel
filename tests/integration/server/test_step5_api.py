@@ -265,19 +265,19 @@ def test_a_group_summary_prefers_the_checks_own_words():
         ),
         (
             {"kind": "headers", "values": {"Authorization": "env:STEP5_KEY"}},
-            "API_SENTINEL_TOKEN", "env:STEP5_KEY", "the value of env:STEP5_KEY",
-            "'Authorization: '\"${API_SENTINEL_TOKEN",
+            "API_SENTINEL_AUTHORIZATION", "env:STEP5_KEY", "the value of env:STEP5_KEY",
+            "'Authorization: '\"${API_SENTINEL_AUTHORIZATION",
         ),
         (
             {"kind": "bearer", "values": {"token": "env:STEP5_KEY"}},
-            "API_SENTINEL_TOKEN", "env:STEP5_KEY", "the value of env:STEP5_KEY",
-            "'Authorization: Bearer '\"${API_SENTINEL_TOKEN",
+            "API_SENTINEL_AUTHORIZATION", "env:STEP5_KEY", "the value of env:STEP5_KEY",
+            "'Authorization: Bearer '\"${API_SENTINEL_AUTHORIZATION",
         ),
         (
             {"kind": "basic", "values": {"username": "env:STEP5_USER", "password": "env:STEP5_KEY"}},
-            "API_SENTINEL_TOKEN", "env:STEP5_USER, env:STEP5_KEY",
+            "API_SENTINEL_AUTHORIZATION", "env:STEP5_USER, env:STEP5_KEY",
             "the base64 of user:password from env:STEP5_USER, env:STEP5_KEY",
-            "'Authorization: Basic '\"${API_SENTINEL_TOKEN",
+            "'Authorization: Basic '\"${API_SENTINEL_AUTHORIZATION",
         ),
     ],
 )  # fmt: skip

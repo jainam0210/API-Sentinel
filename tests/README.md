@@ -245,6 +245,14 @@ automated accessibility and width checks on the changed views in both themes.
 | I-24 Execution section | `fe1`, "I-24" | `fe1.spec.ts`, field help |
 | I-25, I-32 cleanup per project | `fe2`, "I-23, I-25 and I-32" | `fe2.spec.ts`, labelled runs |
 
+## Step 10 acceptance walkthrough issues
+
+| Issue | Test | Fault that must fail |
+|---|---|---|
+| I-33 an Authorization export reads `API_SENTINEL_AUTHORIZATION` | `unit/reports/test_exports.py::test_an_authorization_export_reads_its_own_variable`; `api::test_curl_exports_say_what_each_variable_holds` | Restore the old name |
+| I-33 no export names a variable the tool reads | `unit/reports/test_exports.py::test_no_export_names_a_variable_the_tool_reads` | Remove the suffix |
+| I-33 the reserved list matches the reads in the code | `unit/reports/test_exports.py::test_every_variable_the_tool_reads_is_reserved` | Read a new `API_SENTINEL_*` variable |
+
 ## Step 8 review findings (lane DATA)
 
 | Finding | Test |

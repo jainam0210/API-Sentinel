@@ -533,7 +533,7 @@ def test_include_secrets_resolves_current_env_for_confirmed_curl_stdout_only(tmp
     monkeypatch.setenv("CURL_FIXTURE_CREDENTIAL", secret)
     command = ["report", run_id, "--format", "curl"]
     default = runner.invoke(main.app, command)
-    assert default.exit_code == 0 and "${API_SENTINEL_TOKEN" in default.stdout
+    assert default.exit_code == 0 and "${API_SENTINEL_AUTHORIZATION:?" in default.stdout
     assert runner.invoke(main.app, [*command, "--include-secrets"], input="y\n").exit_code == 2
     assert runner.invoke(main.app, [*command, "--yes-include-secrets"]).exit_code == 2
     explicit = ["--include-secrets", "--yes-include-secrets"]

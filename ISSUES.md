@@ -68,3 +68,8 @@ give the kind. Each entry keeps its original wording, followed by its status, it
   - **Fixed in Step 5.** D-log-58. Tests: `tests/integration/cli/test_step5_cli.py::test_cli_targets_are_named_after_the_full_base_url`.
 - I-32 [ux] Retention is per project but nothing says so; the CLI silently files runs under its own project, so GC "does nothing" from the user's point of view · Settings / CLI / README · say "per project" in Settings and in GC output; let `test --save` choose the project (--project NAME) and print which project it used
   - **Fixed in Step 5.** D-log-57. Tests: `tests/integration/server/test_step5_api.py::test_cleanup_is_reported_per_project`, `web/src/fe2.test.tsx`, `web/e2e/fe2.spec.ts`.
+
+## Step 10 acceptance walkthrough issues
+
+- I-33 [ux] cURL, pytest and other exports name the placeholder variable for the Authorization header API_SENTINEL_TOKEN, the same name as the server's access token, so exporting it and then starting `api-sentinel serve` in that shell turns token authentication on by accident · exports · derive the name from the header like the others (API_SENTINEL_AUTHORIZATION), and never emit a name the tool itself reads
+  - **Fixed in Step 10.** D-log-87. Tests: `tests/unit/reports/test_exports.py`, "I-33", `tests/integration/server/test_step5_api.py::test_curl_exports_say_what_each_variable_holds`.
