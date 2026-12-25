@@ -11,7 +11,7 @@ def test_run_directories_are_ignored_and_evidence_files_are_not(tmp_path):
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     run = "bench/results/raw/discovery-20270101T000000.000000Z"
     ignored = [f"{run}/env.json", f"{run}/seed-1/stateful/requests.jsonl"]
-    kept = [f"{run}.evidence.tar.zst", "bench/results/raw/step3a-worker-rss.json"]
+    kept = [f"{run}.evidence.tar.zst", "bench/results/raw/worker-rss.json"]
 
     found = subprocess.run(
         ["git", "-c", "core.excludesFile=", "check-ignore", *ignored, *kept],

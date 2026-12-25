@@ -69,9 +69,14 @@ def peak_rss(pid):
 def test_demo_worker_rss(bookstore):
     """Record evidence with this command. Without the variable nothing is written.
 
-    API_SENTINEL_RAW_OUTPUT=bench/results/raw/step3a-worker-rss.json \\
+    API_SENTINEL_RAW_OUTPUT=/path/to/worker-rss.json \\
         .venv/bin/pytest -q -m slow tests/e2e/test_bookstore_flow.py::test_demo_worker_rss
+
+    API_SENTINEL_RSS_REQUESTS lowers the request limit for the dry run of
+    scripts/bench_final.sh. Such a trial is recorded with acceptance false.
     """
+    requests = int(os.environ.get("API_SENTINEL_RSS_REQUESTS", "2050"))
+    acceptance = requests >= 2050
     app = create_app()
     with TestClient(app, base_url="http://127.0.0.1/api/v1/") as client:
         pid = client.post("projects", json={"name": "Memory"}).json()["id"]
@@ -120,7 +125,7 @@ def test_demo_worker_rss(bookstore):
                 "rate_limit_rps": 200,
                 "concurrency": 4,
                 "max_examples_per_op": 25,
-                "max_requests_total": 2050,
+                "max_requests_total": requests,
                 "max_run_seconds": 180,
             },
         }
@@ -138,6 +143,7 @@ def test_demo_worker_rss(bookstore):
         run = client.get("runs/" + rid).json()
         phases = Counter(case["phase"] for case in client.get(f"runs/{rid}/cases").json())
         evidence = {
+            "acceptance": acceptance,
             "cases": run["cases"],
             "status": run["status"],
             "peak_rss_bytes": peak,
@@ -155,8 +161,10 @@ def test_demo_worker_rss(bookstore):
             "cpus": psutil.cpu_count(),
         }
         print(json.dumps(evidence))
-        assert run["cases"] >= 2000 and run["status"] == "completed"
-        assert {"positive", "negative", "boundary", "stateful", "performance"} <= phases.keys()
+        assert run["cases"] and run["status"] == "completed"
+        if acceptance:
+            assert run["cases"] >= 2000
+            assert {"positive", "negative", "boundary", "stateful", "performance"} <= phases.keys()
         assert 0 < peak < 600_000_000
         # Publish evidence only for a trial that met every requirement.
         if output := os.environ.get("API_SENTINEL_RAW_OUTPUT"):

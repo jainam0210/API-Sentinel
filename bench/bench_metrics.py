@@ -95,6 +95,64 @@ def first_detection(
     return found, candidates
 
 
+def recall_at_common_requests(detections: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Score one seed's approaches after the same number of requests, keyed by run ID.
+
+    The request budget is a ceiling, so approaches send different numbers of requests. The
+    common count is the smallest number that any of them sent. A defect counts when its first
+    detection came at or before that request.
+    """
+    common = min(row["requests"] for row in detections)
+    scores = {}
+    for row in detections:
+        eligible = row["eligible"]
+        first = [row["defects"][name]["requests"] for name in eligible if name in row["defects"]]
+        if row["requests"] == common:
+            found: int | None = len(first)
+        elif None in first:
+            found = None  # An unplaced detection could fall on either side of the count.
+        else:
+            found = sum(position <= common for position in first)
+        scores[row["run_id"]] = {
+            "common_requests": common,
+            "defects_at_common_requests": found,
+            "recall_at_common_requests": None if found is None else ratio(found, len(eligible)),
+        }
+    return scores
+
+
+def recall_table(rows: list[dict[str, Any]]) -> str:
+    """Markdown in which no recall figure appears without its request count."""
+
+    def cell(metric: dict[str, float] | None, digits: int) -> str:
+        if metric is None:
+            return "unavailable"
+        return f"{metric['mean']:.{digits}f} ± {metric['std']:.{digits}f}"
+
+    lines = [
+        "Mean ± sample standard deviation over seeds. The request budget is a ceiling, not the",
+        "number sent. The common count is the smallest number of requests that any completed",
+        "approach in the table sent in the same seed.",
+        "",
+        "| Approach | Seeds | Recall | Requests used | Range | Recall at common count | Common count |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for result in aggregate(rows):
+        metrics = result["metrics"]
+        used = [
+            row["metrics"]["requests"]
+            for row in rows
+            if row["status"] == "completed" and row["approach"] == result["approach"]
+        ]
+        lines.append(
+            f"| {result['approach']} | {result['trials']} | {cell(metrics.get('recall'), 3)} "
+            f"| {cell(metrics['requests'], 0)} | {min(used)}–{max(used)} "
+            f"| {cell(metrics.get('recall_at_common_requests'), 3)} "
+            f"| {cell(metrics.get('common_requests'), 0)} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
 def review_counts(candidates: list[dict[str, Any]]) -> dict[str, int]:
     return {
         "false_positive_candidates": len(candidates),
@@ -139,6 +197,7 @@ def review_run(directory: Path, labels_path: Path) -> None:
             "dataset": metadata["dataset"],
             "suite": metadata["suite"],
             "complete": original_summary["complete"],
+            "publishable": original_summary.get("publishable", False),
             "results": aggregate(trials),
         },
     )

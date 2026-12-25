@@ -12,6 +12,52 @@ PATH="$PWD/.bin:$PATH" uv run python bench/run_bench.py --suite diff --seeds 5
 uv run python bench/run_bench.py --suite discovery --seeds 5 --manual-command /absolute/path/to/adapter
 ```
 
+## Final runs
+
+`scripts/bench_final.sh` produces the published evidence. Commit everything first, close heavy
+programs, then run it once from the repository root:
+
+```sh
+scripts/bench_final.sh
+```
+
+It writes `bench/results/raw/final-<UTC timestamp>/` and runs these steps in order:
+
+| Step | Scope |
+| --- | --- |
+| Dev set | Discovery with all six approaches, minimization, stateful, regression and diff. Seeds 1–5, default budget |
+| Performance and memory | The perf suite with seeds 1–3, and three trials of the slow test `test_demo_worker_rss` |
+| Held-out library set | Discovery, minimization, stateful, regression and diff. Seeds 1–5, default budget |
+| Petstore | One positive, negative and boundary smoke of at most 500 requests against the container on 127.0.0.1 |
+
+Held-out discovery has five approaches, because the manual baseline tests only the bookstore. The
+perf suite is not repeated there: it measures the tool on `GET /health`, not the API.
+
+Before the first step, the script prints the git SHA and the five busiest processes. It stops if
+the worktree has changed or untracked files, if a process uses more than 50% of one core, if a
+tool or the Petstore image is missing, or if a `final-*/held-out` directory already exists. It
+ignores `API_SENTINEL_*` and `BENCH_*` variables from the shell. Each suite starts and stops its
+own demo app, and the script starts and removes the Petstore container.
+
+A failed step does not stop the dev steps after it. The held-out set and Petstore are then
+skipped, so that the single held-out run is not spent on a broken setup. The script exits nonzero
+if any step failed. `logs/` has one log per step, `steps.tsv` the exit codes, and `index.json`,
+written last, the size and sha256 of every other file.
+
+`BENCH_FINAL_DRY_RUN=1 scripts/bench_final.sh` checks the plumbing on the dev set with one seed
+and small budgets. It accepts a dirty worktree, and its results are never publishable. Delete its
+`final-dry-run-*` directory afterwards.
+
+### Publishable results
+
+`--publish` marks a suite's `summary.json` with `publishable: true`. The harness refuses it when
+the worktree has changed or untracked files, and withdraws it when the commit or worktree changes
+during the run or a trial fails. Quote a figure only if `publishable` is true and `env.json` shows
+`tracked_worktree_dirty: false`. Runs from before Step 7 do not qualify. They are in
+[results/archive/pre-step7](results/archive/pre-step7/README.md).
+
+## Single suites
+
 The suite names are `discovery`, `minimization`, `stateful`, `regression`,
 `diff`, `perf`, and `all`. `--seeds N` runs seeds 1 through N. The default is
 five seeds and a 2,000-request ceiling per approach. All live traffic goes to
@@ -31,7 +77,24 @@ a dev-only diagnostic at the default 2,000-request ceiling. Each trial enforces
 the request ceiling in the CLI and at the fixture.
 A phase can finish before it consumes the ceiling. Request counts include actual
 demo traffic from generation, shrinking and replay within that phase. Explicit
-post-run replays have their own scoped budgets.
+post-run replays have their own scoped budgets. A run that reaches the time limit
+instead is an error, because machine speed would then set its request count.
+
+## Recall and requests
+
+The request budget is a ceiling, not the number sent. Approaches stop at different counts, so
+recall "at 2,000 requests" would be wrong. Each suite with seeded defects writes `recall.md`,
+which shows every recall figure beside the requests used, and again at a common request count:
+
+- The common count is the smallest number of requests that any completed approach sent in that
+  seed. `trials.jsonl` has it as `common_requests`.
+- `recall_at_common_requests` counts the defects whose first detection came at or before that
+  request. `detections.jsonl` holds those positions, so the figure can be recomputed.
+
+In dev discovery the manual baseline sets the common count. It sends about 75 requests, so the
+figure compares the approaches early in their runs. The held-out set has no manual baseline, so
+its common count is much higher and must not be compared with the dev one. The score cuts each
+finished run at the common count. A run configured with that budget could choose other inputs.
 
 ## Measurements
 
@@ -48,9 +111,8 @@ The public CLI supplies final minimization and reproducibility statuses.
 Phase-isolated shrink time and attempt counts remain unavailable and appear as
 null in the raw records. The CLI timings include interpreter, renderer, and
 process startup where labelled. The public CLI interface does not expose supervised-worker
-RSS. The slow test `test_demo_worker_rss` measures it, and its latest recorded
-[worker trial](results/raw/step3a-worker-rss.json) ran every phase for 2,047
-cases with a 196.9 MB peak, on an earlier revision than the comparison. The
+RSS. The slow test `test_demo_worker_rss` measures it over at least 2,000 cases, and
+the final runs repeat it three times. The
 stateful suite measures the ordinary link-driven phase. The confirmed CRUD
 lifecycle is a separate option, covered against the bookstore by
 `tests/e2e/test_bookstore_flow.py::test_cli_confirmed_lifecycle` and not part of
@@ -61,9 +123,6 @@ these figures.
 The engine was changed in response to dev results (D-log-36, D-log-44 and
 D-log-47), so every dev figure is **dev-tuned**. It is not an estimate for an
 unseen API. The held-out set has not been run.
-
-Evidence to publish comes from a committed revision: `env.json` must show the
-commit in `git_sha` and `tracked_worktree_dirty` false.
 
 Two five-seed runs of one source tree on the same machine, without the manual
 baseline (25 trials each), were compared on 2026-12-23:
@@ -81,12 +140,22 @@ runs cannot be checked from the repository.
 
 ## What gets committed
 
-Git ignores every run directory under `bench/results/raw/`. Run directories
-committed before this rule stay tracked. From Step 7, each published run commits
-compact evidence only, as compressed files directly in `bench/results/raw/`: the
-per-run results JSONL, `env.json`, the aggregates and the per-defect tables. The
-full traces are packed as a `.tar.zst` file and attached to the release, and the
-file's sha256 is recorded here.
+Git ignores every run directory under `bench/results/raw/` (D-log-52). A published run commits
+one compressed file directly in that folder. It holds `index.json`, the logs, and each suite's
+`env.json`, results JSONL, `summary.json` and `recall.md`, without the per-request traces in
+`seed-*/`. The full directory is packed separately and attached to the release, and its sha256 is
+recorded here.
+
+```sh
+run=final-<UTC timestamp>
+tar --zstd -cf "bench/results/raw/$run.evidence.tar.zst" -C bench/results/raw \
+  --exclude='seed-*' --exclude='run.corpus.json' "$run"
+tar --zstd -cf "$HOME/$run.traces.tar.zst" -C bench/results/raw "$run"
+sha256sum "$HOME/$run.traces.tar.zst"
+```
+
+`index.json` in the committed file also lists the sha256 of every trace, so the release file can be
+checked against it.
 
 No release asset exists yet, so no sha256 is recorded.
 
@@ -94,7 +163,7 @@ No release asset exists yet, so no sha256 is recorded.
 
 Each execution writes `bench/results/raw/<suite>-<UTC timestamp>/`. Use
 `--output-root` to write elsewhere. Each directory holds `env.json`,
-`commands.jsonl`, `trials.jsonl`, `summary.json`, and raw CLI JSON reports
+`commands.jsonl`, `trials.jsonl`, `summary.json`, `recall.md` where defects are seeded, and raw CLI JSON reports
 and fixture request JSONL by seed and approach. Environment metadata includes
 CPU, RAM, operating system, Python and installed packages, git SHA and tracked
 worktree status. The suite directory belongs to one dataset.
@@ -189,6 +258,7 @@ emit empty lists when its tests pass.
 | --- | --- |
 | SPEC §§7–8, held-out contract and every defect witness | `tests/demo/test_library.py` |
 | SPEC §8, absolute budget, representative joins, seed summaries, schema-valid generation | `tests/demo/test_benchmark_harness.py` |
+| R-28 and R-31, recall at a common request count, publishable results, the final script's order, refusals and index | `tests/demo/test_bench_final.py` |
 | SPEC §8, raw evidence and all six scenario drivers | `make bench-smoke` |
 | SPEC §§7–8, complete dev spec-pair corpus and importer-compatible YAML | `tests/demo/test_spec_pairs.py` and `bench/run_bench.py --suite diff --seeds 1` |
 | SPEC §7, local service startup and Petstore digest | `make demo-library PORT=8082` and `make petstore`, then fetch the local OpenAPI documents |

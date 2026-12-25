@@ -71,7 +71,7 @@ The browser checks cover the desktop layout. Manual accessibility and narrow-scr
 
 - F-02, F-05, F-09–F-12, F-14–F-16, F-19 and F-21 use integration/test_round1.py. It runs the installed CLI, in-memory session transfer, real subprocess, SSE, all eight run formats, failure downloads, replay and performance threshold. The credential test includes a reference-shaped value, SQLite and WAL, logs, corpus, regression JSON and confirmed stdout.
 - F-11 uses integration/engine/test_run.py::test_minimized_capture_replays for strict reduction, retained trigger and three matching replays.
-- F-07 uses e2e/test_bookstore_flow.py for linked execution. F-16 memory acceptance is listed under Step 3A below. bench/results/raw/step2m-worker-rss.json is a historical trial of the health operation only.
+- F-07 uses e2e/test_bookstore_flow.py for linked execution. F-16 memory acceptance is listed under Step 3A below. bench/results/archive/pre-step7/step2m-worker-rss.json is a historical trial of the health operation only.
 - F-01, F-02 and F-16 use integration/test_round1.py::test_live_import_admission_and_killed_worker_recovery for URL denial and explicit origin permission, two simultaneous submissions, cancellation and recovery of partial data after process death. integration/server/test_live_api.py::test_typed_gc_preserves_summary_and_corpus verifies actual pruning and idempotence.
 - F-04–F-06, F-11, F-14, F-16, F-17, F-19 and F-21 use e2e/test_bookstore_flow.py::test_bookstore_cli and web/e2e/shell.spec.ts. Both exercise the defective bookstore with seed 42, authenticated requests, three strategies, policy failures, exports, replay and cancellation. The browser also compares the two saved runs.
 
@@ -106,7 +106,7 @@ Paths are relative to tests/. Each fault was observed failing in a temporary cop
 | F-07 | integration/engine/test_stateful.py::test_stopped_stored_replay_cleans_up. Every request limit from 1 to 13, with inferred and declared links | Skip replay teardown or its reservation |
 | F-07, F-11 | integration/engine/test_stateful.py, sequence, stored sequence, unshrunk, minimized and incomplete replay tests. Three answered attempts, fresh identifiers, all three labels, no label evidence after zero, one or two attempts | Reuse stale identifiers, replay twice, keep partial attempts, or drop the shared measurement |
 | F-15 | integration/engine/test_stateful.py, performance tests. Duration stop, measured rate within 1.1 times the limit, safe methods, label and ceilings | Double the rate, include writes, or lose the duration stop |
-| F-16 | e2e/test_bookstore_flow.py::test_demo_worker_rss (slow). At least 2,000 cases over all phases through the real worker. Peak is the kernel VmHWM value. The docstring has the command that writes bench/results/raw/step3a-worker-rss.json after every assertion passes | Hold 700 MB in the worker |
+| F-16 | e2e/test_bookstore_flow.py::test_demo_worker_rss (slow). At least 2,000 cases over all phases through the real worker. Peak is the kernel VmHWM value. The docstring has the command that records a trial after every assertion passes. `API_SENTINEL_RSS_REQUESTS` below 2,050 is for the benchmark dry run and records `acceptance: false` | Hold 700 MB in the worker |
 
 ## Step 3 lane B
 
@@ -296,3 +296,17 @@ Paths are under `integration/`.
 | D-log-74 throttling every request to an operation or run exits 3 and names the operations | `integration/cli/test_step8_gates.py::test_a_target_that_throttles_every_request_is_incomplete`, `::test_one_other_answer_is_enough_not_to_be_throttled`, `::test_a_mix_of_throttling_and_silence_is_incomplete_too` |
 | D-log-75 stored reports and exports list an unevaluated threshold, also after retention | `integration/cli/test_step8_gates.py::test_the_stored_report_keeps_an_unevaluated_threshold` |
 | D-log-76 the server treats all of `127.0.0.0/8` as loopback | `integration/server/test_origin.py::test_every_loopback_address_is_local_without_a_token`, `::test_serve_binds_any_loopback_address_without_a_token` |
+
+## Step 7 benchmark preparation
+
+Each fault was observed failing in a temporary copy. All tests are in `demo/test_bench_final.py`.
+
+| Requirement | Test | Fault that must fail |
+|---|---|---|
+| R-28 recall at the smallest request count in a seed, checked by hand | `::test_recall_at_the_common_count_matches_a_hand_calculation`, `::test_a_detection_without_a_position_is_not_guessed`, `::test_common_recall_reaches_the_trials_and_the_summary` | Use the largest count, or exclude a detection at the count itself |
+| R-28 no recall without its request counts | `::test_every_recall_is_printed_beside_its_request_counts` | |
+| A run stopped by time is an error | `::test_a_run_cut_short_by_time_is_an_error` | Accept the run |
+| R-31 publishable results need a clean, unchanged worktree | `::test_publishable_results_are_refused_from_a_dirty_tree`, `::test_a_tree_that_changes_during_the_run_is_not_publishable`, `::test_publish_arguments` | Skip either check, or ignore untracked files |
+| Final script: order, seeds, index, one held-out run, unset variables | `::test_the_final_script_runs_every_step_once_and_indexes_it` | Allow a second held-out run, or keep the variables |
+| Final script: a failed dev step skips the held-out set | `::test_a_failed_dev_suite_keeps_the_held_out_set_unspent` | Continue after the failure |
+| Final script: preflight refusals, busy machine, dry run | `::test_the_final_script_stops_before_any_run`, `::test_a_busy_process_stops_the_final_run`, `::test_a_dry_run_is_small_dev_only_and_never_publishable` | Lose the preflight exit code |

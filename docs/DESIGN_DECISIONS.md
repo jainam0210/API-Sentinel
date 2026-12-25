@@ -1279,3 +1279,26 @@ answers 409.
 ## D-log-79 — A baseline supplies the default seed
 
 An explicitly chosen seed wins.
+
+## D-log-80 — Final benchmarks are published once, from a clean commit
+
+This closes the reporting part of R-28 and R-31.
+
+- Recall is reported beside the requests used and again at a common count, the smallest number of
+  requests any approach sent in the seed (Jainam's definition). The alternative was raising the
+  example counts until every approach reaches the budget, which changes the approaches. The
+  trade-off is that the manual baseline sends about 75 requests and sets the dev count, so the
+  figure says little about longer runs.
+- The time limit has more headroom (80 s instead of 40 s at 2,000 requests), and a run that still
+  reaches it is an error. Earlier dev runs took up to 31 s. Accepting a cut run would let machine
+  speed set recall.
+- `--publish` needs a worktree without changed or untracked files, before and after the run. An
+  untracked file can change behaviour as much as a tracked one.
+- `scripts/bench_final.sh` refuses a second held-out run and skips that set when a dev step
+  failed. The alternative, running every step regardless, could spend the only held-out run on a
+  broken setup. If a held-out step itself fails, the owner decides what happens next.
+- Held-out discovery runs without a manual baseline, because none was written for that API, and
+  the perf suite runs on dev only, because it measures the tool.
+- Runs committed before Step 7 are in `bench/results/archive/pre-step7/` and must not be quoted.
+  This replaces "stay tracked" in D-log-52. The alternative was deleting them, which would break
+  the evidence behind earlier reviews.

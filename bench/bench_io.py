@@ -108,6 +108,23 @@ def write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
             print(json.dumps(row, sort_keys=True, allow_nan=False), file=stream)
 
 
+def git(*args: str) -> str:
+    # Reading the state must not take the index lock from the owner's own git commands.
+    return subprocess.check_output(["git", "--no-optional-locks", *args], cwd=ROOT, text=True)
+
+
+def worktree() -> dict[str, Any]:
+    return {
+        "git_sha": git("rev-parse", "HEAD").strip(),
+        "tracked_worktree_dirty": bool(git("diff", "HEAD", "--name-only")),
+        "untracked_files": len(git("ls-files", "--others", "--exclude-standard").splitlines()),
+    }
+
+
+def is_clean(tree: dict[str, Any]) -> bool:
+    return not tree["tracked_worktree_dirty"] and not tree["untracked_files"]
+
+
 def environment() -> dict[str, Any]:
     cpu = platform.processor() or platform.machine()
     proc_cpuinfo = Path("/proc/cpuinfo")
@@ -117,8 +134,6 @@ def environment() -> dict[str, Any]:
             if name.strip() == "model name":
                 cpu = value.strip()
                 break
-    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    dirty = subprocess.run(["git", "diff", "HEAD", "--quiet"], cwd=ROOT, check=False)
     return {
         "cpu": cpu,
         "cpu_logical": psutil.cpu_count(),
@@ -129,9 +144,7 @@ def environment() -> dict[str, Any]:
         "package_versions": {
             dist.metadata["Name"]: dist.version for dist in importlib.metadata.distributions()
         },
-        "git_sha": sha,
-        "tracked_worktree_dirty": dirty.returncode != 0,
-    }
+    } | worktree()
 
 
 @dataclass
@@ -267,7 +280,8 @@ def config(
             "max_requests_total": budget,
             "max_examples_per_op": examples
             or max(1, min(10000, budget // (8 * max(1, len(phases))))),
-            "max_run_seconds": min(7200, max(30, budget // rate + 20)),
+            # Room for a slow machine. execute() rejects a run that reaches this limit.
+            "max_run_seconds": min(7200, budget // rate + 60),
             "request_timeout_s": 4,
             "rate_limit_rps": rate,
             "concurrency": concurrency,

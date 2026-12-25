@@ -1,0 +1,10 @@
+# One bounded smoke of the local Petstore container, used by scripts/bench_final.sh.
+# Petstore has no seeded defects, so this run has no recall figure.
+seed = 1
+strategies = "positive,negative,boundary"
+
+[limits]
+max_requests_total = 500
+max_examples_per_op = 5
+rate_limit_rps = 50
+max_run_seconds = 120

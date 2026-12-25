@@ -10,7 +10,8 @@ Those that touch the same code or topic but fail differently stay separate and l
 
 ## Findings
 
-Step 8 fixed 30 findings. Jainam deferred R-28 and R-31 to Step 7. **FIXED** names the test that
+Step 8 fixed 30 findings. Jainam deferred R-28 and R-31 to Step 7, which fixed the reporting (D-log-80).
+The final benchmark runs are still to come. **FIXED** names the test that
 covers the failure scenario, under `tests/` unless it says `web/`. The sections below describe the
 code as reviewed, before the fixes.
 
@@ -43,10 +44,10 @@ code as reviewed, before the fixes.
 | R-25 | Medium | C-09 | Finishing a large run locks out other writers | Reproduced; slot leak read | FIXED: `unit/store/test_ownership.py::test_another_writer_succeeds_while_a_run_is_summarized`, `unit/server/test_supervisor.py::test_a_locked_database_does_not_keep_the_worker_slot` |
 | R-26 | Medium | C-11 | `unsupported_validation` cannot occur | Read | FIXED: `unit/analysis/test_classification_grouping.py::test_an_unsupported_construct_only_excuses_the_checks_it_affects`, `integration/cli/test_step8_lane_data.py::test_a_check_on_an_unsupported_construct_is_not_a_violation` |
 | R-27 | Medium | C-12 | The compatibility matrix is claimed but does not exist | Read | FIXED: `unit/spec/test_compatibility.py::test_the_published_matrix_is_current` |
-| R-28 | Medium | C-13 | "Same budget" is a ceiling, and spend differs by more than three times | Read from raw files | DEFERRED to Step 7: benchmark reporting, regenerated from a clean commit |
+| R-28 | Medium | C-13 | "Same budget" is a ceiling, and spend differs by more than three times | Read from raw files | FIXED: `demo/test_bench_final.py::test_recall_at_the_common_count_matches_a_hand_calculation`, `demo/test_bench_final.py::test_every_recall_is_printed_beside_its_request_counts` |
 | R-29 | Low | C-14 | A web page can trigger cleanup on a tokenless loopback server | Reproduced | FIXED: `integration/server/test_origin.py::test_a_foreign_origin_cannot_change_state` |
 | R-30 | Low | C-15 | Two safety rules are untested | Reproduced | FIXED: `security/test_refs.py::test_depth_counts_a_chain_that_was_already_measured`, `unit/store/test_ownership.py::test_a_minimized_case_outside_the_corpus_survives_retention` |
-| R-31 | Low | C-16 | Committed benchmark evidence does not meet the stated rule | Read | DEFERRED to Step 7: benchmark reporting, regenerated from a clean commit |
+| R-31 | Low | C-16 | Committed benchmark evidence does not meet the stated rule | Read | PARTLY FIXED: old runs archived, and `demo/test_bench_final.py::test_publishable_results_are_refused_from_a_dirty_tree`. OPEN until the final runs exist |
 | R-32 | Low | X-17 | The run URL fallback can break unnoticed | Reproduced | FIXED: `web/src/fe2.test.tsx`, "R-32: runs that carry only their target configuration are still told apart by URL" |
 
 ## High

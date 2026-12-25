@@ -36,8 +36,11 @@ from bench.bench_io import (
     config,
     environment,
     fixture,
+    is_clean,
     read_json,
+    read_jsonl,
     read_yaml,
+    worktree,
     write_cases,
     write_json,
     write_jsonl,
@@ -51,6 +54,8 @@ from bench.bench_metrics import (
     ordinal,
     ratio,
     raw_scalar_changes,
+    recall_at_common_requests,
+    recall_table,
     regression_signals,
     review_counts,
     review_run,
@@ -182,6 +187,8 @@ def execute(
         or target.rejected_over_budget
     ):
         raise RuntimeError(f"{name}: CLI exceeded or ignored the request budget")
+    if any(phase["stopped"] == "time" for phase in report["phases"]):
+        raise RuntimeError(f"{name}: stopped by the time limit, so machine speed set its requests")
     return Run(
         work, report, corpus["cases"], target, command, cfg, started_monotonic, finished_monotonic
     )
@@ -297,6 +304,7 @@ def report_detection(
             "seed": trial.seed,
             "approach": name,
             "run_id": run_id,
+            "requests": len(run.target.requests),
             "defects": found,
             "eligible": sorted(eligible),
         },
@@ -318,6 +326,17 @@ def report_detection(
         metrics[f"requests_to_{defect}"] = evidence["requests"]
         metrics[f"seconds_to_{defect}"] = evidence["seconds"]
     return metrics, reps
+
+
+def add_common_recall(output: Path, seed: int, rows: list[dict[str, Any]]) -> None:
+    """Add the common-count scores once every approach in the seed has finished."""
+    path = output / "detections.jsonl"
+    if not path.exists():
+        return
+    scores = recall_at_common_requests([row for row in read_jsonl(path) if row["seed"] == seed])
+    for row in rows:
+        row["metrics"].update(scores.get(row.get("run_id"), {}))
+    write_jsonl(output / "trials.jsonl", rows)
 
 
 def record_detection_trial(
@@ -925,7 +944,14 @@ def run_suite(
     output_root: Path,
     manual_command: Path | None,
     baseline_path: Path | None = None,
+    publish: bool = False,
 ) -> Path:
+    tree = worktree()
+    if publish and not is_clean(tree):
+        raise RuntimeError(
+            "Publishable results need a clean worktree. Commit or remove changed and untracked "
+            "files, or run without --publish."
+        )
     timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
     output = output_root / f"{suite}-{timestamp}"
     output.mkdir(parents=True)
@@ -955,14 +981,26 @@ def run_suite(
         for seed in range(1, seeds + 1):
             try:
                 suites[suite](Trial(runner, dataset, seed, budget, smoke, rows))
+                add_common_recall(output, seed, rows)
             except (OSError, RuntimeError, KeyError, ValueError) as error:
                 append_jsonl(output / "errors.jsonl", {"seed": seed, "error": str(error)})
                 failures.append(f"seed {seed}: {error}")
-    summary = aggregate(rows)
+    if publish and worktree() != tree:
+        failures.append("the worktree or commit changed during the run")
     write_json(
         output / "summary.json",
-        {"dataset": dataset.name, "suite": suite, "complete": not failures, "results": summary},
+        {
+            "dataset": dataset.name,
+            "suite": suite,
+            "complete": not failures,
+            "publishable": publish and not failures,
+            "results": aggregate(rows),
+        },
     )
+    if (output / "detections.jsonl").exists():
+        table = recall_table(rows)
+        (output / "recall.md").write_text(table, encoding="utf-8")
+        print(table, flush=True)
     if failures:
         raise RuntimeError(f"{suite} failed; evidence in {output}: {', '.join(failures)}")
     print(
@@ -1007,7 +1045,12 @@ def main() -> int:
     parser.add_argument(
         "--automated-only",
         action="store_true",
-        help="diagnose dev discovery without a manual baseline",
+        help="run discovery without a manual baseline (diagnostic on dev)",
+    )
+    parser.add_argument(
+        "--publish",
+        action="store_true",
+        help="mark results publishable; refused unless the worktree is clean",
     )
     options = parser.parse_args()
     if options.review_run is not None:
@@ -1026,12 +1069,11 @@ def main() -> int:
     if options.smoke and (options.dataset != "dev" or options.seeds != 1 or options.budget > 48):
         parser.error("--smoke requires the dev dataset, one seed and a budget of 48 or less")
     if options.automated_only and (
-        options.suite != "discovery"
-        or options.dataset != "dev"
-        or options.manual_command
-        or options.baseline_path
+        options.suite != "discovery" or options.manual_command or options.baseline_path
     ):
-        parser.error("--automated-only requires dev discovery without --manual-command")
+        parser.error("--automated-only requires discovery without a manual baseline")
+    if options.publish and (options.smoke or (options.automated_only and options.dataset == "dev")):
+        parser.error("--publish excludes --smoke and dev discovery without the manual baseline")
     if options.baseline_path is not None and (
         options.suite not in {"all", "discovery"} or options.dataset != "dev"
     ):
@@ -1041,7 +1083,7 @@ def main() -> int:
         options.smoke or options.manual_command or options.automated_only or baseline_path
     ):
         if options.dataset != "dev":
-            parser.error("held-out discovery requires its own --manual-command")
+            parser.error("held-out discovery requires --automated-only or its own --manual-command")
         baseline_path = ROOT / "bench/manual_baseline"
     manual = options.manual_command.absolute() if options.manual_command else None
     for suite in SUITES if options.suite == "all" else (options.suite,):
@@ -1055,6 +1097,7 @@ def main() -> int:
                 options.output_root.resolve(),
                 manual,
                 baseline_path,
+                options.publish,
             )
         except (OSError, RuntimeError, ValueError) as error:
             print(error, file=sys.stderr)
