@@ -25,10 +25,11 @@ or an AI model.
 
 ## Install
 
-You need Linux on amd64, Python 3.12 with [uv](https://docs.astral.sh/uv/), Node 22 and pnpm 12. From a clone
-of this repository:
+You need Linux on amd64, Python 3.12 with [uv](https://docs.astral.sh/uv/), Node 22 and pnpm 12.
 
 ```sh
+git clone https://github.com/jainam0210/API-Sentinel.git
+cd API-Sentinel
 uv sync
 pnpm -C web install
 scripts/install_oasdiff.sh
@@ -73,8 +74,8 @@ project `CLI runs`.
 
 To run the same test from the dashboard:
 
-1. Export `BOOK_KEY` and `BOOK_BEARER`, as above, in the terminal where you start `make dev`. The server reads
-   them from its own environment.
+1. Stop `make dev` if it is running. Export `BOOK_KEY` and `BOOK_BEARER`, as above, in its terminal and start it
+   again. The server reads them from its own environment.
 2. Under **Projects**, import `demo/specs/v1.yaml` and add `http://127.0.0.1:8081` as a target.
 3. In the run form, set **Authentication type** to **Custom headers** and enter these two lines:
 
@@ -436,6 +437,9 @@ make check                                      # lint, types, unit and integrat
 pnpm -C web exec playwright install chromium    # once, before make e2e
 make e2e                                        # CLI and browser tests
 ```
+
+`make check` takes several minutes. Some web tests have time limits and can fail when other programs keep the
+processor busy, so run it on a quiet machine.
 
 `make media` records the images on this page and needs ffmpeg.
 
