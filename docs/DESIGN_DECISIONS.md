@@ -73,6 +73,7 @@ index say where that happened.
 - [54](#d-log-54--secrets-are-at-least-eight-characters-identifiers-are-not-secrets) Secrets are at least eight characters; identifiers are not secrets
 - [88](#d-log-88--the-header-field-names-the-line-form-instead-of-reading-toml) The header field names the line form instead of reading TOML
 - [89](#d-log-89--a-header-name-masks-a-key-in-data-never-a-field-of-a-record) A header name masks a key in data, never a field of a record
+- [90](#d-log-90--a-header-reference-has-one-equals-sign) A header reference has one equals sign
 - [58](#d-log-58--local-and-test-targets-are-written-to-by-default) Local and test targets are written to by default
 - [64](#d-log-64--specifications-are-masked-by-their-structure) Specifications are masked by their structure
 - [69](#d-log-69--writes-from-other-origins-are-refused) Writes from other origins are refused
@@ -1597,3 +1598,17 @@ records. A header called `Seed` turned the number in `seed` into the mask, so bu
   to accept them.
 - The trade-off is two kinds of masking to keep apart. A test compares every record field name with the mask.
 - Rows stored before this fix are not rewritten.
+
+## D-log-90 — A header reference has one equals sign
+
+This fixes I-36. The dashboard split a line at each `=` and kept the first two parts, so `X=env:A=junk` became
+`X=env:A`. The line is now refused and the message gives its number.
+
+The server takes a mapping, not lines. A reference with `=` was already refused there, with a message that did
+not say which one. A header name with `=`, such as `X=env:A`, was accepted by the server and from TOML
+`[auth.values]`. The configuration contract now refuses both and gives the position of the entry, never its text.
+
+- One rule in the contract covers the server, saved configurations and the CLI. Checking only where input
+  arrives was the alternative, which every new input would have to repeat.
+- The trade-off is that a run or configuration already stored with `=` in a header name no longer loads. Such a
+  name is not valid HTTP, and the dashboard could not create one.

@@ -1,3 +1,4 @@
+import re
 import secrets
 from collections.abc import Mapping, Sequence
 from typing import Annotated, Any, Literal, Self
@@ -83,6 +84,11 @@ class CredentialRef(Contract):
 
 # Parts of a scheme that name the caller. They are not secrets (D-log-54).
 IDENTIFIERS = frozenset({("basic", "username"), ("oauth2_cc", "client_id")})
+# Carries the position of a header reference and nothing that was sent.
+EXTRA_EQUALS = (
+    "Header reference {} has an extra =. Write each header as Name=env:VARIABLE or Name=session:ID"
+)
+_EXTRA_EQUALS = re.compile(re.escape(EXTRA_EQUALS).replace(re.escape("{}"), r"\d+"))
 
 
 class AuthConfig(Contract):
@@ -122,6 +128,21 @@ class AuthConfig(Contract):
         if self.kind == "api_key" and self.name:
             return [self.name]
         return []
+
+    @model_validator(mode="before")
+    @classmethod
+    def one_equals_sign(cls, data: Any) -> Any:
+        """A header reference written as Name=reference has one =. The message names the entry."""
+        if not (isinstance(data, dict) and data.get("kind") == "headers"):
+            return data
+        values = data.get("values")
+        for number, (name, value) in (
+            enumerate(values.items(), 1) if isinstance(values, dict) else ()
+        ):
+            ref = value.get("ref") if isinstance(value, dict) else value
+            if any(isinstance(part, str) and "=" in part for part in (name, ref)):
+                raise ValueError(EXTRA_EQUALS.format(number))
+        return data
 
     @model_validator(mode="after")
     def credentials(self) -> Self:
@@ -299,6 +320,6 @@ def explain_invalid(errors: Sequence[Mapping[str, Any]]) -> list[tuple[list[str]
             found[tuple(fields), REFERENCE_MESSAGE] = None
             continue
         message = str(error["msg"]).removeprefix("Value error, ")
-        if message in SHOWN_MESSAGES:
+        if message in SHOWN_MESSAGES or _EXTRA_EQUALS.fullmatch(message):
             found[tuple(loc), message] = None
     return [(list(fields), message) for fields, message in found]

@@ -152,6 +152,37 @@ def test_a_bad_credential_reference_says_how_to_write_it_without_echoing(
         assert "canary" not in response.text.lower()
 
 
+# I-36
+
+
+@pytest.mark.parametrize(
+    "name,reference",
+    [
+        ("X-Step5-Canary-Name", "env:A=step5-canary"),
+        ("X-Step5-Canary-Name", {"ref": "env:A=step5-canary", "secret": False}),
+        ("X-Step5-Canary-Name=env:A", "env:STEP5_KEY"),
+    ],
+)
+def test_a_header_reference_with_a_second_equals_sign_is_refused(client, version, name, reference):
+    auth = {"kind": "headers", "values": {"X-First": "env:STEP5_KEY", name: reference}}
+    for path, body in (
+        ("/api/v1/runs", run_config(version, auth=auth)),
+        ("/api/v1/runs/validate", run_config(version, auth=auth)),
+        ("/api/v1/configs", {"name": "n", "config": run_config(version, auth=auth)}),
+    ):
+        response = client.post(path, json=body)
+        assert response.status_code == 422, path
+        (detail,) = response.json()["detail"]
+        assert detail["msg"] == (
+            "Header reference 2 has an extra =. "
+            "Write each header as Name=env:VARIABLE or Name=session:ID"
+        )
+        assert detail["loc"][-1] == "auth"
+        assert "canary" not in response.text.lower()
+    assert client.get("/api/v1/configs").json() == []
+    assert client.get("/api/v1/runs").json() == []
+
+
 @pytest.mark.parametrize("name", [None, "", "   "])
 def test_an_api_key_needs_a_name(client, version, name):
     auth = {"kind": "api_key", "location": "header", "name": name, "values": {"key": "env:KEY"}}

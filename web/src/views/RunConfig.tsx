@@ -55,7 +55,9 @@ const referenceOf = (value?: AuthValue) => typeof value === 'object' ? value.ref
 
 // A header line is Name=reference, optionally followed by secret:false.
 function headerEntry(line: string): [string, AuthValue] {
-  const [name = '', rest = ''] = line.split('=', 2).map(part => part.trim())
+  const [name = '', rest = '', ...more] = line.split('=').map(part => part.trim())
+  // Nothing after a second = is dropped in silence. The whole line is refused.
+  if (more.length) return [name, '']
   const [ref = '', flag, ...extra] = rest.split(/\s+/)
   if (!flag) return [name, ref]
   return [name, flag === 'secret:false' && !extra.length ? { ref, secret: false } : '']
@@ -83,14 +85,21 @@ function tomlLineMessage(line: string, number: number) {
   return `Line ${number}: that is the TOML file syntax; in this field write the line as ${accepted}`
 }
 
-const tomlMessages = (text: string) => text.split('\n').flatMap((line, index) => tomlLineMessage(line, index + 1) ?? [])
+/** What is particular about a refused line, when more can be said than that it needs a reference. */
+function lineMessage(line: string, number: number) {
+  return tomlLineMessage(line, number) ?? (line.split('=').length > 2
+    ? `Line ${number}: only one = is allowed. Write it as Name=env:VARIABLE or Name=session:ID, then secret:false for an identifier.`
+    : undefined)
+}
+
+const lineMessages = (text: string) => text.split('\n').flatMap((line, index) => lineMessage(line, index + 1) ?? [])
 
 /** What to correct in the header references, or nothing when every line is accepted. */
 function headerError(text: string) {
   const lines = text.split('\n')
-  const plain = invalidHeaderLines(text).filter(number => !tomlLineMessage(lines[number - 1] ?? '', number))
+  const plain = invalidHeaderLines(text).filter(number => !lineMessage(lines[number - 1] ?? '', number))
   return [
-    ...tomlMessages(text),
+    ...lineMessages(text),
     ...(plain.length ? [`${referenceMessage} after Name= (check line ${plain.join(', ')}).`] : []),
   ].join('\n') || undefined
 }
@@ -103,8 +112,8 @@ function authConfig(form: FormData, kind: Data['AuthConfig']['kind']): Data['Aut
     ? String(form.get('headerRefs') ?? '').split('\n').filter(line => line.trim()).map(headerEntry)
     : authFields[kind].map(([id]) => [id, String(form.get(id) ?? '')])
   if (kind !== 'none' && (!entries.length || entries.some(([key, value]) => !key || !isReference.test(referenceOf(value) ?? '')))) {
-    const toml = kind === 'headers' ? tomlMessages(String(form.get('headerRefs') ?? '')).join('\n') : ''
-    throw new Error(toml || 'Use env:VARIABLE or session:ID credential references.')
+    const specific = kind === 'headers' ? lineMessages(String(form.get('headerRefs') ?? '')).join('\n') : ''
+    throw new Error(specific || 'Use env:VARIABLE or session:ID credential references.')
   }
   const auth: Data['AuthConfig'] = { kind, values: Object.fromEntries(entries), scopes: [] }
   if (kind === 'api_key') {

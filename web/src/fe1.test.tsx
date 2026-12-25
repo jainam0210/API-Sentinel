@@ -348,6 +348,26 @@ describe('I-12 and I-13 credential fields', () => {
     expect(invalidHeaderLines(example)).toEqual([])
   })
 
+  test('I-36: a second = refuses the line, names it and drops nothing', async () => {
+    const start = vi.fn()
+    server.use(http.post(endpoint('/runs'), async ({ request }) => { start(await request.json()); return HttpResponse.json({}) }))
+    const { user } = open('/runs/new?project=p&spec=s&version=v')
+    await user.selectOptions(await screen.findByLabelText('Target'), 't')
+    await user.selectOptions(screen.getByLabelText('Authentication type'), 'headers')
+    const field = screen.getByLabelText('Header references')
+    await user.click(field)
+    await user.paste('X-Key=env:KEY\nX=env:A=junk\nX-Tenant=env:TENANT secret=false')
+    await user.tab()
+    const refusal = field.closest('.field')?.querySelector('.field-error')?.textContent
+    const message = 'only one = is allowed. Write it as Name=env:VARIABLE or Name=session:ID, then secret:false for an identifier.'
+    expect(refusal?.split('\n')).toEqual([`Line 2: ${message}`, `Line 3: ${message}`])
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    await user.click(screen.getByRole('button', { name: 'Start run' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Line 2: only one = is allowed.')
+    expect(start).not.toHaveBeenCalled()
+    expect(invalidHeaderLines('X=env:A=\nX==env:A\nX=env:A secret:false=1\nX = env:A')).toEqual([1, 2, 3])
+  })
+
   test('API key name is required, hinted and never sent empty', async () => {
     const start = vi.fn()
     server.use(http.post(endpoint('/runs'), async ({ request }) => { start(await request.json()); return HttpResponse.json({}) }))

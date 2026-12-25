@@ -258,6 +258,9 @@ automated accessibility and width checks on the changed views in both themes.
 | I-35 no record field is masked by a header name | `unit/reports/test_exports.py::test_no_record_field_is_masked_by_a_header_name` | Mask the counts |
 | I-35 stored records keep their fields and saving twice is not a conflict | `unit/store/test_repository.py::test_a_header_name_never_masks_a_stored_record_field` | Store rows as free data, or compare as free data |
 | I-35 a saved run exports from the CLI and the server | `integration/cli/test_step10_header_names.py` | Match event or capture fields against header names |
+| I-36 the field refuses a second `=` and names the line | `web/src/fe1.test.tsx`, "I-36" | Drop the parts after the second `=`, or the line message |
+| I-36 the server refuses it in names and references | `api::test_a_header_reference_with_a_second_equals_sign_is_refused` | Accept it, or show the generic message |
+| I-36 TOML `[auth.values]` refuses it | `cli::test_a_toml_header_reference_with_a_second_equals_sign_is_refused` | Accept it |
 
 ## Step 8 review findings (lane DATA)
 

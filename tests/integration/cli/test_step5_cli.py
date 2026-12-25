@@ -714,3 +714,25 @@ def test_saved_runs_show_the_target_with_its_port(shop, workspace):
     url, _ = shop
     _, report = run(workspace, url, "--strategies", "positive", "--save")
     assert report.run.target_name == url == report.run.base_url
+
+
+# I-36
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'X-Key = "env:A=step5-canary"',
+        '"X-Key=env:A" = "env:STEP5_KEY"',
+        'X-Key = { ref = "env:A=step5-canary", secret = false }',
+    ],
+)
+def test_a_toml_header_reference_with_a_second_equals_sign_is_refused(shop, workspace, line):
+    url, calls = shop
+    with (workspace / "sentinel.toml").open("a") as settings:
+        settings.write(f'[auth]\nkind = "headers"\n[auth.values]\n{line}\n')
+    result = invoke("test", "spec.json", "--base-url", url)
+    assert result.exit_code == 2, result.output
+    assert "Header reference 1 has an extra =" in result.stderr
+    assert "canary" not in result.output
+    assert calls == []
