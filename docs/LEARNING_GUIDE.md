@@ -37,7 +37,7 @@ REST models an API as resources with addresses. `/books` is a collection and `/b
 You create with POST, read with GET, change with PATCH or PUT and remove with DELETE.
 
 **Here:** the safe methods are listed once, as `SAFE` in `contracts/config.py`. Production targets and
-performance mode use only those. `security/fetch.py:exchange` sends one request over a socket, so it is a
+performance mode use only those, except that a production run can store an explicit override. `security/fetch.py:exchange` sends one request over a socket, so it is a
 good place to see what HTTP really looks like.
 
 ### 2. OpenAPI
@@ -50,8 +50,14 @@ paths:
   /books/{book_id}:
     get:
       operationId: getBook
+      parameters:
+        - name: book_id
+          in: path
+          required: true
+          schema: {type: integer}
       responses:
         '200':
+          description: The book
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Book'}
@@ -81,8 +87,9 @@ JSON Schema describes the shape of JSON data. OpenAPI uses it for bodies and par
 ```
 
 A schema has two uses. It can **validate** a value, and it can **generate** values that fit it, or
-deliberately do not. A schema has surprises too. JSON Schema accepts `480.0` as an integer, and an API
-that refuses it disagrees with its own document. The benchmark found exactly that.
+deliberately do not. A schema has surprises too. JSON Schema accepts `480.0` as an integer, but an API may refuse it.
+That does not prove a bug. In the benchmark, the held-out API did this, and it was recorded as an ambiguity in the
+specification.
 
 **Here:** `engine/checks.py:violations` reads validation errors and names the place and the keyword that
 failed, for example `/items/0/isbn (required)`.
@@ -90,7 +97,8 @@ failed, for example `/items/0/isbn (required)`.
 ### 4. API contracts
 
 The document is a promise between the server and its clients. A **contract violation** is a response that
-breaks the promise: an undocumented status, a missing field or a wrong media type.
+breaks the promise, such as a missing field or a wrong media type. An undocumented status is one too, if the document
+says something about that class of status. If it documents no 4xx at all, a 404 is an ambiguity.
 
 A violation does not say who is wrong. Perhaps the code is wrong, or perhaps the document is out of date.
 Both deserve attention, because a client written from the document will break either way. Some findings
@@ -120,8 +128,9 @@ A random counterexample is often large. **Shrinking** simplifies it while the te
 body becomes one field with one bad value, which is much easier to understand. Shrinking has a trap: the
 smaller input might fail for a *different* reason.
 
-The generator is random, so a **seed** makes it repeatable. The same seed, versions and specification give
-the same inputs. The target can still behave differently, because it has its own state.
+The generator is random, so a **seed** makes it repeatable. The same seed, settings, versions and specification
+generate the same input. That does not make a whole run identical. The target has its own state, shrinking depends on
+its answers, and stateful sequences add fresh random values to some creates.
 
 **Here:** `engine/phases/generate.py:property_cases` is the whole idea in one function. `identity`, in
 the same file, stops shrinking from wandering to another defect.
@@ -132,10 +141,12 @@ Bugs gather at edges. If a quantity must be 1 to 5, the interesting values are 0
 **Boundary** testing chooses such values deliberately instead of waiting for chance.
 
 **Negative** testing sends input that the schema forbids and expects a refusal. An API that answers 200 to
-a negative quantity has a validation bug. The refusal must also be clean: 400 or 422, not 500.
+a negative quantity has a validation bug. The refusal must also be clean: a 4xx such as 400 or 422, not a 500. The
+other checks still apply to it, so its status and body should be documented.
 
 It is harder than it sounds to know that an input is wrong. If a test breaks the API key header, and the
-tool then writes the correct key over it, the request is valid again. A 200 is now the right answer.
+tool then writes the correct key over it, the request may be valid again, and a 200 the right answer. The tool then
+skips its verdict on acceptance instead of guessing.
 
 **Here:** `engine/phases/generate.py:boundary` uses the Schemathesis coverage phase and adds a few string
 values. `engine/transport.py:credentials_repaired` handles the case above.
@@ -146,14 +157,19 @@ Some bugs need several requests. "A deleted book can still be read" cannot be se
 
 A **state machine** has states and allowed transitions. Here the transitions are API calls, and data flows
 between them: POST returns an ID, and GET, PATCH and DELETE use it. OpenAPI **links** declare this flow.
-Schemathesis can also infer it from the paths.
+Schemathesis can also infer it from the paths, and builds the state machine. Hypothesis chooses the steps.
 
 Testing with state brings a responsibility. The tool creates and deletes real rows, so it must know which
 rows are its own. "The POST returned 201 with ID 7" is not proof. An endpoint that updates an existing row
 can return the same thing.
 
 **Here:** `engine/phases/stateful.py:Sequence` runs one sequence. Read `Sequence.mark` and `appeared`
-together. They add a random value to a create and then look for exactly one new row that shows it.
+together. They add a random value to a create and then look for exactly one new row that shows it. This proof is for
+links that were inferred. A declared link is trusted, because the document says so. The proof has a known gap for a
+create that updates an existing, unlisted row (D-log-73).
+
+It also protects only stateful sequences. Ordinary generated `DELETE` requests and the user's own cases have no
+ownership check, and can remove data that was there before. Test against a target that you can throw away.
 
 ### 8. Regression testing
 
@@ -162,11 +178,12 @@ old version did, send the same requests to the new version, and compare.
 
 The difficulty is noise. Timestamps, generated IDs and tokens differ on every call. Comparing bodies
 literally reports a change every time, and people stop reading the report. Ignoring too much hides real
-changes. In the benchmark, a literal comparison flagged all 25 unchanged health responses, because each
-one contains a fresh UUID. The normalized comparison flagged none.
+changes. The benchmark compared 25 health responses in every comparison, on both the held-out and the dev API. Each
+response contains a fresh UUID. A literal comparison flagged all 25 every time, and the normalized one none.
 
-**Here:** `analysis/regression.py:volatile_paths` decides what is noise, and says why. A volatile field may
-change its value, but a change of type is still reported.
+**Here:** `analysis/regression.py:volatile_paths` decides what is noise. A field that it recognises by itself may change
+its value, but a change of type or presence is still reported. A path that the user configured is ignored completely,
+so a wrong entry there can hide a regression.
 
 ### 9. Breaking API changes
 
@@ -198,8 +215,9 @@ replaces numbers, UUIDs and quoted text, and `normalize_path` replaces list posi
 
 ### 11. Measuring performance
 
-An average hides slow requests. **Percentiles** do not: a p95 of 200 ms means that 95% of requests took
-200 ms or less. High percentiles need many samples, so a p99 from 20 requests is meaningless.
+An average hides slow requests. **Percentiles** show them: a p95 of 200 ms estimates that 95% of requests take 200 ms or
+less. It is an estimate, because the value is interpolated between samples. High percentiles need many samples, so a p99
+from 20 requests is meaningless.
 
 To say that one version is slower than another, two questions matter. Is the difference large enough to
 care about, and could it be chance? Latency is not normally distributed, so the **Mann-Whitney U test** fits
@@ -220,7 +238,8 @@ Three ideas explain most of the server.
 - **Layers.** A route translates HTTP, a service carries out a use case, and a repository talks to the
   database. Each can be tested without the one above it.
 - **A separate process for long work.** A run can take minutes. In the web process it would compete with
-  requests, and a crash would take the server down. A worker process can be cancelled or killed safely.
+  requests, and a crash would take the server down. A worker process can be cancelled or, if needed, killed. The two
+  still share a database, and a killed worker cannot finish its cleanup.
 - **Events instead of polling.** The browser needs progress. **Server-sent events** are a long HTTP response
   that the server keeps writing to. Every event has a number, so a client that reconnects can ask for what it
   missed.
@@ -231,9 +250,9 @@ the events.
 
 ### 13. SQLite and migrations
 
-SQLite is a database in a file, inside your process. It suits a local tool: nothing to install and one file
-to copy. Its main limit is one writer at a time. **WAL mode** lets readers continue while someone writes, so
-the rule that remains is to keep write transactions short.
+SQLite is a database in a file, inside your process. It suits a local tool, because there is nothing to install. Its main limit is one writer at a time. **WAL mode** lets readers continue while someone writes, so
+the rule that remains is to keep write transactions short. In WAL mode recent changes can be in a second file, so
+copying only the main file can lose them. Use SQLite's backup command for a copy of a database in use.
 
 A schema changes over time, and users already have data. A **migration** is a small program that moves a
 database from one version to the next. Alembic runs the missing ones in order.
@@ -255,11 +274,11 @@ works.
 
 ## Part 2: a reading order
 
-Read these files in order. Each needs only the ones before it.
+This is a suggested tour. Files import each other in both directions, so expect to meet some names early.
 
 | Step | File | What to look for |
 | --- | --- | --- |
-| 1 | `contracts/config.py` | `RunConfig` is everything a run needs. `RunConfig.safety` holds the production rules. |
+| 1 | `contracts/config.py` | `RunConfig` holds the settings of a run. The specification and the secret values are supplied separately. `RunConfig.safety` holds the production rules. |
 | 2 | `contracts/results.py` | `CaseRecord`, `Failure` and `Report` are the nouns used everywhere. |
 | 3 | `spec/safe_refs.py` | How `$ref` is confined. |
 | 4 | `spec/registry.py` | How a document becomes a list of operations. |
@@ -275,19 +294,21 @@ Read these files in order. Each needs only the ones before it.
 | 14 | `engine/phases/stateful.py` | The hardest file. Start at `Sequence.call`. |
 | 15 | `security/redact.py` | How secrets are found, including escaped ones. |
 | 16 | `cli/main.py`, `cli/execution.py`, `cli/output.py` | One command from start to exit code. |
-| 17 | `store/models.py`, `store/repo.py` | The tables and every query. |
+| 17 | `store/models.py`, `store/repo.py` | The tables and most queries. `store/groups.py` and `store/retention.py` have others. |
 | 18 | `worker.py`, `server/runs.py`, `server/sse.py` | The same run in another process. |
 | 19 | `web/src/App.tsx`, `web/src/api/events.ts`, `web/src/views/LiveRun.tsx` | The live view. |
 
 After steps 8 to 10, read `tests/unit/engine/test_generation.py` and `tests/integration/engine/test_run.py`.
-They show the engine against small local servers. [`tests/README.md`](../tests/README.md) maps every
+The first tests generation in memory, with small schemas and callbacks. The second runs the engine against a local server. [`tests/README.md`](../tests/README.md) maps every
 requirement to its test.
 
 ## Part 3: what `api-sentinel test` does
 
-Take this command, with the demo bookstore running on port 8081:
+This command needs the **defective** bookstore on port 8081. The demo starts the correct one by default, so follow the
+[quick start](../README.md#quick-start). The two values are public and only the demo accepts them:
 
 ```sh
+export BOOK_KEY=bookstore-demo-key BOOK_BEARER="Bearer bookstore-demo-bearer"
 api-sentinel test demo/specs/v1.yaml --base-url http://127.0.0.1:8081 \
   --config examples/demo.toml --seed 42 --max-examples 20 \
   --strategies positive,negative,boundary,stateful --report-dir reports/defective
@@ -302,8 +323,9 @@ api-sentinel test demo/specs/v1.yaml --base-url http://127.0.0.1:8081 \
    `contracts/config.py:RunConfig`.
 3. `cli/main.py:execute` loads the document with `spec/validate.py:load`, which bundles references through
    `spec/safe_refs.py:bundle` and validates the result.
-4. `analysis/preflight.py:assess` compares the configuration with the document. It prints a warning for each
-   method or credential that will limit the run, before anything is sent.
+4. `analysis/preflight.py:assess` compares the configuration with the document. It prints warnings
+   about blocked methods, missing credentials and a request budget that does not fit the time, before anything is sent.
+   Operations that you excluded yourself are listed in the report.
 5. `cli/execution.py:Sink` is created to hold the results in memory. With `--save` it writes through
    `store/repo.py:Repository` instead.
 
@@ -316,7 +338,7 @@ api-sentinel test demo/specs/v1.yaml --base-url http://127.0.0.1:8081 \
 8. `engine/orchestrator.py:_execute` validates the document again, builds the operation index with
    `spec/registry.py:index`, and calls `security/targets.py:authorize`, which resolves and pins the address.
 9. `engine/orchestrator.py:Execution.execute` plans the phases. The configuration has credentials, so the
-   `examples` phase runs one anonymous probe for each secured operation, although the command did not ask for
+   `examples` phase runs an anonymous probe for each eligible secured operation, although the command did not ask for
    examples.
 10. For each operation in a fuzzing phase, `engine/phases/generate.py:generate` draws cases and passes each to
     `engine/orchestrator.py:Execution.send`.
@@ -324,13 +346,14 @@ api-sentinel test demo/specs/v1.yaml --base-url http://127.0.0.1:8081 \
     sends through `security/fetch.py:exchange`, and judges the answer with `engine/checks.py:check`. It returns
     a masked `CaseRecord`.
 12. The `deletes` pass sends generated deletes. Then `engine/phases/stateful.py:stateful` runs linked
-    sequences and cleans up after each.
+    sequences and tries to clean up after each.
 
 **Handle a failure**
 
-13. When a check fails, Hypothesis shrinks the case, and `engine/orchestrator.py:Execution.capture` receives
-    the first and the smallest version.
-14. `engine/orchestrator.py:Execution.reproduce` sends it three more times.
+13. When a check fails in the positive or negative phase, Hypothesis shrinks the case, and `engine/orchestrator.py:Execution.capture` receives
+    the first version, and the smallest one if there is one. Boundary cases are not shrunk.
+14. `engine/orchestrator.py:Execution.reproduce` sends it up to three more times, or reuses the result of a
+    matching failure in the same run.
 15. `cli/execution.py:Capture.findings` calls `analysis/classify.py:classify`, then
     `analysis/grouping.py:failure_record`, which computes the fingerprint and the reproducibility label.
 
@@ -343,9 +366,14 @@ api-sentinel test demo/specs/v1.yaml --base-url http://127.0.0.1:8081 \
 18. `cli/output.py:summary` prints the short result.
 19. `cli/output.py:exit_code` returns 1 for the defective bookstore, because it found contract violations.
 
-The dashboard takes the same path from step 6. The request goes to `server/runs.py:Supervisor.submit`, which
-starts `worker.py:main` in a new process. That calls the same `engine/orchestrator.py:run` with a sink that
-writes to SQLite.
+The dashboard joins this path only at `engine/orchestrator.py:run`, at the end of step 6:
+
+1. `server/runs.py:Supervisor.submit` adds the run to a queue. A worker process starts when a slot is free.
+2. `worker.py:main` opens the run with `store/repo.py:worker_repository`, which creates the same `Sink` and `Capture`
+   classes, this time writing to SQLite.
+3. The worker calls `engine/orchestrator.py:run` directly. It does not use `run_in_process` or the CLI output, and
+   there is no exit code from policies. `store/repo.py:Repository.finish_run` computes the summary.
 
 To see the path yourself, run the command with `--max-examples 2` and put a breakpoint in
-`engine/transport.py:Transport.send`. Every request in the run passes through it.
+`engine/transport.py:Transport.send`. Every test request passes through it. OAuth token requests, which this demo does not use, are sent by
+`engine/auth.py`.

@@ -1,9 +1,11 @@
 """I-05: the README's demo commands run exactly as written, apart from the two demo ports.
 
 `perf` runs for 30 seconds and `serve` never returns, so those two are parsed, not run.
+`serve` stands outside the demo block, because it needs the port that `make dev` uses.
 """
 
 import os
+import re
 import shlex
 import socket
 import subprocess
@@ -71,7 +73,7 @@ def test_readme_demo_commands(bookstore, correct_bookstore, tmp_path):  # noqa: 
     for name in ("demo", "examples", ".venv", ".bin"):
         (work / name).symlink_to(ROOT / name)
     lines = commands()
-    assert sum(line.startswith("api-sentinel ") for line in lines) >= 14
+    assert sum(line.startswith("api-sentinel ") for line in lines) >= 13
     script = []
     for index, line in enumerate(lines):
         if line.startswith(NOT_RUN):
@@ -110,8 +112,12 @@ def test_readme_demo_commands(bookstore, correct_bookstore, tmp_path):  # noqa: 
 
 def test_readme_commands_that_are_not_run_parse():
     cli = typer.main.get_command(main.app).commands
-    long_running = [line for line in commands() if line.startswith(NOT_RUN)]
-    assert len(long_running) == 2
+    text = (ROOT / "README.md").read_text().replace("\\\n", " ")
+    fences = "\n".join(re.findall(r"^```sh\n(.*?)^```", text, re.DOTALL | re.MULTILINE))
+    found = re.findall(r"^.*?(api-sentinel (?:perf|serve)\b.*)$", fences, re.MULTILINE)
+    long_running = [line for line in found if not line.startswith("#")]
+    assert {line.split()[1] for line in long_running} == {"perf", "serve"}
+    assert not any(line.startswith("api-sentinel serve") for line in commands())
     for line in long_running:
         _, name, *args = shlex.split(line)
         cli[name].make_context(name, args)  # Raises on an unknown option or a missing argument.

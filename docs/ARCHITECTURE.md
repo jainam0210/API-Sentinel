@@ -65,10 +65,10 @@ One run flows through these stages:
 1. The specification is loaded, its references are confined, and its operations are indexed.
 2. The configuration is validated and the target's address is resolved once and pinned.
 3. The orchestrator runs each enabled phase. A phase asks Schemathesis for inputs.
-4. Every request goes through one transport, which applies credentials, limits and checks, and
-   returns a redacted `CaseRecord`.
-5. Failed checks are shrunk where the phase supports it, replayed three times, classified and
-   grouped.
+4. Every test request goes through one transport, which applies credentials, limits and the checks that fit the
+   response, and returns a redacted `CaseRecord`.
+5. Failed checks from the positive and negative phases are shrunk. Eligible failures are sent up to three more
+   times, as far as the budget allows. All are classified and grouped.
 6. A sink receives cases, failures and events. It keeps them in memory for the CLI, or in SQLite.
 7. Reports, coverage and the exit code are computed from what the sink holds.
 
@@ -87,13 +87,14 @@ One run flows through these stages:
 | `server/` | Routes, services, worker supervision, SSE and access control. |
 | `cli/` | Commands, configuration precedence, the in-memory sink, output and exit codes. |
 
-`store/` is the only package that uses SQLAlchemy. Routes in `server/routes/live.py` stay thin and
-call `server/services.py` or the repository.
+All SQLAlchemy models, queries and migrations are in `store/`. The server also catches SQLAlchemy's
+`OperationalError`, to handle a busy database. Routes in `server/routes/live.py` stay thin and call
+`server/services.py` or the repository.
 
 ## Specification ingestion and safe references
 
-`spec/validate.py:load` accepts a path, uploaded bytes, pasted text or a URL. It does three things in
-order.
+Ingestion has three stages. `spec/validate.py:load` does the first two and returns the validated document. It
+accepts a path, uploaded bytes, pasted text or a URL. The engine and the store then call the third.
 
 1. **Bundle.** `spec/safe_refs.py:bundle` reads the document and every file it references, and
    rewrites each `$ref` to a fragment inside one document. Extra files go under `x-sentinel-files`.
@@ -119,17 +120,23 @@ stored document again as untrusted data, indexes it, authorizes the target and b
 
 | Phase | Input source |
 | --- | --- |
-| `examples` | Examples in the specification, plus one anonymous probe for each secured operation when credentials are configured. |
+| `examples` | Examples in the specification, plus anonymous probes. |
 | `positive` | Schema-valid cases from Schemathesis, with shrinking. |
 | `negative` | Schema-invalid cases from Schemathesis, with shrinking. |
 | `boundary` | Schemathesis coverage cases, plus extra string values. |
-| `user` | Cases from the user's YAML file. |
+| `user` | Cases from the user's YAML file, including any `DELETE`. |
 | `deletes` | The fuzzing strategies again, for `DELETE` operations only. |
 | `stateful` | Linked sequences, or one confirmed create-read-update-delete scenario. |
 | `performance` | Concurrent requests to safe methods. |
 
-Generated deletes run after the other fuzzing phases, so they cannot remove rows that later cases
-read. Each keeps the phase name of the strategy that produced it.
+An anonymous probe checks that a secured operation refuses a request without credentials. It is planned when
+credentials are configured, the authentication check is on, the operation always requires security and the selection
+includes it. It runs even if the `examples` strategy is off. A run that only measures performance probes safe methods
+only. The target's allowed methods and the budget still apply.
+
+Generated deletes run after the other fuzzing phases, so they cannot remove rows that those cases read. Each keeps the
+phase name of the strategy that produced it. These deletes are not checked for ownership. They can remove any record
+whose identifier they hit.
 
 `engine/phases/generate.py:property_cases` wraps a strategy in a Hypothesis test with an explicit
 seed, no example database and no deadline. Phases run one after another. Only performance mode and
@@ -145,31 +152,42 @@ example and try to shrink it. The stateful phase reserves requests and time for 
 
 ### Transport
 
-`engine/transport.py:Transport.send` is the only way to reach the target.
+`engine/transport.py:Transport.send` sends every test request. OAuth token requests are separate: `engine/auth.py`
+sends them through the same exchange and budget.
 
 - It refuses operations outside the selection or the target's allowed methods.
 - It removes headers that control HTTP framing.
 - It applies credentials, unless the request is an anonymous probe.
 - It asks the budget for permission, then calls `security/fetch.py:exchange`.
-- It runs the checks in `engine/checks.py:check`, then masks and bounds the request and response.
+- After a 401 with an OAuth token, it can refresh the token and send once more.
+- It runs the applicable checks of `engine/checks.py:check` on the final response, then masks and bounds the request
+  and response.
 
-The result is a `CaseRecord` with one `CheckResult` for each check, or for each distinct schema
-violation. If the first connection ever attempted fails, the run stops with "target unreachable".
+The result is a `CaseRecord` with one `CheckResult` for each check. A failed schema check has one for each distinct
+normalized violation, up to 20. If the first connection ever attempted fails, the run stops with "target
+unreachable".
 
 ### Checks
 
 `engine/checks.py:check` calls Schemathesis's built-in checks one at a time and adds what they leave
-out. `violations` names where the schema failed and which keyword failed, such as
+out. Not every check applies to every response. A probe gets only the authentication check, a 429 or 503 with
+`Retry-After` counts as an environment problem, and a body that was cut short is not compared with its schema.
+`violations` names where the schema failed and which keyword failed, such as
 `/items/0/isbn (required)`, using the library's own validator. The authentication check is done
-here, because the library's version may send requests outside our limits. User invariants are parsed
-by `engine/invariants.py:parse`, which allows a short list of syntax nodes, and evaluated under a
-time limit. Plugins given with `--plugin` are local Python files that the user trusts.
+here, because the library's version may send requests outside our limits. The project also corrects some verdicts on
+accepted and refused input, for example when credentials repaired a broken request. User invariants are parsed by
+`engine/invariants.py:parse`, which allows a short list of syntax nodes. `engine/invariants.py:evaluate` checks a
+deadline of 25 ms between steps. Plugins given with `--plugin` are local Python files that the user trusts.
 
 ## Stateful testing and cleanup ownership
 
-`engine/phases/stateful.py:stateful` subclasses the Schemathesis state machine. The library chooses
-transitions from OpenAPI links, both declared and inferred. This project sends the requests, tracks
-what was created and cleans up.
+`engine/phases/stateful.py:stateful` subclasses the Schemathesis state machine. Schemathesis builds the machine from
+OpenAPI links, both declared and inferred, and Hypothesis chooses the next step. This project sends the requests,
+tracks what was created and cleans up. It also has one scripted create-read-update-delete scenario, whose order is
+fixed.
+
+The rules below apply to stateful sequences only. Generated deletes in the other phases and deletes in user cases are
+not checked for ownership.
 
 `engine/phases/stateful.py:Sequence` runs one ordered sequence. A generated `DELETE` is sent only if
 the sequence owns that exact resource, or if a declared link names it. Otherwise it is refused and
@@ -184,13 +202,18 @@ Ownership after a `POST` depends on the kind of link:
   only if exactly one new row has the identifier, that row shows the random value, and every earlier
   row is still listed.
 
-Without proof, nothing is deleted, and the resource is counted as unconfirmed. Leftover test data can
-be removed later. Deleted user data cannot be restored.
+If this proof fails, the sequence does not delete the record. Leftover test data can be removed later. Deleted user
+data cannot be restored. One gap remains (D-log-73): a create that updates an existing record can pass the proof, if the
+record was not in the first listing and was matched on something other than text.
 
-`Sequence.cleanup` deletes pending resources when a sequence ends, also after cancellation. An
-accepted delete is read back by `Sequence.confirm_removed`. A 404 or 410 confirms it. A 2xx becomes a
-`stateful_inconsistency` finding. A killed process or an unreachable target can still leave data
-behind.
+A created record is tracked only if a link leads to a `DELETE` operation that the run may use. The run counts three
+kinds of loose ends: `unidentified`, when the response has no usable identifier; `unconfirmed`, when the ownership
+proof failed; and `unverified`, when a delete could not be read back.
+
+`Sequence.cleanup` tries to delete tracked records when a sequence ends, also after cancellation.
+`Sequence.confirm_removed` then reads the record, if the run may use a `GET` on the same path that needs nothing more
+than the path. A 404 or 410 confirms the delete. A 2xx becomes a `stateful_inconsistency` finding. A killed process, an
+unreachable target or a refused delete can still leave data behind.
 
 ## Minimization and replay
 
@@ -199,17 +222,24 @@ failing case and the final one. A smaller case counts only if it has the same id
 failure (`engine/phases/generate.py:identity`): the check, the status class, the schema location and
 the normalized message. `engine/capture.py:shrunk` also requires that it is strictly smaller.
 
-`engine/orchestrator.py:Execution.reproduce` then sends the case three more times. Three failures
-give `deterministic`, one or two give `flaky`, and none gives `not_reproduced`. Fewer than three
-answers give `not_attempted`. Equal failures in one run share one measurement.
+`engine/orchestrator.py:Execution.reproduce` then sends the case up to three more times. A repeat counts if the same
+violation fails again. Three repeats give `deterministic`, one or two give `flaky`, and none gives `not_reproduced`.
+Fewer than three answers, for example because the budget ran out, give `not_attempted`. Performance requests,
+environment problems and requests with a truncated body are not repeated.
 
-Replay rebuilds a case from its record with `engine/orchestrator.py:restore`. Generation metadata is
-not stored, so the recorded checks say whether the input was meant to be invalid. Request bodies that
-JSON or plain text cannot reproduce are stored as exact text or base64. `Rebinder` in
-`engine/phases/stateful.py` replaces old identifiers with fresh ones when a sequence is replayed.
+Within a run, a complete measurement is reused for later failures that match it in operation, phase, exact status and
+failed checks. A minimized case is always measured itself.
 
-General sequence shrinking is not implemented. Only the confirmed scenario tries one shorter
-sequence.
+Replay rebuilds a case from its record with `engine/orchestrator.py:restore`. Generation metadata is not stored, so the
+recorded checks say whether the input was meant to be invalid. `engine/capture.py:recorded_body` keeps bodies that JSON
+or plain text cannot reproduce as exact text or base64. `engine/capture.py:bounded` then masks them and drops a body
+over 64 KiB in its stored form. A masked body is not sent as the original bytes, and a dropped one cannot be replayed.
+A step of a sequence is replayed with its whole sequence, and `Rebinder` in `engine/phases/stateful.py` replaces old
+identifiers with fresh ones.
+
+General sequence shrinking is not implemented. The scripted scenario has one special case. If its fourth step, the read
+after the update, is inconsistent, it is run again without the first read. The shorter sequence is used only if its third
+step, the same read, is inconsistent too.
 
 ## Classification and grouping
 
@@ -234,38 +264,45 @@ transaction. Groups belong to a project, so they span runs.
 
 ## Regression and volatile fields
 
-`analysis/regression.py:compare` pairs requests from two runs by operation, step and full request
-content. It reports new, resolved and persistent failures, status changes, behaviour changes and
-latency changes, and counts the baseline requests it could not compare.
+`analysis/regression.py:compare` pairs requests from two runs by operation, step and the recorded request, which is
+already masked. It reports new, resolved and persistent failures, status changes, behaviour changes and latency changes,
+and counts the baseline requests it could not compare. A comparison of stored runs uses the cases that retention has
+kept. A comparison of report files uses their `run.corpus.json`, which holds a selection of the cases.
 
 A body is compared by shape first (`skeleton`), then by scalar value. `volatile_paths` finds values
 that change by themselves:
 
 - **configured**: the user listed the path, and it is ignored completely;
-- **detected**: two replays of the baseline gave different values;
+- **detected**: two replays of the baseline gave different values. This needs a comparison with replay;
 - **heuristic**: the field name or value looks like a timestamp, a UUID, an identifier or a token.
 
-Detected and heuristic paths hide changes of value only. A change of type or presence is still
-reported. Keys that the response schema describes as data, such as identifiers used as map keys, are
-compared as `*` (`analysis/response_keys.py:dynamic_keys`).
+A configured path hides changes of value, type and presence. Detected and heuristic paths hide changes of value only.
+They are not looked for in negative, failed, truncated or missing responses, or in 5xx ones. The source labels are
+internal to this function. The report does not show them. Keys that the response schema describes as data, such as
+identifiers used as map keys, are compared as `*` (`analysis/response_keys.py:dynamic_keys`).
 
-A latency change needs at least 20 matched pairs, a median increase of 25% by default, and a
-two-sided Mann-Whitney p-value below 0.01 (`mann_whitney`).
+A latency change needs at least 20 matched and answered pairs for one operation, a median increase of 25% by default,
+and a two-sided Mann-Whitney p-value below 0.01 (`mann_whitney`). The pairs of an operation can come from different
+requests.
 
-`analysis/regression.py:corpus` chooses what to keep for later replay: every failing case, and a
-seeded sample of up to 25 passing cases per operation.
+`analysis/regression.py:corpus` chooses what to keep for later replay: every failing case, and a seeded sample of
+passing cases, 25 per operation by default. For replay it adds all steps of each chosen sequence, so there can be more.
+Ownership reads and resets are left out.
 
 ## Specification diff
 
 `diff/oasdiff_runner.py:run` writes both documents to a private temporary directory and runs the
-pinned oasdiff 1.46.0 twice, for `changelog` and for `breaking`. External references and fetching are
+pinned oasdiff. It checks that the version is 1.46.0, then runs `changelog` and `breaking`. External references and fetching are
 off. oasdiff decides what changed and how severe it is.
 
 `diff/model.py:normalize` maps each change to a contract and finds the old and new fragments.
 `diff/explain.py:explain` says who is affected: a request change can break what clients send, and a
-response change can break what they read. `diff/policy.py:fails` turns severity into an exit code. The
-documents are compared unmasked, because masking both sides could hide a change. The report is built
-from masked copies.
+response change can break what they read. `diff/policy.py:fails` says whether a change reaches the chosen severity, and
+the CLI turns that into exit code 1.
+
+oasdiff gets both documents without further masking, because masking both sides could hide a change. The report is built
+from masked copies. Stored versions were already masked by structure when they were imported, so a changed default value
+of a secret field can be missing from a comparison in the dashboard.
 
 ## Persistence and retention
 
@@ -280,9 +317,11 @@ SQLite runs in WAL mode with foreign keys on and a 5 second busy timeout
 - `store/capture.py:safe_case` masks each case and caps a stored body at 64 KiB.
 
 `Repository.finish_run` computes the summary in a read transaction, then takes the write lock and
-checks that nothing changed. Other writers are blocked only briefly.
+checks that nothing changed. This usually keeps the write transaction short. If the run keeps changing, the last
+attempt computes the summary under the write lock.
 
-`store/retention.py:collect` works per project. The newest runs, 20 by default, stay in full. Older
+`store/retention.py:collect` applies one stored count to each project. The newest finished runs, 20 by default, stay in
+full. Older
 runs keep their summary, failures and replay corpus, and lose other cases, performance samples and
 progress events.
 
@@ -296,9 +335,9 @@ Cancellation sets a flag in the database, which the engine reads before each req
 is still running after 5 seconds it receives SIGTERM, and after 1 more second SIGKILL.
 
 Each run records which process owns it (`store/owner.py`): a hash of the host, boot and PID
-namespace, the PID and the process start time, plus a heartbeat. A server that starts ends only the
-runs whose process is gone. It cannot see a process in another container, so it waits for five
-minutes without a heartbeat.
+namespace, the PID and the process start time, plus a heartbeat. When a server starts, it ends runs that have lost their
+process. On the same host and in the same namespace it checks the process itself. It cannot see a process in another
+container, so it treats such a run as abandoned after five minutes without a heartbeat.
 
 The worker writes numbered events to the database. `server/sse.py:stream` reads them in batches and
 sends them as server-sent events. A client that reconnects sends `Last-Event-ID` and receives only
@@ -307,23 +346,26 @@ later events, so neither a page reload nor a server restart loses history.
 ## Command line
 
 `cli/main.py` defines the commands with Typer. `cli/configuration.py:config_for` applies one order of
-precedence: a flag, then an environment variable, then the TOML file, then the default.
+precedence where a setting has several sources: a flag, then an environment variable, then the TOML file, then the
+default. Checks and selection come from the file only, and the production override from its flag only.
 
 The CLI calls `cli/execution.py:run_in_process`, which runs the engine in the same process. `Sink`
 keeps results in memory, or writes them through the repository with `--save`. A worker uses the same
 `Sink` and `Capture` classes, so a finding is classified by the same code either way.
 
-`cli/output.py:exit_code` decides the exit status:
+`cli/output.py:exit_code` decides the exit status of a finished `test` or `perf` run. Usage errors exit before it, and
+other commands decide for themselves:
 
 | Code | Meaning |
 | --- | --- |
 | 0 | No finding matched the `--fail-on` policies. |
 | 1 | A finding matched. |
 | 2 | Usage or configuration error. |
-| 3 | The target was unreachable, stopped answering or throttled an operation completely, or a threshold could not be evaluated. |
+| 3 | The target was unreachable or stopped answering, or an operation never answered or was throttled completely. Also when nothing matched, but the `perf` policy is on and a threshold could not be evaluated. |
 | 4 | Internal error. |
 
-An outage is checked before the policies, because an incomplete run cannot vouch for the target.
+An outage is checked before the findings, because an incomplete run cannot vouch for the target. A threshold without
+enough samples is checked after them.
 
 ## Web app
 
@@ -343,12 +385,12 @@ files from the folder named by `API_SENTINEL_WEB_DIR` (`server/app.py:serve_web`
 | Boundary | Control | Code |
 | --- | --- | --- |
 | Tool to target | Named, timed authorization outside loopback. Method and operation allowlists. Hard limits. | `security/targets.py:authorize`, `contracts/config.py:RunConfig` |
-| Production | GET, HEAD and OPTIONS only, at most 2 requests per second, unless the run stores an explicit override. | `contracts/config.py:RunConfig.safety` |
+| Production | GET, HEAD and OPTIONS only, at most 2 requests per second, and no negative, boundary, stateful or performance strategy, unless the run stores an explicit override. | `contracts/config.py:RunConfig.safety` |
 | Network | One DNS lookup, then every socket connects to that address. Link-local, metadata, multicast and reserved addresses are blocked, and private ones need permission. No redirects or proxies. | `security/targets.py:Pins.pin`, `security/fetch.py:exchange` |
 | Specification | Confined files, no remote references by default, size, count and depth limits. | `spec/safe_refs.py:bundle` |
-| Credentials | Stored only as `env:` or `session:` references. Secrets need at least 8 characters. | `contracts/config.py:AuthConfig`, `security/credentials.py:require_length` |
+| Credentials | Stored only as `env:` or `session:` references. The secrets they point to need at least 8 characters. | `contracts/config.py:AuthConfig`, `security/credentials.py:require_length` |
 | Captured data | Masked by field name and by value, including common escaped spellings, before storage, events and export. | `security/redact.py:redact`, `security/spec_data.py:spec_data` |
-| Browser to server | Loopback by default, a token elsewhere, and writes from other origins refused. | `server/app.py:create_app`, `server/app.py:trusted_origin` |
+| Browser to server | Loopback by default, and a token elsewhere. A write with an `Origin` header must come from the server's own address or the development server. | `server/app.py:create_app`, `server/app.py:trusted_origin` |
 | Data to browser | Captured bodies are shown as text. HTML reports are autoescaped. | `web/src/components/dashboard.tsx`, `reports/render.py:report_export` |
 
 Plugins are outside these boundaries. They are Python code that runs with the user's own permissions.

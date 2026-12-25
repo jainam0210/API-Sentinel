@@ -1,9 +1,9 @@
 # API Sentinel
 
 API Sentinel tests a running HTTP API against its OpenAPI specification. It generates valid, invalid,
-boundary and multi-step requests, checks every response, and turns the failures into a short list of
-grouped, classified and replayable findings. It also compares runs to find regressions, and compares two
-specifications to find breaking changes. It runs on your own machine or in CI, without a paid service
+boundary and multi-step requests and checks the responses. Failures become a short list of grouped and
+classified findings, and most of them can be replayed. It also compares runs to find regressions, and compares
+two specifications to find breaking changes. It runs on your own machine or in CI, without a paid service
 or an AI model.
 
 ![A run from importing a specification to replaying a failure](docs/media/demo.gif)
@@ -12,14 +12,15 @@ or an AI model.
 
 - **Six strategies.** Specification examples, valid, invalid and boundary input, linked sequences, and a
   controlled latency measurement.
-- **Findings you can act on.** Failures are grouped by cause, classified by fixed rules, reduced to a
-  smaller request where possible, and exported as cURL, pytest or JSON.
-- **Regression checks.** Two runs are compared request by request. Values that change on every call, such as
-  IDs and timestamps, are recognised.
+- **Findings you can act on.** Failures with the same normalized signature form one group. Fixed rules classify
+  them. Failures from valid and invalid input are reduced to a smaller request where possible. A finding can be
+  exported as cURL, pytest or JSON.
+- **Regression checks.** Two runs are compared by the requests they recorded. Values that look like IDs,
+  timestamps or tokens may change without being reported.
 - **Breaking-change checks.** Two versions of a specification are compared, with an explanation of who is
   affected.
-- **Careful with your data.** Explicit authorization, rate limits, read-only production targets, masked
-  credentials, and deletes only for data the run can prove it created.
+- **Safety controls.** Explicit authorization, rate limits, production targets that are read-only by default, and
+  masked credentials. Runs against local and test targets do change data: see the warning below.
 - **Command line and dashboard.** Both use the same engine. Runs can be stored in SQLite and followed live.
 
 ## Install
@@ -35,6 +36,20 @@ scripts/install_oasdiff.sh
 
 The last command downloads a pinned version of oasdiff and verifies its checksum. Only the `diff`
 features need it.
+
+## Before you run it
+
+> [!WARNING]
+> **A run can change or delete data that already exists.** Against a local or test target, API Sentinel sends
+> POST, PUT, PATCH and DELETE by default. A URL on this machine counts as local.
+>
+> Use a target that you can throw away. Otherwise allow only reads, with
+> `allowed_methods = ["GET", "HEAD", "OPTIONS"]` under `[target]` in the TOML file, as in
+> [examples/sentinel.toml](examples/sentinel.toml), or in the target form of the dashboard.
+
+Generated `DELETE` requests, and those in your own test cases, are not checked for ownership. They can remove any
+record whose identifier they hit. Only the stateful strategy tracks what it created. See
+[Security model](#security-model).
 
 ## Quick start
 
@@ -56,9 +71,19 @@ uv run api-sentinel test demo/specs/v1.yaml --base-url http://127.0.0.1:8081 --c
 It exits with 1, because it finds defects. The run then appears in the dashboard under **Test Runs**, in the
 project `CLI runs`.
 
-To use the dashboard with the demo instead, import `demo/specs/v1.yaml` under **Projects** and add
-`http://127.0.0.1:8081` as a target. The server reads `BOOK_KEY` and `BOOK_BEARER` from its own environment, so
-export them before `make dev`.
+To run the same test from the dashboard:
+
+1. Export `BOOK_KEY` and `BOOK_BEARER`, as above, in the terminal where you start `make dev`. The server reads
+   them from its own environment.
+2. Under **Projects**, import `demo/specs/v1.yaml` and add `http://127.0.0.1:8081` as a target.
+3. In the run form, set **Authentication type** to **Custom headers** and enter these two lines:
+
+   ```text
+   X-API-Key=env:BOOK_KEY
+   Authorization=env:BOOK_BEARER
+   ```
+
+4. Enter `reset` under **Exclude operation IDs**, as `examples/demo.toml` does.
 
 ## CLI
 
@@ -66,13 +91,18 @@ Commands below run as `api-sentinel …` inside the virtual environment
 (`source .venv/bin/activate`), or as `uv run api-sentinel …`. Add `--help` to any command
 for its options and an example of each.
 
+These are the exit codes of `test` and `perf`:
+
 | Exit code | Meaning |
 |---|---|
 | 0 | No finding matched the `--fail-on` policies |
-| 1 | Policy failures found |
+| 1 | A finding matched |
 | 2 | Usage or configuration error, including missing credentials |
-| 3 | The target was unreachable or stopped answering, an operation never answered or had every request throttled, or a performance threshold could not be evaluated |
+| 3 | The target was unreachable or stopped answering, or an operation never answered or had every request throttled. Also when nothing matched, but the `perf` policy is on and a threshold could not be evaluated |
 | 4 | Internal error |
+
+An outage takes precedence over findings. Other commands use the same numbers for their own results: `diff` exits
+1 for changes at the `--fail-on` level, `replay` if the failure recurs, and `replay-sequence` if a check fails.
 
 ### Try it on the demo bookstore
 
@@ -131,9 +161,6 @@ api-sentinel perf demo/specs/v1.yaml --base-url http://127.0.0.1:8081 \
 
 # apply retention settings to stored runs
 api-sentinel gc
-
-# local API and dashboard on http://127.0.0.1:8765 (runs until you stop it)
-api-sentinel serve
 ```
 
 ### Credentials
@@ -160,9 +187,10 @@ X-Service-Key = "env:SERVICE_KEY"
 X-Tenant-ID = { ref = "env:TENANT_ID", secret = false }
 ```
 
-Each secret must be at least 8 characters. Shorter values are refused before a request is sent.
-A basic-auth user name and an OAuth client ID are identifiers, so they have no minimum and are
-not masked on their own.
+Each secret that a reference points to must have at least 8 characters. Shorter values are refused before a request
+is sent. A basic-auth user name, an OAuth client ID and a header marked `secret = false` are identifiers, so they
+have no minimum and are not masked on their own. Headers that are known to carry credentials, such as
+`Authorization`, cannot be marked that way.
 
 ### Useful options for `test`
 
@@ -174,16 +202,17 @@ not masked on their own.
 | `--json` | Full JSON report on stdout instead of the short summary, without progress lines |
 | `--format` | Report formats, e.g. `json,md,html,junit,sarif,csv` |
 | `--fail-on` | Which findings make the exit code 1: `server-error`, `contract`, `regression`, `perf`, `stateful`, `invariant` (default: all) |
-| `--seed` | Makes a run reproducible |
+| `--seed` | Generates the same input again, with the same settings, versions and specification. Stateful sequences can still differ |
 | `--save` | Stores the run in the local database so the dashboard can show it |
-| `--project` | With `--save`, the project to store the run in (default `CLI runs`); retention is per project |
-| `--baseline` | Compare this run against an earlier report |
-| `--i-am-authorized` | Required for any target that is not on this machine |
-| `--allow-unsafe-production` | Allows more than read-only checks on a production target |
+| `--project` | With `--save`, the project to store the run in (default `CLI runs`); the retention count applies to each project separately |
+| `--baseline` | Compare this run with an earlier `run.json`. Keep its `run.corpus.json` in the same folder |
+| `--i-am-authorized` | Confirms that you may test a target that is not a loopback address. `authorized = true` in the TOML file or `API_SENTINEL_AUTHORIZED=true` do the same |
+| `--allow-unsafe-production` | Lifts the production restrictions for this run. There is no TOML or environment setting for it |
 | `--plugin` | Loads a local Python check plugin |
 
-Settings can also come from a TOML file. A flag wins over an `API_SENTINEL_*` environment variable, which wins
-over the file. [examples/README.md](examples/README.md) describes the ready-made files
+Most of these settings can also come from a TOML file or an `API_SENTINEL_*` environment variable. A flag wins over
+the environment, which wins over the file. Checks and the operation selection are set in the file only.
+[examples/README.md](examples/README.md) describes the ready-made files
 [sentinel.toml](examples/sentinel.toml), [bookstore.toml](examples/bookstore.toml),
 [demo.toml](examples/demo.toml) and [github-actions.yml](examples/github-actions.yml).
 
@@ -207,8 +236,10 @@ over the file. [examples/README.md](examples/README.md) describes the ready-made
 
 The dashboard has a light and a dark theme.
 
-`api-sentinel serve` starts only the API unless `API_SENTINEL_WEB_DIR` names a built copy of the dashboard.
-To serve both from port 8765 without Docker:
+### Serving the dashboard without `make dev`
+
+`api-sentinel serve` starts the API on http://127.0.0.1:8765 until you stop it. `make dev` uses the same port, so
+stop it first. On its own the command serves only the API. To add the dashboard, build it and name the folder:
 
 ```sh
 pnpm -C web build
@@ -217,8 +248,13 @@ API_SENTINEL_WEB_DIR=web/dist uv run api-sentinel serve
 
 ### Accessibility
 
-Every view is checked with automated axe-core rules at three widths, and with keyboard navigation tests, as
-part of `make e2e`. No other accessibility testing has been done.
+`make e2e` runs two kinds of automated checks:
+
+- Every view is scanned with axe-core rules, and for sideways scrolling, at widths of 1440, 800 and 375 pixels.
+- Keyboard tests cover the skip link, the main navigation, a dialog, focus after moving to another view, and the
+  field help.
+
+No manual accessibility testing has been done.
 
 ## Running with Docker or `make dev`
 
@@ -235,7 +271,7 @@ list the names your configurations use, set them in your shell and start:
 
 ```sh
 cp docker-compose.override.example.yml docker-compose.override.yml
-export BOOK_KEY=...
+export BOOK_KEY=bookstore-demo-key BOOK_BEARER="Bearer bookstore-demo-bearer"  # the demo's public values
 docker compose up --build
 ```
 
@@ -252,9 +288,10 @@ They use separate databases, so a run made in one is not listed in the other.
 | Docker | `sentinel.db` in the Compose volume `sentinel` (Docker lists it as `<folder>_sentinel`) |
 
 To share one, mount your host directory into the container in your local
-`docker-compose.override.yml`. Add these keys under `services: api-sentinel:`, next to
-the `environment` list copied from the example, and put your own `id -u` and `id -g`
-in `user` so the container can write the files you own:
+`docker-compose.override.yml`, under `services: api-sentinel:`. Append the `API_SENTINEL_DB`
+line to the `environment` list that you copied from the example, and keep its other entries.
+Add `user` and `volumes` beside that list. Put your own `id -u` and `id -g` in `user`, so
+that the container can write the files you own:
 
 ```yaml
     user: "1000:1000"
@@ -267,7 +304,7 @@ in `user` so the container can write the files you own:
 Create the directory first (`mkdir -p ~/.local/share/api-sentinel`), or Docker creates it
 owned by root. The volume's earlier runs stay in the volume. A server that starts ends
 only the runs whose process is gone. It cannot see processes in the other environment, so
-it waits for five minutes without a sign of life before it ends one of those.
+it treats such a run as abandoned after five minutes without a sign of life.
 
 ## Use in CI
 
@@ -291,8 +328,8 @@ defective one fails.
 
 ## Benchmark
 
-The headline is a held-out API with eight seeded defects. The engine was never tuned on it, and it was
-tested once. Figures are the mean ± standard deviation of five seeds.
+The headline is the **held-out** set: a library API with eight seeded defects. The engine was never tuned on it,
+and it was tested once. Each figure is the mean ± standard deviation of five seeds.
 
 | Approach | Recall | Requests used | Recall at a common request count |
 |---|---|---|---|
@@ -302,13 +339,23 @@ tested once. Figures are the mean ± standard deviation of five seeds.
 | Stateful | 0.525 ± 0.056 | 2,000 ± 1 | 0.500 ± 0.000 |
 | **All combined** | **0.625 ± 0.000** | 1,668 ± 92 | 0.525 ± 0.056 |
 
-All phases combined found five of the eight defects in every seed. Most of the lead goes away when each
-approach gets the same number of requests, about 800 to 900. No false positive was found when the labels of
-unmarked findings were reviewed by sampling.
+"All combined" means the examples, positive, negative, boundary and stateful phases. Together they were credited
+with five of the eight held-out defects in every seed, with 1,668 ± 92 requests. They also reported a consequence of
+a sixth, LBR-07, but the scoring rule gives no credit for it.
 
-**Dev results are tuned.** On the bookstore API, which the engine was developed against, the combined run
-reached 0.614 ± 0.039 of 14 defects. A manual test suite with 75 requests reached 0.214. These figures do not
-estimate results on another API.
+The last column counts only the first requests of each run, up to the smallest number that any approach used with
+that seed. This was 794 to 897. Most of the combined run's lead goes away there.
+
+On held-out, 130 failure groups had no defect marker. Their labels were reviewed by sampling, and no false positive
+was found.
+
+**The dev set is tuned.** The engine was developed against the bookstore API, so these figures do not estimate
+results on another API:
+
+| Dev set, 14 defects | Recall | Requests used | Recall after 75 requests |
+|---|---|---|---|
+| All combined | 0.614 ± 0.039 | 1,871 ± 83 | 0.286 ± 0.000 |
+| Manual test suite | 0.214 ± 0.000 | 75 ± 0 | 0.214 ± 0.000 |
 
 The benchmark ran before two replay defects, R-33 and R-34, were fixed, and was not repeated.
 [docs/BENCHMARK_RESULTS.md](docs/BENCHMARK_RESULTS.md) has the method, all results and the limitations.
@@ -341,33 +388,42 @@ generated from tests.
 
 Test only APIs that you are authorized to test.
 
-- **Authorized targets.** A target outside your machine needs a named and timed confirmation. Allowed methods
-  and operations are explicit, and request rate, count, time and concurrency have hard limits.
-- **Production.** Only GET, HEAD and OPTIONS are sent, at up to 2 requests per second. Stateful and
-  performance runs are refused. One run can override this with `--allow-unsafe-production`, which is stored
-  with the run and shown prominently.
+- **Authorized targets.** Any target other than a loopback address needs a confirmation, which is stored with a name
+  and a time. Methods and operations can be restricted, and request rate, count, time and concurrency have hard
+  limits.
+- **Changes to data.** Generated `DELETE` requests and your own cases follow only the allowed methods and the
+  operation selection. They are not checked for ownership.
+- **Stateful cleanup.** The stateful strategy deletes a record only if the same sequence created it or a link declared
+  in the specification names it. Declared links are trusted. If the link was only inferred, the run must first find
+  one new record that shows a random value it sent. One gap remains: a create that updates an existing, unlisted
+  record can pass this proof.
+- **Production.** Only GET, HEAD and OPTIONS are sent, at up to 2 requests per second. The negative, boundary,
+  stateful and performance strategies are refused. One run can lift these limits with
+  `--allow-unsafe-production`, which is stored with the run and shown prominently.
 - **Network access.** The target's address is resolved once and pinned. Link-local and metadata addresses are
   blocked, private ones need permission, and redirects are not followed. Servers named in a specification are
   ignored, and remote `$ref` values are blocked by default.
-- **Credentials.** Configurations hold references such as `env:BOOK_KEY`, never values. Known secrets and
-  fields with secret-like names are masked before storage, logging and export. The one exception is
-  `--include-secrets`, which prints a cURL command after a confirmation.
-- **Local server.** It binds to 127.0.0.1. Any other address needs `API_SENTINEL_TOKEN`. Writes from other
-  web origins are refused.
+- **Credentials.** Configurations hold references such as `env:BOOK_KEY`, never values. In captured data, configured
+  secrets, including common escaped spellings, and fields with secret-like names are masked before storage, logging
+  and export. The one exception is `--include-secrets`, which prints a cURL command to the terminal. It needs a
+  confirmation, or `--yes-include-secrets`.
+- **Local server.** It binds to 127.0.0.1 by default. An address that is not loopback needs `API_SENTINEL_TOKEN`. A
+  browser can write only from the server's own pages or the development server at http://127.0.0.1:5173.
 - **Plugins** given with `--plugin` are Python code that runs with your permissions. Load only code you trust.
-
-Stateful tests create and delete data. Use a disposable environment.
 
 ## Limitations
 
 - The benchmark covers two small demo APIs with seeded defects, on one machine.
 - Replays use the same live API, whose state may have changed. The reproducibility label can be wrong for
   defects that depend on state.
-- Cleanup cannot be guaranteed if the process is killed, the target stops answering or a delete fails. Data
-  whose ownership cannot be proved is left in place and reported.
+- A run can change or delete existing data, as the [warning](#before-you-run-it) says.
+- Stateful cleanup is an attempt, not a guarantee. It needs a link to a `DELETE` operation that the run may use. It
+  can fail if the process is killed, the target stops answering or the delete is refused. Records whose identifier
+  or ownership is unknown are left in place and counted.
 - Failing sequences are not shortened in general.
 - Performance mode is a controlled measurement, not a load test.
-- Saving a run costs about 4 ms per request.
+- Saving a run takes time. On the dev API it added 8.21 ± 1.52 s for 2,000 `GET /health` requests, about 4 ms
+  each, in three trials on one machine.
 - Masking finds known values and secret-like names. It cannot recognise an unknown secret in a field with an
   ordinary name.
 - The verified oasdiff download is for Linux on amd64 only.
@@ -393,5 +449,12 @@ make e2e                                        # CLI and browser tests
 | Grouping, classification, regression, volatile detection, coverage, perf stats, reports, UI, CLI, security controls, eval harness | — | All ours |
 
 The compatibility matrix is [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
+
+Within the first row, Schemathesis builds the input strategies, the coverage cases, the links, the state machine
+and most checks. Hypothesis searches for failing input, chooses the next step of a sequence and shrinks. API
+Sentinel adds its own authentication check, some boundary values and corrections to acceptance verdicts.
+
+"Coverage phase" means generated boundary input, which is library work. "Coverage" in the last row means counting
+which operations and documented statuses a run reached, which is ours.
 
 License: not yet chosen

@@ -239,6 +239,10 @@ avoids lane D changing the checks or documentation used by other lanes.
 | Spec validation | openapi-spec-validator | Safe-ref policy, located errors, compatibility matrix |
 | Grouping, classification, regression, volatile detection, coverage, perf stats, reports, UI, CLI, security controls, eval harness | — | All ours |
 
+In the first row, Schemathesis builds the strategies, coverage cases, links, state machine and most checks.
+Hypothesis searches, chooses the next step of a sequence and shrinks. "Coverage phase" means generated
+boundary input. "Coverage" in the last row means counting which operations and statuses a run reached.
+
 ## D-log-07 (superseded by D-log-09) — Step 2A transport and imports
 
 Schemathesis supplies request serialization and response checks. Requests prepares

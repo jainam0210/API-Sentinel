@@ -2,25 +2,28 @@
 
 | File | Purpose | Command | Expected exit |
 |---|---|---|---|
-| [`demo.toml`](demo.toml) | Both demo credentials and every strategy | `api-sentinel test demo/specs/v1.yaml --base-url http://127.0.0.1:8081 --config examples/demo.toml` | 1 on the defective bookstore, 0 on the correct one |
-| [`bookstore.toml`](bookstore.toml) | One API key, for a CI gate on response contracts | `api-sentinel test demo/specs/v1.yaml --base-url http://127.0.0.1:8081 --config examples/bookstore.toml` | 1 on the defective bookstore, 0 on the correct one |
+| [`demo.toml`](demo.toml) | Both demo credentials, for the default strategies or those you name | `api-sentinel test demo/specs/v1.yaml --base-url http://127.0.0.1:8081 --config examples/demo.toml` | 1 on the defective bookstore, 0 on the correct one |
+| [`bookstore.toml`](bookstore.toml) | One API key, for a CI gate on response contracts | `api-sentinel test demo/specs/v1.yaml --base-url http://127.0.0.1:8081 --config examples/bookstore.toml --seed 42 --max-examples 12 --strategies positive,negative,boundary --fail-on server-error,contract,stateful,invariant` | 1 on the defective bookstore, 0 on the correct one |
 | [`sentinel.toml`](sentinel.toml) | Read-only starting point for your own API | `api-sentinel test path/to/openapi.yaml --config examples/sentinel.toml` | Depends on your API |
 | [`github-actions.yml`](github-actions.yml) | Workflow that starts an API and runs the composite action | Copy it to `.github/workflows/` | The job passes on the correct bookstore |
 
-The demo commands need the bookstore from the [quick start](../README.md#quick-start), and `BOOK_KEY` and
-`BOOK_BEARER` set as shown there.
+The demo commands need the bookstore from the [quick start](../README.md#quick-start). Both use `BOOK_KEY`. Only
+`demo.toml` uses `BOOK_BEARER`. The `bookstore.toml` command is the one that the workflow runs. The exits in the table
+are what these commands returned when they were tested. Another seed or limit can find something else.
 
 ## Details
 
-Copy `sentinel.toml` to the repository root or pass `--config examples/sentinel.toml`. It targets a loopback fixture, limits requests to GET, HEAD and OPTIONS, and writes JSON, HTML, JUnit and SARIF to `reports/`. Edit the volatile paths to match fields whose scalar values vary by design. The comparator still reports type and presence changes at those paths.
+Copy `sentinel.toml` to the repository root or pass `--config examples/sentinel.toml`. It targets a loopback fixture, limits requests to GET, HEAD and OPTIONS, and writes JSON, HTML, JUnit and SARIF to `reports/`.
+
+**Volatile paths hide everything.** A path under `ignore_volatile` is ignored completely: a comparison reports no change of its value, its type or its presence. List only fields that you never want compared, and replace the two sample paths. Values that API Sentinel recognises as volatile by itself are different: for those it still reports a change of type or presence.
 
 ```bash
 uv run api-sentinel test path/to/openapi.yaml --config examples/sentinel.toml
 ```
 
-`demo.toml` is for the local demo bookstore only: it sends both of the demo's public credentials, skips the reset operation and allows a larger request budget, so every strategy gets to run. The root README uses it.
+`demo.toml` is for the local demo bookstore only: it sends both of the demo's public credentials, skips the reset operation and raises the request limit to 3,000. It does not choose strategies. Without `--strategies` a run uses `examples` and `positive`. The longer example in the root README names four strategies.
 
-`github-actions.yml` starts the local bookstore, runs the composite action and uploads its reports. Copy the workflow under `.github/workflows/` in this repository. It uses `bookstore.toml` because the fixture needs an API key from `BOOK_KEY`. Both configurations can be passed through the action's `config` input.
+`github-actions.yml` starts the local bookstore, runs the composite action and uploads its reports. Copy the workflow under `.github/workflows/` in this repository. It uses `bookstore.toml` which sends only the API key from `BOOK_KEY`. The user and order operations need the bearer token, so this gate does not test them behind authentication. Both configurations can be passed through the action's `config` input.
 
 | Action input | Value |
 |---|---|
@@ -45,6 +48,6 @@ api-sentinel report CURRENT_RUN_ID --format html > report.html
 api-sentinel gc
 ```
 
-`--replay` uses the targets, specification versions, authorization and limits recorded for the two runs. Environment-backed credentials must be available in the CLI process. Session references are available in the server process that created them. The baseline is sampled twice to detect volatile values. The response's `replay_omitted` counts cases left out by the replay budget. `gc` applies the stored per-project retention setting and keeps the replay corpus, failure evidence and summaries for older runs.
+`--replay` uses the targets, specification versions, authorization and limits recorded for the two runs. Environment-backed credentials must be available in the CLI process. Session references are available in the server process that created them. The baseline is sampled twice to detect volatile values. The response's `replay_omitted` counts cases left out by the replay budget. One retention count is stored. `gc` applies it to each project: that many of the newest finished runs keep all their cases. It keeps the replay corpus, failure evidence and summaries for older runs.
 
-For an offline comparison, keep each `run.corpus.json` next to its `run.json` and run `api-sentinel compare baseline/run.json current/run.json`.
+For an offline comparison, keep each `run.corpus.json` next to its `run.json` and run `api-sentinel compare baseline/run.json current/run.json`. The same applies to the report that you pass to `test --baseline`.
