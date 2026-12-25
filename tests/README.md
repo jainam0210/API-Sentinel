@@ -262,6 +262,8 @@ automated accessibility and width checks on the changed views in both themes.
 | I-36 the field refuses a second `=` and names the line | `web/src/fe1.test.tsx`, "I-36" | Drop the parts after the second `=`, or the line message |
 | I-36 the server refuses it in names and references | `api::test_a_header_reference_with_a_second_equals_sign_is_refused` | Accept it, or show the generic message |
 | I-36 TOML `[auth.values]` refuses it | `cli::test_a_toml_header_reference_with_a_second_equals_sign_is_refused` | Accept it |
+| I-36 an API key header name with `=` is refused in all three places | `web/src/fe1.test.tsx`, "I-36: an API key"; `api` and `cli::test_an_api_key_header_name_with_an_equals_sign_is_refused` | Accept it |
+| I-36 a stored run with such a key name still loads | `api::test_a_stored_run_with_such_a_key_name_still_loads` | Check the name in the configuration contract |
 
 ## Step 8 review findings (lane DATA)
 

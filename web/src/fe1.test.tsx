@@ -408,6 +408,23 @@ describe('I-12 and I-13 credential fields', () => {
     expect(name).not.toHaveAttribute('aria-invalid')
   })
 
+  test('I-36: an API key header name with = is refused', async () => {
+    const start = vi.fn()
+    server.use(http.post(endpoint('/runs'), async ({ request }) => { start(await request.json()); return HttpResponse.json({}) }))
+    const { user } = open('/runs/new?project=p&spec=s&version=v')
+    await user.selectOptions(await screen.findByLabelText('Target'), 't')
+    await user.selectOptions(screen.getByLabelText('Authentication type'), 'api_key')
+    await user.type(screen.getByLabelText('Key reference'), 'env:BOOK_KEY')
+    const name = screen.getByLabelText('Key name')
+    await user.type(name, 'X-API-Key=env:BOOK_KEY')
+    await user.tab()
+    const message = 'The API key header name has an extra =. Enter the header name alone, for example X-API-Key'
+    expect(name).toHaveAccessibleDescription(expect.stringContaining(message))
+    await user.click(screen.getByRole('button', { name: 'Start run' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(start).not.toHaveBeenCalled()
+  })
+
   test('API key name is required, hinted and never sent empty', async () => {
     const start = vi.fn()
     server.use(http.post(endpoint('/runs'), async ({ request }) => { start(await request.json()); return HttpResponse.json({}) }))

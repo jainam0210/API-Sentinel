@@ -246,6 +246,37 @@ def test_a_header_reference_with_a_second_equals_sign_is_refused(client, version
     assert client.get("/api/v1/runs").json() == []
 
 
+def key_header(name):
+    return {"kind": "api_key", "location": "header", "name": name, "values": {"key": "env:KEY"}}
+
+
+def test_an_api_key_header_name_with_an_equals_sign_is_refused(client, version):
+    auth = key_header("X-Step5-Canary=env:KEY")
+    for path, body in (
+        ("/api/v1/runs", run_config(version, auth=auth)),
+        ("/api/v1/runs/validate", run_config(version, auth=auth)),
+        ("/api/v1/configs", {"name": "n", "config": run_config(version, auth=auth)}),
+    ):
+        response = client.post(path, json=body)
+        assert response.status_code == 422, path
+        (detail,) = response.json()["detail"]
+        assert detail["msg"] == (
+            "The API key header name has an extra =. "
+            "Enter the header name alone, for example X-API-Key"
+        )
+        assert detail["loc"][-1] == "auth"
+        assert "canary" not in response.text.lower()
+    assert client.get("/api/v1/configs").json() == []
+    assert client.get("/api/v1/runs").json() == []
+
+
+def test_a_stored_run_with_such_a_key_name_still_loads(client, repo, version):
+    """The dashboard accepted the name before, so a stored run may hold it."""
+    stored = RunConfig.model_validate(run_config(version, auth=key_header("X-Key=env:KEY")))
+    run = repo.create_run(stored)
+    assert [item["id"] for item in client.get("/api/v1/runs").json()] == [run.id]
+
+
 @pytest.mark.parametrize("name", [None, "", "   "])
 def test_an_api_key_needs_a_name(client, version, name):
     auth = {"kind": "api_key", "location": "header", "name": name, "values": {"key": "env:KEY"}}

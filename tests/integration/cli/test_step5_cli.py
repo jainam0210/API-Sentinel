@@ -803,3 +803,31 @@ def test_a_toml_header_reference_with_a_second_equals_sign_is_refused(shop, work
     assert "Header reference 1 has an extra =" in result.stderr
     assert "canary" not in result.output
     assert calls == []
+
+
+@pytest.mark.parametrize(
+    "toml,flags",
+    [
+        ("", ["--auth", "api_key:header:X-Key=env:env:STEP5_KEY"]),
+        (
+            (
+                'kind = "api_key"\nlocation = "header"\nname = "X-Key=env"\n'
+                '[auth.values]\nkey = "env:STEP5_KEY"'
+            ),
+            [],
+        ),
+    ],
+)
+def test_an_api_key_header_name_with_an_equals_sign_is_refused(
+    shop, workspace, monkeypatch, toml, flags
+):
+    url, calls = shop
+    monkeypatch.setenv("STEP5_KEY", "equals-name-canary")
+    if toml:
+        with (workspace / "sentinel.toml").open("a") as settings:
+            settings.write(f"[auth]\n{toml}\n")
+    result = invoke("test", "spec.json", "--base-url", url, *flags)
+    assert result.exit_code == 2, result.output
+    assert "The API key header name has an extra =" in result.stderr
+    assert "canary" not in result.output
+    assert calls == []

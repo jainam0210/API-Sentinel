@@ -1619,5 +1619,9 @@ not say which one. A header name with `=`, such as `X=env:A`, was accepted by th
 
 - One rule in the contract covers the server, saved configurations and the CLI. Checking only where input
   arrives was the alternative, which every new input would have to repeat.
-- The trade-off is that a run or configuration already stored with `=` in a header name no longer loads. Such a
-  name is not valid HTTP, and the dashboard could not create one.
+- The trade-off is that a run or configuration already stored with `=` in a custom header name no longer loads.
+  Such a name is not valid HTTP, and the dashboard could not create one.
+
+The name of an API key sent in a header is refused for `=` as well, in the dashboard, the server and TOML. This
+one is checked only on new configurations, like the names of D-log-89, because the dashboard used to accept it
+and a stored run that holds it must still load.

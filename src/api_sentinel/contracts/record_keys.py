@@ -42,12 +42,18 @@ RESERVED_HEADER = (
     "Header {} cannot carry a credential: API Sentinel's records use a field of that name, "
     "and masking the header would mask the field too"
 )
+KEY_NAME_EQUALS = (
+    "The API key header name has an extra =. Enter the header name alone, for example X-API-Key"
+)
 
 
 def refused_name(auth: AuthConfig) -> str | None:
     """Why a new configuration is refused. Stored configurations are not checked again."""
-    in_header = auth.kind == "headers" or (auth.kind == "api_key" and auth.location == "header")
-    for name in auth.credential_names() if in_header else []:
+    key_header = auth.kind == "api_key" and auth.location == "header"
+    # Custom header names with = are refused by the contract. This name is not one of its values.
+    if key_header and "=" in (auth.name or ""):
+        return KEY_NAME_EQUALS
+    for name in auth.credential_names() if auth.kind == "headers" or key_header else []:
         if name.casefold() in RECORD_KEYS:
             return RESERVED_HEADER.format(name)
     return None

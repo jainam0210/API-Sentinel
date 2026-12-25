@@ -50,6 +50,9 @@ const authFields = {
 } as const satisfies Record<Data['AuthConfig']['kind'], readonly (readonly [HelpTopic, string])[]>
 export const referenceMessage = 'Use env:VARIABLE or session:ID'
 export const keyNameMessage = 'Enter the key name, for example X-API-Key.'
+export const keyEqualsMessage = 'The API key header name has an extra =. Enter the header name alone, for example X-API-Key'
+/** Why the name of an API key sent in a header is refused, or nothing when it is accepted. */
+const keyHeaderRefusal = (name: string) => name.includes('=') ? keyEqualsMessage : headerNameRefusal(name)
 
 type AuthValue = Data['AuthConfig']['values'][string]
 const referenceOf = (value?: AuthValue) => typeof value === 'object' ? value.ref : value
@@ -129,7 +132,7 @@ function authConfig(form: FormData, kind: Data['AuthConfig']['kind']): Data['Aut
     auth.name = String(form.get('keyName') ?? '').trim()
     // Without a name the key would silently not be sent.
     if (!auth.name) throw new Error(keyNameMessage)
-    const refusal = auth.location === 'header' && headerNameRefusal(auth.name)
+    const refusal = auth.location === 'header' && keyHeaderRefusal(auth.name)
     if (refusal) throw new Error(refusal)
   }
   if (kind === 'oauth2_cc') {
@@ -196,7 +199,7 @@ function KeyFields({ initial, declared, refused }: {
   const [checked, setChecked] = useState(false)
   const text = typed ?? declared[0]?.name ?? ''
   const location = chosen ?? keyLocations.find(item => item === declared[0]?.location) ?? 'header'
-  const refusal = location === 'header' ? headerNameRefusal(text.trim()) : undefined
+  const refusal = location === 'header' ? keyHeaderRefusal(text.trim()) : undefined
   return <>
     <Field label="Key location" info="keyLocation" error={refused.location}><select name="location" value={location}
       onChange={event => setChosen(keyLocations.find(item => item === event.target.value))}>
