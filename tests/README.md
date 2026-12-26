@@ -1,8 +1,8 @@
 # Test map
 
-See [the product brief](../docs/BRIEF.md) §17 and SPEC §§5, 9 and 10.
+See [SPEC](../SPEC.md) §§5, 9 and 10.
 
-| File | Brief §17 family | Scope |
+| File | Family | Scope |
 |---|---|---|
 | unit/test_contracts.py | Unit | §4 contracts, F-14 auth references, F-16 limits and production guard |
 | unit/test_cli.py | Unit | F-02 and F-19 validation, inspection and input errors |
@@ -28,8 +28,8 @@ See [the product brief](../docs/BRIEF.md) §17 and SPEC §§5, 9 and 10.
 | integration/cli/test_engine_commands.py | CLI integration | F-19 precedence, authorization, policy exits, reports, replay, comparison, persistence and performance options |
 | fixtures/mock_data.py | Shared fixtures | Synthetic §4 contracts for tests and API responses for the Step 1 server |
 | ../web/src/App.test.tsx | Frontend | F-17 navigation and text escaping |
-| e2e/test_cli.py | §17.10 | Installed CLI against a temporary local spec |
-| ../web/e2e/shell.spec.ts | §17.10 | Browser to Vite to API, fresh project creation, import and navigation |
+| e2e/test_cli.py | End to end | Installed CLI against a temporary local spec |
+| ../web/e2e/shell.spec.ts | End to end | Browser to Vite to API, fresh project creation, import and navigation |
 
 Run `make check` for fast tests and `make e2e` for the smoke workflows. Playwright uses a disposable SQLite database and seeds its own records.
 
@@ -53,7 +53,7 @@ directory. A missing or mismatched corpus is an input error.
 
 ## Step 2M integration
 
-| Brief §8.16 and §19 | SPA route | Acceptance evidence |
+| SPEC F-17 view | SPA route | Acceptance evidence |
 |---|---|---|
 | Project overview | /projects, /runs, /failures | App.test.tsx project confirmation, named authorization and scoped run history. Specs, versions and targets are on Projects. Projects includes recent runs and failures. History and failures also have project filters. shell.spec.ts imports real content. |
 | API explorer | /explorer | App.test.tsx selected POST schema and scope, Markdown injection, shell.spec.ts live description. integration/server/test_live_api.py covers methods, auth and responses. |

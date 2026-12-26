@@ -97,8 +97,7 @@ def test_code_references_name_real_files_and_functions(guide):
 
 def test_documents_leave_nothing_to_do():
     marker = re.compile(r"\b(?:TODO|FIXME|TBD|XXX)\b")
-    # The brief is the original request, kept as it was written.
-    found = [name(p) for p in DOCS if p.name != "BRIEF.md" and marker.search(p.read_text())]
+    found = [name(p) for p in DOCS if marker.search(p.read_text())]
     assert found == []
 
 

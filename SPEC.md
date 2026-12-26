@@ -45,11 +45,11 @@ controls, UI and the evaluation harness. Docs must keep this split explicit (see
 | D10 | CLI | Typer. Entry point `api-sentinel`. | Spec. |
 | D11 | Frontend | React + TypeScript + Vite, pnpm, TanStack Query, React Router, Tailwind + shadcn/ui, Recharts. API types generated with `openapi-typescript` from the backend OpenAPI and committed to `web/src/api/schema.d.ts`. No `dangerouslySetInnerHTML`. | Speed and safety. |
 | D12 | Live updates | SSE (`text/event-stream`) with `Last-Event-ID` resume from the DB event table. | Simpler than WebSockets; resumable. |
-| D13 | Reports | JSON (canonical), Markdown, HTML (Jinja2 autoescape, inline CSS, no JS), JUnit XML, SARIF 2.1.0, CSV (latency and coverage tables), cURL, pytest regression file. | Spec §8.20. |
+| D13 | Reports | JSON (canonical), Markdown, HTML (Jinja2 autoescape, inline CSS, no JS), JUnit XML, SARIF 2.1.0, CSV (latency and coverage tables), cURL, pytest regression file. | F-21 lists what a report contains. |
 | D14 | Auth | Bearer, API key (header, query or cookie), Basic, custom headers, OAuth2 **client-credentials** with token refresh on expiry or 401. No interactive OAuth flows. | Practical scope. |
 | D15 | Spec support | OpenAPI 3.0 and 3.1 fully targeted. Swagger 2.0 for ingestion, exploration and testing where Schemathesis supports it. Diff support for 2.0 is whatever oasdiff supports, as measured. Publish a measured matrix in README. | Honesty. |
 | D16 | Server exposure | Binds 127.0.0.1 by default. Binding elsewhere requires `API_SENTINEL_TOKEN`, sent as a Bearer token by the SPA. CORS is off except the Vite dev origin. | §9.6. |
-| D17 | AI | None in core. No LLM code paths in this version. | Brief §15. |
+| D17 | AI | None in core. No LLM code paths in this version. | The core works offline with no paid API, and AI never decides whether a check passed. |
 
 Every later decision goes in `docs/DESIGN_DECISIONS.md` as `D-log-NN` with alternatives and trade-off.
 
@@ -147,12 +147,12 @@ TypeScript types are generated from this OpenAPI.
 
 ## 5. Features and acceptance criteria
 
-Feature IDs map to brief §8. "AC" means acceptance criteria. Each AC needs at least one automated test.
+"AC" means acceptance criteria. Each AC needs at least one automated test.
 
 **F-01 Project management.** CRUD projects. Multiple specs per project, each with versions (label such as `v1`, sha256, source, imported_at). Targets per project. Saved run configs. Run history. Delete a project or run (cascade, with confirmation in the UI). Refresh a spec from its source as a new version.
 AC: create, import two versions, run, delete version and run; history retained correctly.
 
-**F-02 Spec ingestion.** Sources: file upload (YAML/JSON), URL (through the SSRF-safe fetcher), paste. Validate with clear, located errors (JSON pointer and message). Extract everything in brief §8.2 into the operation registry, including links, examples, security schemes, constraints and composition. List unsupported constructs per operation, such as XML bodies, `callbacks`, `webhooks` and unsupported formats.
+**F-02 Spec ingestion.** Sources: file upload (YAML/JSON), URL (through the SSRF-safe fetcher), paste. Validate with clear, located errors (JSON pointer and message). Extract into the operation registry: API metadata, server URLs, endpoints and methods, path and query parameters, headers, cookies, request bodies and content types, response schemas and expected status codes, authentication schemes, required and optional fields, schema references and constraints, composition, examples and links between operations. List unsupported constructs per operation, such as XML bodies, `callbacks`, `webhooks` and unsupported formats.
 AC: tests for valid YAML and JSON in 2.0/3.0/3.1, malformed, missing fields, internal refs, file refs inside the spec dir, rejected refs (outside dir, remote without allowlist, too deep, too large), recursive refs.
 
 **F-03 Endpoint explorer.** API and UI list operations grouped by tag, showing method, path, summary, params, request and response schemas, documented statuses, auth, coverage so far and historical failure count. Selection by operation, tag, method or whole spec feeds into RunConfig.
@@ -194,7 +194,7 @@ links:
 Runs use `as_state_machine()` with our hooks for transport, capture, cancellation, step limits and auth refresh. Built-in **CRUD lifecycle scenario** runs only when the user or the spec confirms the resource group: create → get → update → get (verify update) → delete → get (expect documented 404/410). Cleanup: track created resources by their delete link and issue deletes in teardown when a delete operation exists. Also support an optional `reset_url` (POST) for test environments. Record sequences and replay a sequence by ID. Report "stateful minimization: supported / not achieved" honestly.
 AC: tests for ID propagation, lifecycle verification, sequence failure capture, replay of a stored sequence, cleanup called on failure, and stateful disabled on `production` targets.
 
-**F-08 Contract validation.** Detect everything in brief §8.8, including header conformance where documented. Classification rules (deterministic, in `analysis/classify.py`, table-tested):
+**F-08 Contract validation.** Detect unexpected or undocumented status codes and responses, missing required response fields, wrong field types, invalid enum values, invalid response structures, unexpected nulls, wrong content types, response schema violations, violations of documented headers, and requests accepted or rejected against the documented expectations. Classification rules (deterministic, in `analysis/classify.py`, table-tested):
 - 5xx on a valid or boundary-valid request → `potential_implementation_defect`.
 - Response violates the documented schema → `confirmed_contract_violation`. The explanation states that either the implementation or the spec may be wrong.
 - Undocumented status where the spec documents no responses for that class (for example no 4xx at all) → `spec_ambiguity`.
@@ -202,7 +202,7 @@ AC: tests for ID propagation, lifecycle verification, sequence failure capture, 
 - Unsupported construct prevented validation → `unsupported_validation`.
 - Connection error, DNS failure, TLS failure, timeout without response, or 429/503 with Retry-After → `environment`. These never count as API defects.
 
-**F-09 Failure categories and records.** Categories: unexpected_server_error, response_schema_violation, undocumented_status, undocumented_content_type, invalid_input_accepted, valid_input_rejected, auth_enforcement, stateful_inconsistency, invariant_violation, timeout, connection_error, performance_regression, spec_error, environment_error. Each failure retains every field in brief §8.9, redacted.
+**F-09 Failure categories and records.** Categories: unexpected_server_error, response_schema_violation, undocumented_status, undocumented_content_type, invalid_input_accepted, valid_input_rejected, auth_enforcement, stateful_inconsistency, invariant_violation, timeout, connection_error, performance_regression, spec_error, environment_error. Each failure retains, redacted: endpoint, HTTP method, test category, request parameters, request body, relevant request headers, response status, relevant response body, response headers, error details, reproduction seed, timestamp, specification version, test configuration and execution duration.
 
 **F-10 Grouping (original algorithm).** Fingerprint = sha1 of
 (operation_id, category, check_name, status class, schema violation path with array indices replaced by `*`, normalized message template).
@@ -224,10 +224,20 @@ AC: tests for each output class; volatile fields such as timestamp and id do not
 
 **F-15 Performance.** Every case records elapsed_ms (time to full body). Per operation report n, min, max, mean, median, p95, and p99 only when n ≥ 100 (otherwise shown as "n/a (n<100)"), plus error rate and timeout rate. **Performance mode**: explicit duration, concurrency (max 32) and rate (max 200 rps). It uses only safe methods by default, sends schema-valid examples, records requests per second and is labelled "controlled measurement, not a load test". Thresholds come from config (for example `p95_ms: {"GET /books": 200}`) and violations become `performance_regression` failures. Historical comparison goes through F-12.
 
-**F-16 Execution engine.** All controls in brief §8.15. Infrastructure errors are classified as environment errors. A run row stores the full RunConfig JSON, spec sha256, engine and library versions, seed, host OS and Python version. Interrupted runs (worker died) are marked `interrupted` on server start, and partial results are kept.
+**F-16 Execution engine.** Controls: test budgets, endpoint and strategy selection, reproducible seeds, request timeouts, run time limits, rate limiting, bounded concurrency, cancellation, progress reporting, failure collection, result persistence, graceful interruption and network failure handling. Infrastructure errors are classified as environment errors. A run row stores the full RunConfig JSON, spec sha256, engine and library versions, seed, host OS and Python version. Interrupted runs (worker died) are marked `interrupted` on server start, and partial results are kept.
 AC: tests for timeout, cancellation mid-phase, rate limit (measured rps ≤ limit × 1.1 over 3 s), concurrency cap, budget stop, progress events monotonic, network failure classification, resume of SSE from Last-Event-ID, and a **memory budget**: 2,000 cases against the demo with peak worker RSS under 600 MB (measured with psutil in the test).
 
-**F-17 Dashboard.** Sidebar: Projects, API Explorer, Test Runs, Failures, Regressions, Spec Diff, Reports, Settings. Views and contents follow brief §8.16 and §19. JSON is shown as escaped, syntax-highlighted text. Status chips use consistent colours, every view has empty, loading and error states, and the layout is keyboard-navigable. Workflows connect: from a failure, jump to its operation, group history and replay; from a run, compare with a previous run.
+**F-17 Dashboard.** Sidebar: Projects, API Explorer, Test Runs, Failures, Regressions, Spec Diff, Reports, Settings. The views show:
+- Project overview: imported specs, target environments, API versions, run history and recent failures.
+- API explorer: endpoints, methods, request and response schemas and authentication requirements.
+- Test configuration: selected operations, strategies, budgets, authentication, concurrency, rate limits and stateful settings.
+- Live execution: status, completed, passing and failing counts, current endpoint, elapsed time, failure notices and cancellation.
+- Results: summaries, per-endpoint results, failure categories, unique groups, contract violations, latency distributions and coverage.
+- Failure inspector: original and minimized requests, response, violation, reproduction instructions, cURL export and related history.
+- Regression comparison: new, resolved and persistent failures, behaviour changes and performance changes.
+- Spec comparison: added and removed operations, modified schemas, breaking changes and compatibility explanations.
+
+The interface is desktop-oriented, and responsive where practical. It has clear operation navigation, readable bodies, meaningful status indicators, clear failure explanations, reproduction controls, useful charts, efficient comparison views and accessible error messages, with no filler panels. JSON is shown as escaped, syntax-highlighted text. Status chips use consistent colours, every view has empty, loading and error states, and the layout is keyboard-navigable. Workflows connect: from a failure, jump to its operation, group history and replay; from a run, compare with a previous run.
 
 **F-18 Coverage.** Specification coverage per run: operations tested out of total; parameters exercised; documented statuses observed out of documented; links exercised; positive and negative counts per operation. Every place it is displayed carries the label "API specification coverage — not source code coverage".
 
@@ -250,7 +260,7 @@ Config precedence: CLI flags > env (`API_SENTINEL_*`) > `sentinel.toml` > defaul
 
 **F-20 CI/CD.** `.github/workflows/ci.yml` runs lint, types, tests, web build and Playwright. `.github/workflows/sentinel-demo.yml`: start the demo API (correct variant), wait for `/health`, run `api-sentinel test` with JUnit and SARIF output, run `api-sentinel diff demo/specs/v1.yaml demo/specs/v2.yaml --fail-on breaking`, upload reports as artifacts and upload SARIF. A second job runs against the defective variant and **asserts exit code 1**. Reusable composite action in `.github/actions/api-sentinel/`. `examples/github-actions.yml` documents usage.
 
-**F-21 Reports.** Formats as in D13. Contents follow brief §8.20, including limitations and engine versions. All reports pass through redaction; a test scans every format for planted secrets.
+**F-21 Reports.** Formats as in D13. Reports include project information, specification version, target environment, test configuration, execution summary, endpoint coverage, failure classifications, unique failures, reproduction instructions, performance measurements, regression comparisons, breaking specification changes, limitations and engine versions. All reports pass through redaction; a test scans every format for planted secrets.
 
 ---
 
@@ -283,7 +293,7 @@ Lane D must not read `src/api_sentinel/`. Engine lanes must not read `demo/**/ma
 
 - `demo/bookstore/` (dev set): a FastAPI app with users, books, orders, pagination, API-key and Bearer auth, links in the spec, and a `/health` endpoint. Variants are selected by `DEMO_VARIANT=correct|defective|v2`. Defects are toggled by a registry. Serve the spec as a **hand-maintained** YAML (`demo/specs/v1.yaml`), not FastAPI's generated one.
 - `demo/library/` (**held-out** set): a second, different-domain API with its own defects. It is used only in Step 7 final evaluation and never for tuning.
-- At least **14 defects in the dev set** and **8 in the held-out set**, covering every category in brief §16 (boundary 5xx, missing field, wrong type, invalid input accepted, inconsistent update, wrong delete behaviour, wrong documented status, auth inconsistency, broken pagination, stateful inconsistency, wrong content type, latency regression, breaking spec change).
+- At least **14 defects in the dev set** and **8 in the held-out set**, covering every one of these categories (boundary 5xx, missing field, wrong type, invalid input accepted, inconsistent update, wrong delete behaviour, wrong documented status, auth inconsistency, broken pagination, stateful inconsistency, wrong content type, latency regression, breaking spec change).
 - Each defective code path sets the response header `X-Demo-Defect: <ID>` when it executes, unless `DEMO_MARKERS=off`. Only the benchmark harness reads this header. It is the ground-truth join key. The engine must never special-case it (grep test).
 - `manifest.yaml` per API: id, description, endpoint, expected and defective behaviour, trigger conditions, expected detection mechanism (positive|negative|boundary|stateful|regression|perf|diff).
 - `demo/spec_pairs/`: at least 30 labelled spec pairs, each with `old.yaml`, `new.yaml` and `label.yaml` (breaking or not, direction, rationale). Mix obvious, direction-sensitive and ambiguous cases.
@@ -333,9 +343,9 @@ Python, package versions, git sha).
 ## 10. Testing (`make check` must be green before any lane reports done)
 
 - `make check`: `ruff check`, `ruff format --check`, `mypy src` (strict for contracts, analysis, security), `pytest -m "not e2e and not slow"`, `pnpm -C web lint typecheck test`.
-- `make e2e`: start the demo APIs and the server, then run Playwright through the brief §17.10 workflows, plus CLI end-to-end tests against the demo.
+- `make e2e`: start the demo APIs and the server, then run Playwright through these workflows: create a project, import a spec, configure a run, start and cancel it, review results, inspect a failure, replay it, compare specifications, compare runs and export reports. Also run CLI end-to-end tests against the demo.
 - `make bench-smoke`: 1 seed, small budget, under 3 minutes.
-- Map every test file to the brief §17 sections in `tests/README.md`.
+- Map every test file to what it covers in `tests/README.md`.
 - Tests are deterministic. Use fixed seeds. Use local demo apps started on random ports by fixtures. No network beyond localhost.
 - Every High-severity fix or core algorithm gets a test that has been seen failing on broken code (fault check).
 
