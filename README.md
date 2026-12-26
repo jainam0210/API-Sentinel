@@ -488,5 +488,3 @@ Sentinel adds its own authentication check, some boundary values and corrections
 
 "Coverage phase" means generated boundary input, which is library work. "Coverage" in the last row means counting
 which operations and documented statuses a run reached, which is ours.
-
-License: not yet chosen
